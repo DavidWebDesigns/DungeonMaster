@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { parseDataSet, type DataSet, type Rect } from '@dm/shared';
+import { dataSetWithMap, parseDataSet, type DataSet, type Rect } from '@dm/shared';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DEFAULT_DATA_DIR } from '@dm/shared/node';
 import { realRawData } from '../../packages/shared/src/data/testUtils';
-import { rotatePoint, rotateRect } from './generate';
+import { generateMap, MAP_SIZES, rotatePoint, rotateRect } from './generate';
 
-function data(): DataSet {
+function data(size = 64): DataSet {
   const r = parseDataSet(realRawData());
   if (!r.ok) throw new Error(JSON.stringify(r.errors, null, 2));
-  return r.data;
+  if (size === 64) return r.data;
+  const v = dataSetWithMap(r.data, generateMap(size));
+  if (!v.ok) throw new Error(JSON.stringify(v.errors, null, 2));
+  return v.data;
 }
 
 const tile = (d: DataSet, x: number, y: number) => {
@@ -35,24 +41,30 @@ describe('rotación', () => {
   });
 });
 
-describe('map-4p-01', () => {
-  const d = data();
+describe.each(MAP_SIZES)('$id ($size×$size)', ({ size, id }) => {
+  const d = data(size);
   const { map } = d;
+  const c = size / 2;
 
-  it('mide 64×64 y tiene borde de roca', () => {
-    expect(map.rows).toHaveLength(64);
-    for (let i = 0; i < 64; i++) {
+  it('el JSON de data/mvp/maps está al día con el generador (pnpm gen-map)', () => {
+    const file = JSON.parse(readFileSync(join(DEFAULT_DATA_DIR, 'maps', `${id}.json`), 'utf8'));
+    expect(file).toEqual(generateMap(size));
+  });
+
+  it('tiene el tamaño pedido y borde de roca', () => {
+    expect(map.rows).toHaveLength(size);
+    for (let i = 0; i < size; i++) {
       expect(tile(d, i, 0).id).toBe('solidRock');
       expect(tile(d, 0, i).id).toBe('solidRock');
-      expect(tile(d, i, 63).id).toBe('solidRock');
-      expect(tile(d, 63, i).id).toBe('solidRock');
+      expect(tile(d, i, size - 1).id).toBe('solidRock');
+      expect(tile(d, size - 1, i).id).toBe('solidRock');
     }
   });
 
   it('tiene simetría de rotación de 90°: las cuatro esquinas son equivalentes', () => {
-    for (let y = 0; y < 64; y++)
-      for (let x = 0; x < 64; x++) {
-        const r = rotatePoint({ x, y }, 1);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const r = rotatePoint({ x, y }, 1, size);
         expect(map.rows[r.y]![r.x], `(${x},${y}) → (${r.x},${r.y})`).toBe(map.rows[y]![x]);
       }
   });
@@ -60,9 +72,9 @@ describe('map-4p-01', () => {
   it('las bases son rotaciones exactas de la base 0', () => {
     const b0 = map.bases.find((b) => b.slot === 0)!;
     for (const b of map.bases) {
-      expect(b.heart).toEqual(rotateRect(b0.heart, b.slot));
-      expect(b.claimed).toEqual(rotateRect(b0.claimed, b.slot));
-      expect(b.imps).toEqual(b0.imps.map((p) => rotatePoint(p, b.slot)));
+      expect(b.heart).toEqual(rotateRect(b0.heart, b.slot, size));
+      expect(b.claimed).toEqual(rotateRect(b0.claimed, b.slot, size));
+      expect(b.imps).toEqual(b0.imps.map((p) => rotatePoint(p, b.slot, size)));
     }
   });
 
@@ -77,25 +89,29 @@ describe('map-4p-01', () => {
     }
   });
 
-  it('cada base tiene entre 6 y 10 tiles de veta a 12 tiles o menos de su zona', () => {
-    for (const b of map.bases) {
-      const c = b.claimed;
-      let veins = 0;
-      for (let y = 0; y < 64; y++)
-        for (let x = 0; x < 64; x++) {
-          if (tile(d, x, y).id !== 'goldVein') continue;
-          const dx = Math.max(c.x - x, 0, x - (c.x + c.w - 1));
-          const dy = Math.max(c.y - y, 0, y - (c.y + c.h - 1));
-          if (Math.max(dx, dy) <= 12) veins++;
-        }
-      expect(veins, `base ${b.slot}`).toBeGreaterThanOrEqual(6);
-      expect(veins, `base ${b.slot}`).toBeLessThanOrEqual(10);
-    }
-  });
+  // En el mapa pequeño la veta compartida queda a menos de 12 tiles, así que esta regla es del mediano y el grande.
+  it.skipIf(size < 64)(
+    'cada base tiene entre 6 y 10 tiles de veta a 12 tiles o menos de su zona',
+    () => {
+      for (const b of map.bases) {
+        const c = b.claimed;
+        let veins = 0;
+        for (let y = 0; y < size; y++)
+          for (let x = 0; x < size; x++) {
+            if (tile(d, x, y).id !== 'goldVein') continue;
+            const dx = Math.max(c.x - x, 0, x - (c.x + c.w - 1));
+            const dy = Math.max(c.y - y, 0, y - (c.y + c.h - 1));
+            if (Math.max(dx, dy) <= 12) veins++;
+          }
+        expect(veins, `base ${b.slot}`).toBeGreaterThanOrEqual(6);
+        expect(veins, `base ${b.slot}`).toBeLessThanOrEqual(10);
+      }
+    },
+  );
 
   it('hay una gran mina central disputada', () => {
-    const center = rectTiles({ x: 29, y: 29, w: 6, h: 6 });
-    const diamonds = rectTiles({ x: 31, y: 31, w: 2, h: 2 });
+    const center = rectTiles({ x: c - 3, y: c - 3, w: 6, h: 6 });
+    const diamonds = rectTiles({ x: c - 1, y: c - 1, w: 2, h: 2 });
     const isDiamond = (p: { x: number; y: number }) =>
       diamonds.some((q) => q.x === p.x && q.y === p.y);
     // Oro por todo el centro, salvo el corazón de la mina: una veta de diamantes infinita de 2×2.
@@ -130,7 +146,14 @@ describe('map-4p-01', () => {
         ] as const) {
           const n = { x: p.x + dx, y: p.y + dy };
           const k = `${n.x},${n.y}`;
-          if (n.x < 0 || n.y < 0 || n.x >= 64 || n.y >= 64 || seen.has(k) || !passable(n.x, n.y))
+          if (
+            n.x < 0 ||
+            n.y < 0 ||
+            n.x >= size ||
+            n.y >= size ||
+            seen.has(k) ||
+            !passable(n.x, n.y)
+          )
             continue;
           seen.add(k);
           queue.push(n);
@@ -139,7 +162,7 @@ describe('map-4p-01', () => {
       return seen;
     };
     const fromBase0 = reach(map.bases[0]!.imps[0]!);
-    expect(fromBase0.has('31,31')).toBe(true);
+    expect(fromBase0.has(`${c - 1},${c - 1}`)).toBe(true);
     for (const b of map.bases) expect(fromBase0.has(`${b.imps[0]!.x},${b.imps[0]!.y}`)).toBe(true);
   });
 });

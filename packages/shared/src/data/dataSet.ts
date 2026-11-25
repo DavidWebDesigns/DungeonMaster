@@ -113,3 +113,39 @@ export function parseDataSet(raw: RawDataFiles): DataResult {
 export function formatDataErrors(errors: readonly DataError[]): string {
   return errors.map((e) => `  ✗ ${e.file}${e.path ? ` → ${e.path}` : ''}: ${e.message}`).join('\n');
 }
+
+/**
+ * El mismo conjunto de datos con otro mapa de la lista `global.maps` (otro tamaño). Valida el mapa con su esquema y
+ * con las mismas comprobaciones cruzadas que el mapa por defecto. Función pura: el mapa ya viene leído.
+ */
+export function dataSetWithMap(base: DataSet, rawMap: unknown): DataResult {
+  const parsed = MapFile.safeParse(rawMap);
+  const mapId =
+    typeof rawMap === 'object' && rawMap !== null && 'id' in rawMap
+      ? String((rawMap as { id: unknown }).id)
+      : '?';
+  if (!parsed.success)
+    return {
+      ok: false,
+      errors: parsed.error.issues.map((issue) => ({
+        file: mapFileName(mapId),
+        path: formatPath(issue.path),
+        message: issue.message,
+      })),
+    };
+  const map = parsed.data;
+  if (!base.global.maps.some((m) => m.id === map.id))
+    return {
+      ok: false,
+      errors: [
+        { file: mapFileName(map.id), path: 'id', message: 'el mapa no está en global.maps' },
+      ],
+    };
+  const data: DataSet = {
+    ...base,
+    global: { ...base.global, map: { id: map.id, width: map.width, height: map.height } },
+    map,
+  };
+  const errors = validateDataSet(data);
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, data };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDataSet, type DataResult } from './dataSet';
+import { dataSetWithMap, parseDataSet, type DataResult } from './dataSet';
 import { realRawData } from './testUtils';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- las pruebas rompen los JSON a propósito */
@@ -516,5 +516,46 @@ describe('errores de referencias cruzadas', () => {
     const raw = realRawData();
     raw.rooms = (raw.rooms as any[]).filter((r) => r.id !== 'tortureChamber');
     expectError(parseDataSet(raw), 'rooms.json', 'falta la sala obligatoria "tortureChamber"');
+  });
+});
+
+describe('tamaños de mapa (global.maps)', () => {
+  const base = () => {
+    const r = parseDataSet(realRawData());
+    if (!r.ok) throw new Error('datos reales inválidos');
+    return r.data;
+  };
+
+  it('el mapa por defecto debe estar en la lista', () => {
+    const raw = realRawData() as any;
+    raw.global.maps = raw.global.maps.filter((m: any) => m.id !== 'map-4p-01');
+    expectError(parseDataSet(raw), 'global.json', 'no está en la lista');
+  });
+
+  it('no se puede repetir un mapa', () => {
+    const raw = realRawData() as any;
+    raw.global.maps.push({ ...raw.global.maps[0] });
+    expectError(parseDataSet(raw), 'global.json', 'mapa repetido');
+  });
+
+  it('cambiar de mapa reemplaza el mapa y su tamaño en global', () => {
+    const map = structuredClone((realRawData() as any).map);
+    map.id = 'map-4p-small';
+    const r = dataSetWithMap(base(), map);
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    expect(r.data.global.map.id).toBe('map-4p-small');
+  });
+
+  it('rechaza un mapa que no está en global.maps', () => {
+    const map = structuredClone((realRawData() as any).map);
+    map.id = 'inventado';
+    expectError(dataSetWithMap(base(), map), 'maps/inventado.json', 'global.maps');
+  });
+
+  it('rechaza un mapa roto con las mismas comprobaciones que el de por defecto', () => {
+    const map = structuredClone((realRawData() as any).map);
+    map.id = 'map-4p-large';
+    map.rows.pop();
+    expectError(dataSetWithMap(base(), map), 'maps/map-4p-large.json', 'filas');
   });
 });

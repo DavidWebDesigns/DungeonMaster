@@ -104,6 +104,10 @@ export function validateDataSet(d: DataSet): DataError[] {
       err(F.global, `players.cornersByPlayerCount.${n}`, 'hay esquinas repetidas');
     }
   }
+  for (const id of duplicates(g.maps.map((m) => m.id)))
+    err(F.global, 'maps', `mapa repetido: "${id}"`);
+  if (!g.maps.some((m) => m.id === g.map.id))
+    err(F.global, 'maps', `el mapa por defecto "${g.map.id}" no está en la lista de mapas`);
   if (g.mana.start > g.mana.max) err(F.global, 'mana.start', 'el maná inicial supera el máximo');
   if (g.imps.start > g.imps.max)
     err(F.global, 'imps.start', 'los Imps iniciales superan el máximo');

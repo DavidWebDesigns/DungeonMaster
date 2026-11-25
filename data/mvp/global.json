@@ -1,6 +1,11 @@
 {
   "tickRate": 10,
   "map": { "id": "map-4p-01", "width": 64, "height": 64 },
+  "maps": [
+    { "id": "map-4p-small", "name": "Pequeño" },
+    { "id": "map-4p-01", "name": "Mediano" },
+    { "id": "map-4p-large", "name": "Grande" }
+  ],
   "players": {
     "min": 2,
     "max": 4,

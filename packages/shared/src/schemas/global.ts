@@ -11,7 +11,10 @@ import {
 /** global.json: parámetros de partida (sección 6.1 del plan). */
 export const GlobalConfig = z.strictObject({
   tickRate: PositiveInt,
+  /** Mapa por defecto (el que se carga junto al resto de datos). */
   map: z.strictObject({ id: z.string().min(1), width: PositiveInt, height: PositiveInt }),
+  /** Tamaños de mapa que se pueden elegir al crear una partida; uno de ellos es el mapa por defecto. */
+  maps: z.array(z.strictObject({ id: z.string().min(1), name: z.string().min(1) })).min(1),
   players: z.strictObject({
     min: PositiveInt,
     max: PositiveInt,
