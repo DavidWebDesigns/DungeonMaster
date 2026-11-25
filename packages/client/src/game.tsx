@@ -42,6 +42,7 @@ import { ghostPreview } from './net/ghosts';
 import type { Command, EndedMsg } from '@dm/shared';
 import { adviceFor } from './ui/advisor';
 import { Hud } from './ui/Hud';
+import { SettingsMenu } from './ui/SettingsMenu';
 import { buildHudModel, NOTICE_SECONDS, NOTICES_VISIBLE } from './ui/hudModel';
 import { NoticeLog } from './ui/notices';
 
@@ -93,12 +94,21 @@ export class Game {
 
   /** Partida contra un bot rival (con niebla de guerra). */
   readonly versus: boolean;
+  /** Menú de ajustes (Esc o ⚙): abierto o no, confirmación pendiente y último aviso de guardado. */
+  settingsOpen = false;
+  private settingsConfirm: 'newGame' | 'menu' | null = null;
+  private saveMessage: string | null = null;
+  /** Si la partida ya estaba en pausa al abrir el menú (al cerrarlo se deja como estaba). */
+  private pausedBeforeMenu = false;
+  private readonly settingsHost: HTMLElement;
   private surrenderArmedUntil = -1;
 
   constructor(
     host: HTMLElement,
     readonly data: DataSet,
     source: GameSource,
+    /** Acciones del menú de ajustes; sin esto el menú solo ofrece continuar. */
+    private readonly menu: GameMenuActions = {},
   ) {
     this.sandbox = source;
     this.me = source.localPlayer;
@@ -182,6 +192,9 @@ export class Game {
 
     this.hudHost = document.createElement('div');
     host.appendChild(this.hudHost);
+    this.settingsHost = document.createElement('div');
+    host.appendChild(this.settingsHost);
+    this.renderSettings();
     this.hoverCard = document.createElement('div');
     this.hoverCard.className = 'hovercard';
     this.hoverCard.style.display = 'none';
@@ -533,8 +546,13 @@ export class Game {
     this.camera = applyRotateKey(this.camera, key);
     if (!action) return;
     if (action.type === 'tool') this.input.setTool(action.tool);
-    else if (action.type === 'cancel') this.input.setTool({ kind: 'dig' });
-    else if (action.type === 'center') this.camera = centerOnAboveHud(this.camera, this.heartTile);
+    else if (action.type === 'cancel') {
+      // Esc cierra el menú; si no hay nada que cancelar (ya se está excavando), lo abre.
+      if (this.settingsOpen) this.closeSettings();
+      else if (this.input.tool.kind !== 'dig') this.input.setTool({ kind: 'dig' });
+      else this.openSettings();
+    } else if (action.type === 'center')
+      this.camera = centerOnAboveHud(this.camera, this.heartTile);
     else if (action.type === 'slap') this.input.slapHovered();
     else if (action.type === 'cancelRally') this.input.cancelRally();
     else if (action.type === 'pause') this.togglePause();
@@ -657,6 +675,71 @@ export class Game {
   }
 
   /** Pausa y velocidad existen solo en partidas locales: en red las manda el servidor. */
+  /** Partida local (sandbox): se puede pausar y guardar. */
+  private get isLocal(): boolean {
+    return this.sandbox.speed !== undefined;
+  }
+
+  openSettings(): void {
+    if (this.settingsOpen) return;
+    this.settingsOpen = true;
+    this.settingsConfirm = null;
+    this.saveMessage = null;
+    if (this.isLocal) {
+      this.pausedBeforeMenu = this.sandbox.paused === true;
+      this.sandbox.paused = true;
+    }
+    this.renderSettings();
+  }
+
+  closeSettings(): void {
+    if (!this.settingsOpen) return;
+    this.settingsOpen = false;
+    if (this.isLocal) this.sandbox.paused = this.pausedBeforeMenu;
+    this.renderSettings();
+  }
+
+  private renderSettings(): void {
+    if (!this.settingsOpen) {
+      renderUi(
+        <button class="settingsbtn" title="Ajustes (Esc)" onClick={() => this.openSettings()}>
+          ⚙
+        </button>,
+        this.settingsHost,
+      );
+      return;
+    }
+    const local = this.isLocal && this.menu.save !== undefined;
+    // En red salir es rendirse: se pide confirmación siempre; en local, solo si hay algo que perder.
+    const leave = (what: 'newGame' | 'menu', go?: () => void) => () => {
+      if (this.settingsConfirm !== what) {
+        this.settingsConfirm = what;
+        return this.renderSettings();
+      }
+      if (!this.isLocal) this.sandbox.send({ type: 'surrender' });
+      go?.();
+    };
+    renderUi(
+      <SettingsMenu
+        local={local}
+        saveMessage={this.saveMessage}
+        confirming={this.settingsConfirm}
+        onResume={() => this.closeSettings()}
+        onSave={() => {
+          this.saveMessage = this.menu.save?.() ?? null;
+          this.renderSettings();
+        }}
+        onNewGame={leave('newGame', this.menu.newGame)}
+        onMainMenu={leave('menu', this.menu.mainMenu)}
+        onCancelConfirm={() => {
+          this.settingsConfirm = null;
+          this.renderSettings();
+        }}
+      />,
+      this.settingsHost,
+    );
+  }
+
   private togglePause(): void {
     if (this.sandbox.speed === undefined) return;
     this.sandbox.paused = !this.sandbox.paused;
@@ -680,4 +763,12 @@ export class Game {
       this.fpsSince = nowMs;
     }
   }
+}
+
+/** Lo que hace el menú de ajustes fuera del juego (lo pone main.ts: guardar, otra partida, volver al menú). */
+export interface GameMenuActions {
+  /** Guarda la partida (solo local). Devuelve el aviso a mostrar. */
+  save?: () => string;
+  newGame?: () => void;
+  mainMenu?: () => void;
 }

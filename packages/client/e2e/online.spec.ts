@@ -14,6 +14,7 @@ interface Hook {
       players: Array<{ id: number; slot: number; gold: number; eliminated: boolean }>;
       imps: Array<{ owner: number }>;
       tasks: Array<{ kind: string }>;
+      width: number;
       terrain: number[];
     };
     framesApplied: number;
@@ -99,22 +100,25 @@ test('dos navegadores: crear sala con código, unirse, lobby, partida, órdenes 
 
   // Ana da una orden de excavar con el ratón: aparece como tarea en su estado, y Beto nunca ve esa tarea.
   // Un muro de tierra pegado a su base (la esquina sale al azar con la semilla de la partida).
-  const wall = await ana.evaluate(() => {
+  // Se elige uno que se vea en pantalla: según la esquina, los del borde de la base pueden quedar fuera de la vista.
+  const found = await ana.evaluate(() => {
     const g = dm();
     const st = g.sandbox.state;
     const slot = st.players.find((p) => p.id === g.me)!.slot;
     const c = g.data.map.bases.find((b) => b.slot === slot)!.claimed;
     const earth = g.data.terrain.findIndex((t) => t.id === 'earth');
     for (let y = c.y; y < c.y + c.h; y++) {
-      for (const x of [c.x - 1, c.x + c.w]) if (st.terrain[y * 64 + x] === earth) return { x, y };
+      for (const x of [c.x - 1, c.x + c.w]) {
+        if (st.terrain[y * st.width + x] !== earth) continue;
+        const p = g.tileToScreen(x, y, 1);
+        if (p.x > 40 && p.y > 80 && p.x < innerWidth - 40 && p.y < innerHeight - 160)
+          return { wall: { x, y }, spot: p };
+      }
     }
     return null;
   });
-  expect(wall).not.toBeNull();
-  const spot = await ana.evaluate(([x, y]) => dm().tileToScreen(x!, y!, 1), [
-    wall!.x,
-    wall!.y,
-  ] as const);
+  expect(found).not.toBeNull();
+  const spot = found!.spot;
   await ana.mouse.move(spot.x, spot.y);
   await ana.mouse.down();
   await ana.mouse.up();

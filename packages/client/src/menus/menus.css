@@ -1,4 +1,4 @@
-/* Maqueta de menús: no se carga en el juego mientras MENUS_ENABLED sea false (solo en ?menus=preview). */
+/* Menús de inicio (menus/app.tsx) y su vista previa (?menus=preview). */
 .menus-preview {
   position: fixed;
   inset: 0;
@@ -8,12 +8,37 @@
   color: #efe3cf;
   font-family: system-ui, sans-serif;
 }
+.menus-app {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: radial-gradient(circle at 50% 30%, #261a33, #0d0a12 70%);
+  color: #efe3cf;
+  font-family: system-ui, sans-serif;
+}
 .menu-screen {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.menus-preview .menu-screen {
   border-bottom: 2px dashed #54405f;
+}
+.menu-card button.continue {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.menu-note {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+.menu-error {
+  font-size: 12px;
+  color: #ff9a9a;
+  text-align: center;
 }
 .menu-card {
   width: min(420px, 92vw);

@@ -14,6 +14,9 @@ export function showMenusPreview(host: HTMLElement, data: DataSet): void {
       <MainMenu onPve={noop} onOnline={noop} onSandbox={noop} />
       <PveSetup
         pve={data.pve}
+        maps={data.global.maps}
+        mapId={data.map.id}
+        onMap={noop}
         rivals={data.pve.defaultRivals}
         maxRivals={data.global.players.max - 1}
         difficulty={data.pve.defaultDifficulty}

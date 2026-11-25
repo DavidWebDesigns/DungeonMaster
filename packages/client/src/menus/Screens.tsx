@@ -1,5 +1,5 @@
 /**
- * Pantallas de maqueta: solo dibujan y avisan por callbacks (que en la maqueta no hacen nada).
+ * Pantallas de menú: solo dibujan y avisan por callbacks (menus/app.tsx decide qué hacer).
  * No leen ni cambian el estado de la partida.
  */
 import type { PveConfig } from '@dm/shared';
@@ -8,19 +8,39 @@ export interface MainMenuProps {
   onPve(): void;
   onOnline(): void;
   onSandbox(): void;
+  /** Hay una partida guardada que se puede retomar. */
+  onContinue?: () => void;
+  /** Texto bajo "Continuar" (ej. "12 min · guardada el 3/5 18:20"). */
+  continueInfo?: string;
+  /** La partida guardada no se puede retomar (y por qué). */
+  saveError?: string | null;
 }
 
-export function MainMenu({ onPve, onOnline, onSandbox }: MainMenuProps) {
+export function MainMenu({
+  onPve,
+  onOnline,
+  onSandbox,
+  onContinue,
+  continueInfo,
+  saveError,
+}: MainMenuProps) {
   return (
     <div class="menu-screen mainmenu">
       <div class="menu-card">
         <h1>Dungeon Master</h1>
         <p class="menu-sub">Nombre de trabajo</p>
-        <button class="primary pve" onClick={onPve}>
-          Contra la IA
+        {onContinue && (
+          <button class="primary continue" onClick={onContinue}>
+            Continuar partida
+            {continueInfo && <small class="menu-note">{continueInfo}</small>}
+          </button>
+        )}
+        {saveError && <div class="menu-error">{saveError}</div>}
+        <button class={`${onContinue ? '' : 'primary '}pve`} onClick={onPve}>
+          Nueva partida contra la IA
         </button>
-        <button class="online" onClick={onOnline}>
-          Partida en línea
+        <button class="multiplayer" onClick={onOnline}>
+          Multijugador (hasta 4, con código de sala)
         </button>
         <button class="sandbox" onClick={onSandbox}>
           Mazmorra libre (sin rival)
@@ -32,6 +52,10 @@ export function MainMenu({ onPve, onOnline, onSandbox }: MainMenuProps) {
 
 export interface PveSetupProps {
   pve: PveConfig;
+  /** Tamaños de mapa (global.maps) y el elegido. */
+  maps: ReadonlyArray<{ id: string; name: string }>;
+  mapId: string;
+  onMap(id: string): void;
   rivals: number;
   maxRivals: number;
   difficulty: string;
@@ -69,6 +93,20 @@ export function PveSetup(p: PveSetupProps) {
                 onClick={() => p.onDifficulty(d.id)}
               >
                 {d.name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div class="field">
+          <span class="label">Mapa</span>
+          <div class="choices maps">
+            {p.maps.map((m) => (
+              <button
+                key={m.id}
+                class={m.id === p.mapId ? 'sel' : ''}
+                onClick={() => p.onMap(m.id)}
+              >
+                {m.name}
               </button>
             ))}
           </div>

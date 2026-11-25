@@ -1,11 +1,15 @@
 /**
- * Las pantallas de menús (inicio, ajustes PvE, resultados) son una MAQUETA: existen y se prueban, pero el juego
- * no las usa todavía. Mientras tanto la partida arranca directamente en PvE (docs/DUDAS.md #80).
+ * Menús de inicio conectados: la raíz sin parámetros abre el menú principal (menus/app.tsx). Con parámetros
+ * (`?mode=…`, `?rivals=…`) se entra directo a la partida, como antes (lo usan las pruebas de navegador).
  *
- * Para verlas sin activarlas: `?menus=preview` (muestra la maqueta con datos de ejemplo y botones que no hacen nada).
- * Activarlas de verdad (cambiar `MENUS_ENABLED` a true y conectar los botones) es trabajo pendiente.
+ * `?menus=preview` sigue mostrando todas las pantallas juntas con datos de ejemplo y botones que no hacen nada.
  */
-export const MENUS_ENABLED = false;
+export const MENUS_ENABLED = true;
+
+/** Sin parámetros en la dirección se abre el menú principal. */
+export function mainMenuRequested(search: string): boolean {
+  return MENUS_ENABLED && new URLSearchParams(search).toString() === '';
+}
 
 export function menusPreviewRequested(params: URLSearchParams): boolean {
   return params.get('menus') === 'preview';

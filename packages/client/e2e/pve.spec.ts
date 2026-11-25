@@ -10,10 +10,10 @@ interface Hook {
   };
 }
 
-test('la raíz abre una partida PvE con 3 rivales y niebla, sin errores', async ({ page }) => {
+test('?mode=pve abre una partida PvE con 3 rivales y niebla, sin errores', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto('/');
+  await page.goto('/?mode=pve');
   await page.waitForFunction(() => (window as unknown as { __dm?: unknown }).__dm !== undefined);
   expect(
     await page.evaluate(
@@ -50,16 +50,62 @@ test('?rivals=1&difficulty=hard cambia el número de bots', async ({ page }) => 
   ).toBe(2);
 });
 
-test('la maqueta de menús solo aparece con ?menus=preview y el juego normal no la carga', async ({
+test('la vista previa de menús muestra todas las pantallas y una partida no carga el menú', async ({
   page,
 }) => {
   await page.goto('/?menus=preview');
   await expect(page.locator('.mainmenu')).toBeVisible();
   await expect(page.locator('.pvesetup .difficulties button')).toHaveCount(3);
   await expect(page.locator('.results .endstats')).toBeVisible();
-  await page.goto('/');
+  await page.goto('/?mode=pve');
   await page.waitForFunction(() => (window as unknown as { __dm?: unknown }).__dm !== undefined);
   await expect(page.locator('.mainmenu')).toHaveCount(0);
+});
+
+test('menú principal: contra la IA en el mapa pequeño, guardar con Esc y continuar la partida', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/');
+  await page.evaluate(() => localStorage.removeItem('dm.save'));
+  await page.reload();
+  await expect(page.locator('.mainmenu')).toBeVisible();
+  await expect(page.locator('.mainmenu .continue')).toHaveCount(0);
+  await page.locator('.mainmenu .pve').click();
+  await page.locator('.pvesetup .rivals button', { hasText: '1' }).click();
+  await page.locator('.pvesetup .maps button', { hasText: 'Pequeño' }).click();
+  await page.locator('.pvesetup .start').click();
+  await page.waitForFunction(() => (window as unknown as { __dm?: unknown }).__dm !== undefined);
+  type G = { sandbox: { state: { tick: number; width: number; players: unknown[] } } };
+  const read = () =>
+    page.evaluate(() => {
+      const st = (window as unknown as { __dm: G }).__dm.sandbox.state;
+      return { tick: st.tick, width: st.width, players: st.players.length };
+    });
+  expect(await read()).toMatchObject({ width: 48, players: 2 });
+  await expect.poll(async () => (await read()).tick).toBeGreaterThan(20);
+
+  // Esc abre los ajustes (y pausa); guardar deja la partida en el navegador.
+  await page.locator('canvas').first().focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.settingsmenu')).toBeVisible();
+  const paused = (await read()).tick;
+  await page.waitForTimeout(500);
+  expect((await read()).tick).toBe(paused);
+  await page.locator('.settingsmenu .save').click();
+  await expect(page.locator('.settings-msg')).toContainText('guardada');
+
+  // Volver al menú (pide confirmar) y continuar: la partida sigue donde estaba.
+  await page.locator('.settingsmenu .mainmenu-btn').click();
+  await page.locator('.settingsmenu .confirm').click();
+  await expect(page.locator('.mainmenu .continue')).toBeVisible();
+  await page.locator('.mainmenu .continue').click();
+  await page.waitForFunction(() => (window as unknown as { __dm?: unknown }).__dm !== undefined);
+  const resumed = await read();
+  expect(resumed.width).toBe(48);
+  expect(resumed.tick).toBeGreaterThanOrEqual(paused);
+  expect(errors).toEqual([]);
 });
 
 test('F9 llena el maná y F10 alterna ver todo el mapa (trampas de pruebas del PvE)', async ({

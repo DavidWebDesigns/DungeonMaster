@@ -1,31 +1,60 @@
 import './ui/hud.css';
 import './online/online.css';
-import { loadGameData } from './data/loadGameData';
-import { Game } from './game';
+import './menus/menus.css';
+import { dataForMap, loadGameData } from './data/loadGameData';
+import { Game, type GameMenuActions } from './game';
 import { startOnline } from './online/app';
 import { Sandbox } from './sandbox/sandbox';
-import { menusPreviewRequested } from './menus/flag';
+import { makeSave, readSave, sandboxFromSave, writeSave } from './sandbox/saveGame';
+import { mainMenuRequested, menusPreviewRequested } from './menus/flag';
+import { startMenus } from './menus/app';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('Falta #app en index.html');
 
 try {
-  const data = loadGameData();
+  const base = loadGameData();
   const params = new URLSearchParams(location.search);
   const mode = params.get('mode') ?? (params.get('vs') === 'bot' ? 'solo' : 'pve');
   const seed = Number(params.get('seed') ?? 1) || 1;
+  const go = (url: string) => location.assign(url);
+  /** Botones del menú de ajustes en partida (Esc o ⚙). */
+  const menuActions = (sandbox: Sandbox | null): GameMenuActions => ({
+    save: sandbox
+      ? () => writeSave(localStorage, makeSave(sandbox, Date.now())) ?? 'Partida guardada.'
+      : undefined,
+    newGame: () => go(sandbox ? '?screen=pve' : '?mode=online'),
+    mainMenu: () => go(location.pathname),
+  });
+
   if (menusPreviewRequested(params)) {
-    // Maqueta de menús: se carga bajo demanda y no forma parte del juego (menus/flag.ts).
-    await import('./menus/menus.css');
+    // Todas las pantallas de menú juntas, con datos de ejemplo (menus/flag.ts).
     const { showMenusPreview } = await import('./menus/preview');
-    showMenusPreview(app, data);
+    showMenusPreview(app, base);
+  } else if (mainMenuRequested(location.search) || params.get('screen') === 'pve') {
+    // Raíz sin parámetros: menú principal. ?screen=pve abre directo los ajustes contra la IA.
+    startMenus(app, base, {
+      storage: localStorage,
+      go,
+      screen: params.get('screen') === 'pve' ? 'pve' : 'main',
+      seed: 1 + Math.floor(Math.random() * 99999),
+    });
   } else if (mode === 'online') {
     // ?mode=online: partida en red (menú, lobby y juego contra otros jugadores). ?code=ABCDEF para unirse directo.
-    startOnline(app, data, params);
+    startOnline(app, base, params, menuActions(null));
   } else {
+    // ?map=<id de global.maps> elige el tamaño del mapa (por defecto, el mediano).
+    const data = dataForMap(base, params.get('map') ?? base.map.id);
     let sandbox: Sandbox;
-    if (mode === 'pve') {
-      // Modo por defecto: tu mazmorra contra bots. ?rivals=0..3 y ?difficulty=easy|normal|hard.
+    let gameData = data;
+    if (mode === 'load') {
+      // ?mode=load: retoma la partida guardada.
+      const loaded = readSave(localStorage, (id) => dataForMap(base, id));
+      if (!loaded.ok) throw new Error(loaded.error ?? 'No hay ninguna partida guardada.');
+      gameData = dataForMap(base, loaded.save.mapId);
+      sandbox = sandboxFromSave(gameData, loaded.save);
+    } else if (mode === 'pve') {
+      // Partida contra bots. ?rivals=0..3 y ?difficulty=easy|normal|hard.
       const rivals = Math.round(Number(params.get('rivals') ?? data.pve.defaultRivals));
       const difficulty = params.get('difficulty') ?? data.pve.defaultDifficulty;
       sandbox = new Sandbox(data, seed, {
@@ -36,16 +65,10 @@ try {
       // ?mode=solo: sandbox sin rival (o con un bot si se añade ?vs=bot). Lo usan las pruebas de navegador.
       sandbox = new Sandbox(data, seed, { opponent: params.get('vs') === 'bot' });
     }
-    const game = new Game(app, data, sandbox);
+    const game = new Game(app, gameData, sandbox, menuActions(sandbox));
     game.start();
     // Gancho de depuración y pruebas de navegador.
     (window as unknown as { __dm: Game }).__dm = game;
-    const link = document.createElement('a');
-    link.className = 'onlinelink';
-    link.href = '?mode=online';
-    link.textContent = 'Jugar en línea';
-    // En partidas con rival el botón de rendirse ocupa esa esquina.
-    if (!sandbox.versus) document.body.appendChild(link);
   }
 } catch (e) {
   app.textContent = (e as Error).message;

@@ -5,7 +5,7 @@ import { render } from 'preact';
 import { createElement } from 'preact';
 import { normalizeCode, type DataSet, type EndedMsg } from '@dm/shared';
 import { dataForMap } from '../data/loadGameData';
-import { Game } from '../game';
+import { Game, type GameMenuActions } from '../game';
 import { errorMessage } from '../input/messages';
 import { NetSource } from '../net/netSource';
 import { OnlineConnection } from './connection';
@@ -17,6 +17,7 @@ export function startOnline(
   host: HTMLElement,
   baseData: DataSet,
   params: URLSearchParams,
+  menu: GameMenuActions = {},
 ): OnlineConnection {
   const data = baseData;
   const conn = new OnlineConnection();
@@ -90,7 +91,7 @@ export function startOnline(
     // El primer delta (la instantánea) trae el mapa y tu base: se espera a tenerlo para colocar la cámara.
     const wait = () => {
       if (net.framesApplied === 0) return void requestAnimationFrame(wait);
-      game = new Game(host, data, net);
+      game = new Game(host, data, net, menu);
       net.onReject = (e, cmd) =>
         game?.notify(errorMessage(e, { cmd, data, state: net.state, player: net.localPlayer }));
       game.start();

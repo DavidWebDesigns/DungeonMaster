@@ -48,7 +48,7 @@ export function Menu(p: MenuProps) {
         </div>
         {p.error && <div class="error">{p.error}</div>}
         <a class="solo" href="/">
-          Jugar solo
+          Volver al menú
         </a>
       </div>
     </div>
