@@ -49,6 +49,17 @@ export const AbilityEffect = z.discriminatedUnion('type', [
     terrains: z.array(Id).min(1),
     immuneTo: z.array(ImmunityKind).optional(),
   }),
+  /**
+   * Fuera de combate recupera `hpFractionPerSecond` de su vida máxima por segundo; sobre una sala propia de tipo
+   * `roomBonus.room`, multiplicado por `roomBonus.multiplier` (Regeneración del Esqueleto en el Cementerio).
+   */
+  z.strictObject({
+    type: z.literal('regen'),
+    hpFractionPerSecond: Fraction,
+    roomBonus: z.strictObject({ room: Id, multiplier: PositiveNumber }).optional(),
+  }),
+  /** Al caer no queda derrotada ni deja cadáver: estalla en huesos y desaparece (Huesos frágiles del Esqueleto). */
+  z.strictObject({ type: z.literal('shatter') }),
   /** Una bofetada le sube el ánimo en vez de bajárselo (Disfruta el dolor). */
   z.strictObject({ type: z.literal('moodOnSlap'), delta: PositiveNumber }),
   // ---- activas ----

@@ -76,6 +76,7 @@ const DIAMOND: RGB = [0.55, 0.95, 1];
 const STEEL: RGB = [0.5, 0.52, 0.62];
 const DUST: RGB = [0.6, 0.55, 0.5];
 const PURPLE: RGB = [0.7, 0.4, 1];
+const BONE: RGB = [0.92, 0.9, 0.8];
 
 /** Cada cuántos ticks suelta una moneda un Imp que está minando (para no llenar la pantalla). */
 const COIN_EVERY_TICKS = 3;
@@ -131,6 +132,8 @@ export function deriveEffects(
   }
 
   const seesAt = (x: number, y: number) => visibleAt === undefined || visibleAt(x, y);
+  /** Criaturas que estallaron en este lote: no se les pone la animación de caer. */
+  const shattered = new Set<number>();
   for (const e of events) {
     // Combate y hechizos: se ven los de cualquiera, pero solo si ocurren dentro de la vista.
     if (e.type === 'hit') {
@@ -201,8 +204,17 @@ export function deriveEffects(
       }
       continue;
     }
+    if (e.type === 'creatureShattered') {
+      // Huesos frágiles: estalla en una lluvia de huesos y desaparece en el acto (sin caer ni cadáver).
+      shattered.add(e.creatureId);
+      if (!seesAt(e.x, e.y) && e.playerId !== localPlayer) continue;
+      burst(e.x, 0.5, e.y, BONE, 26, 3, 3.4, 0.17);
+      burst(e.x, 0.2, e.y, DUST, 10, 1.4, 1.2, 0.14);
+      out.push({ type: 'sound', sound: 'death', volume: 0.8 });
+      continue;
+    }
     if (e.type === 'creatureDied' && e.cause !== 'starvation') {
-      if (e.cause === 'eliminated') continue;
+      if (e.cause === 'eliminated' || shattered.has(e.creatureId)) continue;
       out.push({ type: 'creatureKilled', creatureId: e.creatureId });
       out.push({ type: 'sound', sound: 'death', volume: 0.7 });
       continue;

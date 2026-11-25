@@ -189,6 +189,7 @@ export function eventsFor(
         if (vis[e.tile] === 1) out.push(e);
         break;
       case 'creatureDowned':
+      case 'creatureShattered':
         // La ve su dueño siempre y los demás si ven el lugar.
         if (e.playerId === pid || sees(e.x, e.y)) out.push(e);
         break;

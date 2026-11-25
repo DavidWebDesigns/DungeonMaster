@@ -391,6 +391,9 @@ describe('errores de referencias cruzadas', () => {
     const raw10 = realRawData();
     ab(raw10, 'vampireUndying').effect.requiresRoom = 'nada';
     expectError(parseDataSet(raw10), 'abilities.json', 'la sala "nada" no existe');
+    const rawRegen = realRawData();
+    ab(rawRegen, 'skeletonRegen').effect.roomBonus.room = 'nada';
+    expectError(parseDataSet(rawRegen), 'abilities.json', 'effect.roomBonus.room');
     const raw11 = realRawData();
     ab(raw11, 'torturerBind').effect.status = 'volar';
     expectError(parseDataSet(raw11), 'abilities.json', 'effect.status');

@@ -434,6 +434,8 @@ export type SimEvent =
     }
   | { type: 'corpseBuried'; playerId: PlayerId; corpseId: number; x: number; y: number }
   | { type: 'skeletonRose'; playerId: PlayerId; creatureId: number; x: number; y: number }
+  /** Una criatura con Huesos frágiles cae y estalla: no queda derrotada ni deja cadáver. */
+  | { type: 'creatureShattered'; playerId: PlayerId; creatureId: number; x: number; y: number }
   | { type: 'gambled'; playerId: PlayerId; creatureId: number; amount: number }
   | { type: 'paid'; playerId: PlayerId; creatureId: number; amount: number; ok: boolean }
   | { type: 'moodBand'; playerId: PlayerId; creatureId: number; band: string }

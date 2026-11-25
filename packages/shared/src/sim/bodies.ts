@@ -140,9 +140,19 @@ export function dieDowned(
     });
     reviving = true;
   }
+  // Huesos frágiles: estalla y desaparece sin dejar cadáver.
+  const shatters = passive(rules, c, 'shatter') !== undefined;
+  if (shatters)
+    events.push({
+      type: 'creatureShattered',
+      playerId: c.owner,
+      creatureId: c.id,
+      x: c.x,
+      y: c.y,
+    });
   events.push({ type: 'creatureDied', playerId: c.owner, creatureId: c.id, cause });
   removeCreature(state, c.id);
-  if (!reviving) makeCorpse(state, c, c.x, c.y);
+  if (!reviving && !shatters) makeCorpse(state, c, c.x, c.y);
 }
 
 /** Las tareas de Imp que ya no tienen sentido (el cuerpo ya no está disponible o no hay a dónde llevarlo) las limpia `isTaskValid`. */

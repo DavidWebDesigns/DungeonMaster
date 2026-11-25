@@ -6,7 +6,7 @@ import { updateCreatures } from './behavior';
 import { tickPayday, tickHatcheries, tickPiglets } from './creatureEconomy';
 import { tickEconomy } from './economy';
 import { tickCorpses } from './bodies';
-import { tickLairHealing, tickNeeds } from './needs';
+import { tickLairHealing, tickNeeds, tickPassiveRegen } from './needs';
 import { updateCombat, processDeaths } from './combat';
 import { updateSeen } from './fog';
 import { tickPortals, tickRevives } from './portal';
@@ -38,6 +38,7 @@ export function step(state: MatchState, data: DataSet): SimEvent[] {
   tickRevives(state, rules, events);
   assignTasks(state, rules);
   tickLairHealing(state, rules);
+  tickPassiveRegen(state, rules);
   tickNeeds(state, rules, events);
   tickAbilityState(state);
   // Los cálculos de ruta por tick y jugador se reparten entre Imps y criaturas (los Imps primero).

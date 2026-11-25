@@ -559,8 +559,9 @@ export function processDeaths(state: MatchState, rules: Rules, events: SimEvent[
           events,
         );
     }
-    // Cae derrotada y aturdida (o muere ya, si el tiempo de derrota es 0).
-    if (rules.data.global.downed.seconds > 0) enterDowned(state, rules, victim, events);
+    // Cae derrotada y aturdida (o muere ya, si el tiempo de derrota es 0 o estalla en huesos).
+    if (rules.data.global.downed.seconds > 0 && !passive(rules, victim, 'shatter'))
+      enterDowned(state, rules, victim, events);
     else
       dieDowned(
         state,

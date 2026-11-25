@@ -409,6 +409,12 @@ export function validateDataSet(d: DataSet): DataError[] {
         `[${i}].effect.requiresRoom`,
         `la sala "${a.effect.requiresRoom}" no existe`,
       );
+    if (a.effect.type === 'regen' && a.effect.roomBonus && !roomIds.has(a.effect.roomBonus.room))
+      err(
+        F.abilities,
+        `[${i}].effect.roomBonus.room`,
+        `la sala "${a.effect.roomBonus.room}" no existe`,
+      );
   });
   d.creatures.forEach((c, i) => {
     c.abilities?.forEach((id, j) => {

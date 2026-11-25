@@ -39,8 +39,8 @@
 ### Incidencias
 
 - **2026-11-18:** se borraron los datos locales de la app de Claude y con ellos el historial de las sesiones anteriores. El proyecto no se perdió, pero solo queda lo que está escrito en este archivo, `CLAUDE.md` y `docs/DUDAS.md`.
-- La carpeta del proyecto **no es un repositorio git** (no hay `.git`): no hay historial de commits y la CI no puede correr.
-- No había `node_modules`. La reinstalación se empezó y se detuvo a mitad.
+- Resuelto: el repositorio git volvió a estar disponible con su historial y el remoto en GitHub (`origin/main`).
+- Resuelto: `node_modules` reinstalado con `pnpm install`.
 
 ### Qué dejó hecho la fase 2
 

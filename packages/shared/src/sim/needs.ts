@@ -1,5 +1,8 @@
+import { passive } from './abilities';
+import { isInCombat } from './combat';
 import { assignBed } from './lairs';
 import { creatureMaxHp, moodBandOf } from './creatureStats';
+import { tileOfPosition } from './grid';
 import { nextFloat } from './rng';
 import type { Rules } from './rules';
 import type { Creature, MatchState, SimEvent } from './types';
@@ -29,6 +32,28 @@ export function tickLairHealing(state: MatchState, rules: Rules): void {
       continue;
     const maxHp = creatureMaxHp(rules, c);
     if (c.hp < maxHp) c.hp = Math.min(maxHp, c.hp + maxHp * perTick);
+  }
+}
+
+/**
+ * Cada tick: las criaturas con la pasiva `regen` (Esqueleto) que no están en combate recuperan vida poco a poco, sin
+ * cama. Sobre un tile de una sala propia del tipo `roomBonus.room` (el Cementerio), más rápido.
+ */
+export function tickPassiveRegen(state: MatchState, rules: Rules): void {
+  for (const c of state.creatures) {
+    if (c.held || c.hp <= 0) continue;
+    const regen = passive(rules, c, 'regen');
+    if (!regen || isInCombat(state, rules, c)) continue;
+    const maxHp = creatureMaxHp(rules, c);
+    if (c.hp >= maxHp) continue;
+    let rate = regen.effect.hpFractionPerSecond;
+    const bonus = regen.effect.roomBonus;
+    if (bonus) {
+      const roomId = state.roomAt[tileOfPosition(state, c.x, c.y)];
+      const room = roomId ? state.rooms.find((r) => r.id === roomId) : undefined;
+      if (room && room.type === bonus.room && room.owner === c.owner) rate *= bonus.multiplier;
+    }
+    c.hp = Math.min(maxHp, c.hp + maxHp * rate * rules.dt);
   }
 }
 

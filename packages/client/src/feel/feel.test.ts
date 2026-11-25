@@ -297,6 +297,16 @@ describe('efectos de combate', () => {
     );
   });
 
+  it('un Esqueleto que estalla suelta huesos y no hace la animación de caer', () => {
+    const out = fx([
+      { type: 'creatureShattered', playerId: 2, creatureId: 7, x: 5.5, y: 5.5 },
+      { type: 'creatureDied', playerId: 2, creatureId: 7, cause: 'combat' },
+    ]);
+    expect(bursts(out)[0]).toMatchObject({ color: [0.92, 0.9, 0.8] });
+    expect(sounds(out)).toEqual(['death']);
+    expect(out.some((e) => e.type === 'creatureKilled')).toBe(false);
+  });
+
   it('el fin de partida suena', () => {
     expect(
       sounds(

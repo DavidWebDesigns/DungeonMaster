@@ -99,6 +99,28 @@
     }
   },
   {
+    "id": "skeletonRegen",
+    "creature": "skeleton",
+    "name": "Regeneración",
+    "kind": "passive",
+    "unlockLevel": 1,
+    "effect": {
+      "type": "regen",
+      "hpFractionPerSecond": 0.01,
+      "roomBonus": { "room": "graveyard", "multiplier": 3 }
+    }
+  },
+  {
+    "id": "skeletonShatter",
+    "creature": "skeleton",
+    "name": "Huesos frágiles",
+    "kind": "passive",
+    "unlockLevel": 1,
+    "effect": {
+      "type": "shatter"
+    }
+  },
+  {
     "id": "vampireDrain",
     "creature": "vampire",
     "name": "Drenar",
