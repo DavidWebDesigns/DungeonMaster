@@ -13,6 +13,8 @@ export const MSG = {
   color: 'color',
   nick: 'nick',
   start: 'start',
+  /** El anfitrión cambia el tamaño del mapa o la dificultad de los bots. */
+  settings: 'settings',
   cmd: 'cmd',
   /** Servidor → cliente */
   lobby: 'lobby',
@@ -32,6 +34,12 @@ export interface ColorMsg {
 }
 export interface NickMsg {
   nick: string;
+}
+export interface SettingsMsg {
+  /** Uno de los mapas de global.maps. */
+  mapId?: string;
+  /** Dificultad de los bots que ocupan los sitios libres (id de pve.json). */
+  difficulty?: string;
 }
 export interface CmdMsg {
   /** Número local del cliente para casar la respuesta (`ack`). */
@@ -59,6 +67,12 @@ export interface LobbyInfo {
   /** Mínimo de jugadores listos para empezar y máximo de la sala. */
   minPlayers: number;
   maxPlayers: number;
+  /** Mapa elegido por el anfitrión (id de global.maps). */
+  mapId: string;
+  /** Dificultad de los bots. */
+  difficulty: string;
+  /** Sitios libres que ocuparán bots al empezar (0 si la sala juega sin bots). */
+  botSlots: number;
 }
 
 export interface CountdownMsg {
@@ -68,7 +82,9 @@ export interface CountdownMsg {
 /** Aviso de inicio: quién eres y quiénes juegan (ids de jugador de la partida, en el orden del lobby). */
 export interface StartedMsg {
   you: PlayerId;
-  players: Array<{ id: PlayerId; nick: string; color: number }>;
+  players: Array<{ id: PlayerId; nick: string; color: number; bot?: boolean }>;
+  /** Mapa de la partida (id de global.maps): el cliente dibuja con ese mapa. */
+  mapId: string;
   /** Semilla de la partida (solo para repeticiones; el cliente no simula nada). */
   seed: number;
 }

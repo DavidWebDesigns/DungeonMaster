@@ -5,6 +5,10 @@
  */
 import {
   applyCommand,
+  botOptionsFor,
+  createBot,
+  type Bot,
+  type SettingsMsg,
   ClientKnowledge,
   computeDelta,
   countStats,
@@ -47,12 +51,20 @@ export interface SessionOptions {
   /** Segundos de cuenta atrás (por defecto, el de global.json). */
   countdownSeconds?: number;
   maxPlayers?: number;
+  /**
+   * Los sitios libres (hasta el máximo de la sala) se llenan con bots al empezar. Por defecto, sí.
+   * Las pruebas de dos jugadores lo apagan para que la partida acabe cuando uno se rinde.
+   */
+  fillWithBots?: boolean;
+  /** Datos del juego con otro mapa de global.maps (null si no existe). Por defecto, solo el mapa de `data`. */
+  dataForMap?: (mapId: string) => DataSet | null;
 }
 
 export interface EndedInfo {
   code: string;
   seed: number;
-  players: Array<{ id: PlayerId; clientId: string; nick: string; color: number }>;
+  players: Array<{ id: PlayerId; clientId: string; nick: string; color: number; bot?: boolean }>;
+  mapId: string;
   log: CommandRecord[];
   result: NonNullable<MatchState['result']>;
   ticks: number;
@@ -90,6 +102,14 @@ interface Slot {
   needsSnapshot: boolean;
 }
 
+/** Un bot que ocupa un sitio libre de la sala. Usa el mismo protocolo de comandos que los jugadores. */
+interface BotSlot {
+  pid: PlayerId;
+  nick: string;
+  color: number;
+  bot: Bot;
+}
+
 export class MatchSession {
   readonly code: string;
   phase: Phase = 'lobby';
@@ -100,7 +120,15 @@ export class MatchSession {
   private readonly maxPlayers: number;
   private readonly countdownTicks: number;
   private readonly seedFn: () => number;
+  private readonly fillWithBots: boolean;
+  private readonly dataForMap: (mapId: string) => DataSet | null;
+  /** Ajustes del anfitrión en el lobby. */
+  private mapId: string;
+  private difficulty: string;
+  /** Datos con el mapa de la partida en curso (los de `data` hasta que empieza). */
+  private matchData: DataSet;
   private slots: Slot[] = [];
+  private bots: BotSlot[] = [];
   private outbox: OutMessage[] = [];
   private countdownLeft = 0;
   private seed = 0;
@@ -118,6 +146,12 @@ export class MatchSession {
         opts.data.global.tickRate,
     );
     this.seedFn = opts.seed ?? (() => Math.floor(Math.random() * 0x7fffffff));
+    this.fillWithBots = opts.fillWithBots ?? true;
+    const base = opts.data;
+    this.dataForMap = opts.dataForMap ?? ((id) => (id === base.map.id ? base : null));
+    this.mapId = base.map.id;
+    this.difficulty = base.pve.defaultDifficulty;
+    this.matchData = base;
   }
 
   /* ---------------- consultas ---------------- */
@@ -144,9 +178,17 @@ export class MatchSession {
       code: this.code,
       phase: this.phase,
       players,
-      minPlayers: this.data.global.players.min,
+      minPlayers: this.minHumans,
       maxPlayers: this.maxPlayers,
+      mapId: this.mapId,
+      difficulty: this.difficulty,
+      botSlots: this.fillWithBots ? Math.max(0, this.maxPlayers - this.slots.length) : 0,
     };
+  }
+
+  /** Jugadores humanos necesarios para empezar: con bots basta uno (los bots completan la partida). */
+  private get minHumans(): number {
+    return this.fillWithBots ? 1 : this.data.global.players.min;
   }
 
   /** Datos de la partida terminada (semilla, registro de comandos y resultado), o null si no ha terminado. */
@@ -204,8 +246,7 @@ export class MatchSession {
     if (!s) return;
     if (this.phase === 'lobby' || this.phase === 'countdown') {
       this.slots = this.slots.filter((k) => k.clientId !== clientId);
-      if (this.phase === 'countdown' && this.slots.length < this.data.global.players.min)
-        this.backToLobby();
+      if (this.phase === 'countdown' && this.slots.length < this.minHumans) this.backToLobby();
       this.pushLobby();
     } else {
       // En partida, irse es rendirse.
@@ -247,7 +288,11 @@ export class MatchSession {
     return {
       you: s.pid,
       seed: this.seed,
-      players: this.slots.map((k) => ({ id: k.pid, nick: k.nick, color: k.color })),
+      mapId: this.mapId,
+      players: [
+        ...this.slots.map((k) => ({ id: k.pid, nick: k.nick, color: k.color })),
+        ...this.bots.map((b) => ({ id: b.pid, nick: b.nick, color: b.color, bot: true })),
+      ],
     };
   }
 
@@ -284,6 +329,8 @@ export class MatchSession {
         this.pushLobby();
         return;
       }
+      case MSG.settings:
+        return this.settings(s, payload as SettingsMsg | undefined);
       case MSG.start:
         return this.tryStart(s);
       case MSG.cmd:
@@ -293,14 +340,32 @@ export class MatchSession {
     }
   }
 
+  /** El anfitrión elige mapa y dificultad de los bots (solo en el lobby). */
+  private settings(s: Slot, msg: SettingsMsg | undefined): void {
+    if (this.phase !== 'lobby' || !msg || typeof msg !== 'object') return;
+    if (this.slots.find((k) => k.connected) !== s)
+      return this.say(s.clientId, MSG.error, { message: 'Solo el anfitrión cambia los ajustes.' });
+    if (msg.mapId !== undefined) {
+      if (typeof msg.mapId !== 'string' || !this.dataForMap(msg.mapId))
+        return this.say(s.clientId, MSG.error, { message: 'Ese mapa no existe.' });
+      this.mapId = msg.mapId;
+    }
+    if (msg.difficulty !== undefined) {
+      if (typeof msg.difficulty !== 'string' || !botOptionsFor(this.data, msg.difficulty))
+        return this.say(s.clientId, MSG.error, { message: 'Esa dificultad no existe.' });
+      this.difficulty = msg.difficulty;
+    }
+    this.pushLobby();
+  }
+
   private tryStart(s: Slot): void {
     if (this.phase !== 'lobby') return;
     const host = this.slots.find((k) => k.connected);
     if (host !== s)
       return this.say(s.clientId, MSG.error, { message: 'Solo el anfitrión puede empezar.' });
-    if (this.slots.length < this.data.global.players.min) {
+    if (this.slots.length < this.minHumans) {
       return this.say(s.clientId, MSG.error, {
-        message: `Hacen falta al menos ${this.data.global.players.min} jugadores.`,
+        message: `Hacen falta al menos ${this.minHumans} jugadores.`,
       });
     }
     // El anfitrión cuenta como listo al pulsar empezar; los demás deben haberlo marcado.
@@ -323,7 +388,7 @@ export class MatchSession {
     if (this.phase !== 'playing' || !this.state) return;
     if (!msg || typeof msg !== 'object' || !Number.isInteger(msg.seq)) return;
     s.lastCommandTick = this.state.tick;
-    const res = applyCommand(this.state, this.data, s.pid, msg.cmd);
+    const res = applyCommand(this.state, this.matchData, s.pid, msg.cmd);
     const ack: AckMsg = res.ok
       ? { seq: msg.seq, ok: true, accepted: res.accepted }
       : { seq: msg.seq, ok: false, error: res.error };
@@ -345,17 +410,31 @@ export class MatchSession {
     if (this.phase === 'countdown') return this.tickCountdown();
     if (this.phase !== 'playing' || !this.state) return;
     const state = this.state;
-    const events = step(state, this.data);
+    const data = this.matchData;
+    // Los bots piensan antes del tick, igual que en el modo PvE local.
+    for (const b of this.bots)
+      if (!state.players.find((p) => p.id === b.pid)?.eliminated)
+        for (const cmd of b.bot.act(state, data)) applyCommand(state, data, b.pid, cmd);
+    const events = step(state, data);
     countStats(this.stats, events);
     this.checkNetwork(state);
 
     for (const s of this.slots) {
       if (!s.connected || !s.known) continue;
-      const delta = computeDelta(state, this.data, s.pid, s.known, events);
+      const delta = computeDelta(state, data, s.pid, s.known, events);
       s.needsSnapshot = false;
       this.say(s.clientId, MSG.frame, delta);
     }
+    if (state.status !== 'ended' && this.bots.length > 0) this.endIfOnlyBotsLeft(state);
     if (state.status === 'ended' && state.result) this.finish(state);
+  }
+
+  /** Si ya no queda ningún humano en pie, la partida termina: ganan los bots que siguen vivos. */
+  private endIfOnlyBotsLeft(state: MatchState): void {
+    const alive = state.players.filter((p) => !p.eliminated);
+    if (alive.some((p) => this.slots.some((s) => s.pid === p.id))) return;
+    state.status = 'ended';
+    state.result = { winners: alive.map((p) => p.id), reason: 'lastStanding', tick: state.tick };
   }
 
   private tickCountdown(): void {
@@ -377,9 +456,27 @@ export class MatchSession {
     this.slots.forEach((s, n) => {
       s.pid = n + 1;
     });
-    this.state = createMatch({ playerCount: this.slots.length }, this.data, this.seed);
+    this.matchData = this.dataForMap(this.mapId) ?? this.data;
+    const data = this.matchData;
+    // Los bots ocupan los sitios libres con los ids siguientes y los colores que nadie eligió.
+    this.bots = [];
+    if (this.fillWithBots) {
+      const used = new Set(this.slots.map((s) => s.color));
+      const free = [...Array(COLORS).keys()].filter((c) => !used.has(c));
+      const options = botOptionsFor(data, this.difficulty) ?? {};
+      const name = data.pve.difficulties.find((d) => d.id === this.difficulty)?.name ?? '';
+      for (let pid = this.slots.length + 1; pid <= this.maxPlayers; pid++)
+        this.bots.push({
+          pid,
+          nick: `Bot ${pid - this.slots.length} (${name})`,
+          color: free.shift() ?? 0,
+          bot: createBot(pid, this.seed * 7919 + pid * 104729, options),
+        });
+    }
+    const playerCount = this.slots.length + this.bots.length;
+    this.state = createMatch({ playerCount }, data, this.seed);
     this.phase = 'playing';
-    this.stats = newMatchStats(this.slots.map((s) => s.pid));
+    this.stats = newMatchStats([...this.slots.map((s) => s.pid), ...this.bots.map((b) => b.pid)]);
     for (const s of this.slots) {
       s.known = new ClientKnowledge(this.state.width * this.state.height);
       s.needsSnapshot = true;
@@ -414,19 +511,29 @@ export class MatchSession {
     this.ended = {
       code: this.code,
       seed: this.seed,
-      players: this.slots.map((s) => ({
-        id: s.pid,
-        clientId: s.clientId,
-        nick: s.nick,
-        color: s.color,
-      })),
+      players: [
+        ...this.slots.map((s) => ({
+          id: s.pid,
+          clientId: s.clientId,
+          nick: s.nick,
+          color: s.color,
+        })),
+        ...this.bots.map((b) => ({
+          id: b.pid,
+          clientId: '',
+          nick: b.nick,
+          color: b.color,
+          bot: true,
+        })),
+      ],
+      mapId: this.mapId,
       log: state.log,
       result,
       ticks: state.tick,
     };
     const msg: EndedMsg = {
       result,
-      stats: this.slots.map((s) => ({
+      stats: [...this.slots, ...this.bots].map((s) => ({
         id: s.pid,
         nick: s.nick,
         ...roundedStats(this.stats.get(s.pid) ?? emptyPlayerStats()),

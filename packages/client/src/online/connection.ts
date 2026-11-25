@@ -3,7 +3,14 @@
  * No sabe nada de dibujo: avisa de los cambios con `subscribe` y entrega la conexión lista cuando empieza la partida.
  */
 import { Client, type Room } from '@colyseus/sdk';
-import { MSG, generateCode, normalizeCode, type LobbyInfo, type StartedMsg } from '@dm/shared';
+import {
+  MSG,
+  generateCode,
+  normalizeCode,
+  type LobbyInfo,
+  type SettingsMsg,
+  type StartedMsg,
+} from '@dm/shared';
 import type { Transport } from '../net/netSource';
 
 export type Screen = 'menu' | 'connecting' | 'lobby' | 'countdown' | 'playing';
@@ -162,6 +169,10 @@ export class OnlineConnection {
   }
   setColor(color: number): void {
     this.room?.send(MSG.color, { color });
+  }
+  /** Solo el anfitrión: tamaño de mapa y dificultad de los bots. */
+  setSettings(settings: SettingsMsg): void {
+    this.room?.send(MSG.settings, settings);
   }
   start(): void {
     this.set({ error: null });

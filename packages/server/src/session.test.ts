@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createMatch,
+  dataSetWithMap,
   hashState,
   loadGameDataForTests,
   MSG,
@@ -16,14 +17,26 @@ import { cleanNick, MatchSession, type OutMessage } from './session';
 
 const data = loadGameDataForTests();
 
-/** Sesión con semilla fija y cuenta atrás de 1 s para que las pruebas sean rápidas. */
-function session(opts: { countdownSeconds?: number; maxPlayers?: number } = {}) {
+/**
+ * Sesión con semilla fija y cuenta atrás de 1 s para que las pruebas sean rápidas. Sin bots salvo que se pidan: las
+ * reglas de dos jugadores (rendirse termina la partida, etc.) se prueban sin nadie más en la sala.
+ */
+function session(
+  opts: {
+    countdownSeconds?: number;
+    maxPlayers?: number;
+    fillWithBots?: boolean;
+    dataForMap?: (id: string) => typeof data | null;
+  } = {},
+) {
   return new MatchSession({
     code: 'ABCDEF',
     data,
     seed: () => 42,
     countdownSeconds: opts.countdownSeconds ?? 1,
     maxPlayers: opts.maxPlayers,
+    fillWithBots: opts.fillWithBots ?? false,
+    dataForMap: opts.dataForMap,
   });
 }
 
@@ -426,3 +439,126 @@ describe('desconexiones', () => {
 });
 
 void step;
+
+describe('bots en los sitios libres y tamaño de mapa', () => {
+  const small = (() => {
+    const map = structuredClone(data.map) as { id: string };
+    map.id = 'map-4p-small';
+    const r = dataSetWithMap(data, map);
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    return r.data;
+  })();
+  const dataForMap = (id: string) =>
+    id === data.map.id ? data : id === 'map-4p-small' ? small : null;
+
+  /** Dos humanos en una sala de 4 con bots: la partida empieza con 2 bots más. */
+  function withBots(setup: (s: MatchSession) => void = () => {}) {
+    const s = session({ fillWithBots: true, dataForMap });
+    s.join('a', 'Ana');
+    s.join('b', 'Beto');
+    setup(s);
+    s.handle('b', MSG.ready, { ready: true });
+    s.handle('a', MSG.start, {});
+    for (let i = 0; i < 12; i++) s.tick();
+    return s;
+  }
+
+  it('el lobby avisa de cuántos sitios ocuparán bots', () => {
+    const s = session({ fillWithBots: true });
+    s.join('a', 'Ana');
+    expect(s.lobbyInfo.botSlots).toBe(3);
+    s.join('b', 'Beto');
+    expect(s.lobbyInfo.botSlots).toBe(2);
+    expect(s.lobbyInfo.minPlayers).toBe(1);
+  });
+
+  it('con menos de 4 humanos los sitios que faltan son bots, con los colores libres', () => {
+    const s = withBots();
+    expect(s.state!.players).toHaveLength(4);
+    const started = ofType<StartedMsg>(s.drain(), MSG.started, 'a')[0]!;
+    expect(started.players.map((p) => [p.id, p.bot ?? false])).toEqual([
+      [1, false],
+      [2, false],
+      [3, true],
+      [4, true],
+    ]);
+    expect(new Set(started.players.map((p) => p.color)).size).toBe(4);
+  });
+
+  it('un solo humano puede empezar: juega contra 3 bots', () => {
+    const s = session({ fillWithBots: true });
+    s.join('a', 'Ana');
+    s.handle('a', MSG.start, {});
+    for (let i = 0; i < 12; i++) s.tick();
+    expect(s.phase).toBe('playing');
+    expect(s.state!.players).toHaveLength(4);
+  });
+
+  it('los bots juegan: dan órdenes y quedan en el registro', () => {
+    const s = withBots();
+    for (let i = 0; i < 300; i++) s.tick();
+    const botCmds = s.state!.log.filter((r) => r.playerId >= 3);
+    expect(botCmds.length).toBeGreaterThan(0);
+  });
+
+  it('la partida con bots se reproduce desde su registro (mismo hash)', () => {
+    const s = withBots();
+    for (let i = 0; i < 200; i++) s.tick();
+    s.handle('a', MSG.cmd, { seq: 1, cmd: { type: 'surrender' } });
+    s.handle('b', MSG.cmd, { seq: 1, cmd: { type: 'surrender' } });
+    for (let i = 0; i < 3; i++) s.tick();
+    const info = s.endedInfo!;
+    expect(info.players.filter((p) => p.bot)).toHaveLength(2);
+    const again = replay({ playerCount: 4 }, data, info.seed, info.log, info.ticks);
+    // El cierre por "solo quedan bots" lo decide la sala, no la simulación: se copia antes de comparar.
+    again.status = s.state!.status;
+    again.result = s.state!.result;
+    expect(hashState(again)).toBe(hashState(s.state!));
+  });
+
+  it('si todos los humanos se rinden, la partida termina y ganan los bots que quedan', () => {
+    const s = withBots();
+    s.handle('a', MSG.cmd, { seq: 1, cmd: { type: 'surrender' } });
+    s.handle('b', MSG.cmd, { seq: 1, cmd: { type: 'surrender' } });
+    for (let i = 0; i < 3; i++) s.tick();
+    expect(s.phase).toBe('ended');
+    expect(s.endedInfo!.result.winners).toEqual([3, 4]);
+    const ended = ofType<EndedMsg>(s.drain(), MSG.ended)[0]!;
+    expect(ended.stats).toHaveLength(4);
+  });
+
+  it('sin bots la sala sigue pidiendo 2 jugadores', () => {
+    const s = session();
+    s.join('a', 'Ana');
+    s.handle('a', MSG.start, {});
+    expect(s.phase).toBe('lobby');
+    expect(s.lobbyInfo.botSlots).toBe(0);
+  });
+
+  it('el anfitrión elige mapa y dificultad; la partida usa ese mapa', () => {
+    const s = withBots((k) => {
+      k.handle('a', MSG.settings, { mapId: 'map-4p-small', difficulty: 'hard' });
+      expect(k.lobbyInfo.mapId).toBe('map-4p-small');
+      expect(k.lobbyInfo.difficulty).toBe('hard');
+    });
+    const started = ofType<StartedMsg>(s.drain(), MSG.started, 'a')[0]!;
+    expect(started.mapId).toBe('map-4p-small');
+    expect(started.players[3]!.nick).toContain('Difícil');
+  });
+
+  it('solo el anfitrión cambia los ajustes y no acepta mapas ni dificultades inventadas', () => {
+    const s = session({ fillWithBots: true, dataForMap });
+    s.join('a', 'Ana');
+    s.join('b', 'Beto');
+    s.drain();
+    s.handle('b', MSG.settings, { mapId: 'map-4p-small' });
+    expect(ofType<{ message: string }>(s.drain(), MSG.error, 'b')[0]!.message).toContain(
+      'anfitrión',
+    );
+    s.handle('a', MSG.settings, { mapId: 'inventado' });
+    s.handle('a', MSG.settings, { difficulty: 'imposible' });
+    expect(ofType(s.drain(), MSG.error, 'a')).toHaveLength(2);
+    expect(s.lobbyInfo.mapId).toBe(data.map.id);
+    expect(s.lobbyInfo.difficulty).toBe(data.pve.defaultDifficulty);
+  });
+});

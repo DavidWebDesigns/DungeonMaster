@@ -25,6 +25,7 @@ const logDir = mkdtempSync(join(tmpdir(), 'dm-logs-'));
 
 beforeAll(async () => {
   const { server, port } = await startServer(0, {
+    fillWithBots: false,
     data,
     logDir,
     countdownSeconds: 0.5,

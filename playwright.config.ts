@@ -25,6 +25,8 @@ export default defineConfig({
     {
       // Servidor de partidas en red. Colyseus responde 404 en la raíz, así que se espera solo a que el puerto acepte conexiones.
       command: 'pnpm --filter @dm/server start',
+      // Estas pruebas son de dos jugadores que se rinden: sin bots en los sitios libres (los bots se prueban en Vitest).
+      env: { FILL_WITH_BOTS: '0' },
       port: 2567,
       reuseExistingServer: true,
       timeout: 60_000,

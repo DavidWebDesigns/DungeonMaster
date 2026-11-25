@@ -1,3 +1,4 @@
+import type { DataSet, SettingsMsg } from '@dm/shared';
 import { PLAYER_COLORS } from '../render/palette';
 import type { OnlineState } from './connection';
 
@@ -19,7 +20,7 @@ export function Menu(p: MenuProps) {
     <div class="screen">
       <div class="card">
         <h1>Dungeon Master</h1>
-        <p class="sub">Partida en línea · 2 a 4 jugadores</p>
+        <p class="sub">Partida en línea · hasta 4 jugadores (los sitios libres los ocupan bots)</p>
         <label>
           Tu apodo
           <input
@@ -56,13 +57,15 @@ export function Menu(p: MenuProps) {
 
 export interface LobbyProps {
   state: OnlineState;
+  data: DataSet;
   onReady(ready: boolean): void;
   onColor(c: number): void;
+  onSettings(patch: SettingsMsg): void;
   onStart(): void;
   onLeave(): void;
 }
 
-export function Lobby({ state, onReady, onColor, onStart, onLeave }: LobbyProps) {
+export function Lobby({ state, data, onReady, onColor, onSettings, onStart, onLeave }: LobbyProps) {
   const lobby = state.lobby;
   if (!lobby)
     return (
@@ -75,6 +78,8 @@ export function Lobby({ state, onReady, onColor, onStart, onLeave }: LobbyProps)
   const taken = new Set(lobby.players.map((p) => p.color));
   const everyoneReady =
     lobby.players.length >= lobby.minPlayers && lobby.players.every((p) => p.ready || p.host);
+  const difficultyName =
+    data.pve.difficulties.find((d) => d.id === lobby.difficulty)?.name ?? lobby.difficulty;
   const link = `${location.origin}${location.pathname}?mode=online&code=${lobby.code}`;
   return (
     <div class="screen">
@@ -101,11 +106,47 @@ export function Lobby({ state, onReady, onColor, onStart, onLeave }: LobbyProps)
             </li>
           ))}
           {Array.from({ length: Math.max(0, lobby.maxPlayers - lobby.players.length) }, (_, i) => (
-            <li key={`e${i}`} class="empty">
-              Esperando jugador…
+            <li key={`e${i}`} class={`empty${lobby.botSlots > 0 ? ' bot' : ''}`}>
+              {lobby.botSlots > 0
+                ? `Libre: lo ocupará un bot (${difficultyName}) si nadie entra`
+                : 'Esperando jugador…'}
             </li>
           ))}
         </ul>
+        <div class="settings">
+          <div class="field mapsize">
+            <span class="label">Mapa</span>
+            <div class="choices">
+              {data.global.maps.map((m) => (
+                <button
+                  key={m.id}
+                  class={m.id === lobby.mapId ? 'sel' : ''}
+                  disabled={!isHost}
+                  onClick={() => onSettings({ mapId: m.id })}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          {lobby.botSlots > 0 && (
+            <div class="field botlevel">
+              <span class="label">Bots</span>
+              <div class="choices">
+                {data.pve.difficulties.map((d) => (
+                  <button
+                    key={d.id}
+                    class={d.id === lobby.difficulty ? 'sel' : ''}
+                    disabled={!isHost}
+                    onClick={() => onSettings({ difficulty: d.id })}
+                  >
+                    {d.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
         <div class="colors">
           Tu color:
           {PLAYER_COLORS.map((c, i) => (
@@ -141,7 +182,9 @@ export function Lobby({ state, onReady, onColor, onStart, onLeave }: LobbyProps)
         {state.error && <div class="error">{state.error}</div>}
         {isHost && !everyoneReady && (
           <div class="hint">
-            Hacen falta al menos {lobby.minPlayers} jugadores y que todos estén listos.
+            {lobby.minPlayers > 1
+              ? `Hacen falta al menos ${lobby.minPlayers} jugadores y que todos estén listos.`
+              : 'Todos los jugadores deben estar listos.'}
           </div>
         )}
       </div>

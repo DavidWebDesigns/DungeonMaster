@@ -4,6 +4,7 @@
 import { render } from 'preact';
 import { createElement } from 'preact';
 import { normalizeCode, type DataSet, type EndedMsg } from '@dm/shared';
+import { dataForMap } from '../data/loadGameData';
 import { Game } from '../game';
 import { errorMessage } from '../input/messages';
 import { NetSource } from '../net/netSource';
@@ -14,9 +15,10 @@ const NICK_KEY = 'dm.nick';
 
 export function startOnline(
   host: HTMLElement,
-  data: DataSet,
+  baseData: DataSet,
   params: URLSearchParams,
 ): OnlineConnection {
+  const data = baseData;
   const conn = new OnlineConnection();
   const screen = document.createElement('div');
   screen.className = 'online';
@@ -67,7 +69,9 @@ export function startOnline(
         createElement(Lobby, {
           state: s,
           onReady: (r: boolean) => conn.setReady(r),
+          data,
           onColor: (c: number) => conn.setColor(c),
+          onSettings: (patch: { mapId?: string; difficulty?: string }) => conn.setSettings(patch),
           onStart: () => conn.start(),
           onLeave: () => conn.leave(),
         }),
@@ -79,6 +83,8 @@ export function startOnline(
   draw();
 
   conn.onStart = (info, transport) => {
+    // La partida usa el mapa que eligió el anfitrión (el tamaño cambia el dibujo, el minimapa y la cámara).
+    const data = dataForMap(baseData, info.mapId);
     const net = new NetSource(data, info.you, transport);
     net.onEnded = (msg: EndedMsg) => game?.setEndStats(msg);
     // El primer delta (la instantánea) trae el mapa y tu base: se espera a tenerlo para colocar la cámara.

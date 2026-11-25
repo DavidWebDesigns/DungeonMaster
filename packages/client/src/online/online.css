@@ -216,3 +216,39 @@
     sans-serif;
   text-decoration: none;
 }
+.online .players li.empty.bot {
+  opacity: 0.65;
+  font-style: italic;
+}
+.online .settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.online .settings .field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.online .settings .label {
+  width: 48px;
+  opacity: 0.8;
+}
+.online .settings .choices {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+}
+.online .settings .choices button {
+  flex: 1;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.online .settings .choices button.sel {
+  border-color: #f0c84a;
+  color: #f0c84a;
+}
+.online .settings .choices button:disabled:not(.sel) {
+  opacity: 0.45;
+}

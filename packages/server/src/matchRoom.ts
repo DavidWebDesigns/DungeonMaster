@@ -18,6 +18,10 @@ export interface ServerConfig {
   closeAfterSeconds?: number;
   /** Cuenta atrás en segundos (por defecto, la de global.json). */
   countdownSeconds?: number;
+  /** Datos con cada mapa de global.maps, por id. Sin esto solo se juega en el mapa de `data`. */
+  maps?: ReadonlyMap<string, DataSet>;
+  /** Llenar con bots los sitios libres al empezar (por defecto, sí). */
+  fillWithBots?: boolean;
 }
 
 let config: ServerConfig | null = null;
@@ -49,6 +53,9 @@ export class MatchRoom extends Room {
       code,
       data: this.cfg.data,
       countdownSeconds: this.cfg.countdownSeconds,
+      fillWithBots: this.cfg.fillWithBots,
+      dataForMap: (id) =>
+        this.cfg.maps?.get(id) ?? (id === this.cfg.data.map.id ? this.cfg.data : null),
     });
     await this.setMetadata({ code });
     this.onMessage('*', (client, type, payload) => {
