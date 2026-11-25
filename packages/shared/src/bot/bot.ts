@@ -29,6 +29,15 @@ export interface Bot {
   readonly playerId: PlayerId;
   /** Comandos que el bot manda en este tick (casi siempre ninguno: decide una vez por segundo). */
   act(state: MatchState, data: DataSet): Command[];
+  /** Copia de lo que el bot recuerda entre ticks: con ella se guarda la partida y se retoma igual (`createBot`). */
+  memory(): BotMemory;
+}
+
+/** Lo que el bot recuerda entre ticks (todo número: se guarda como JSON). */
+export interface BotMemory {
+  rng: number;
+  lastRoomTry: number;
+  enemy: number;
 }
 
 export interface BotOptions {
@@ -54,7 +63,12 @@ const ROOM_SIZES: ReadonlyArray<{ w: number; h: number }> = [
 ];
 const RESERVE_GOLD = 300;
 
-export function createBot(playerId: PlayerId, seed: number, options: BotOptions = {}): Bot {
+export function createBot(
+  playerId: PlayerId,
+  seed: number,
+  options: BotOptions = {},
+  memory?: BotMemory,
+): Bot {
   const opts = {
     targetImps: 7,
     attackArmy: 8,
@@ -63,7 +77,7 @@ export function createBot(playerId: PlayerId, seed: number, options: BotOptions 
     mistakeChance: 0.05,
     ...options,
   };
-  const mem = { rng: seed | 0, lastRoomTry: -1000, enemy: 0 };
+  const mem: BotMemory = memory ? { ...memory } : { rng: seed | 0, lastRoomTry: -1000, enemy: 0 };
 
   function ownPlayer(state: MatchState): PlayerState | undefined {
     return state.players.find((p) => p.id === playerId);
@@ -415,6 +429,7 @@ export function createBot(playerId: PlayerId, seed: number, options: BotOptions 
 
   return {
     playerId,
+    memory: () => ({ ...mem }),
     act(state, data) {
       const p = ownPlayer(state);
       if (!p || p.eliminated || state.status === 'ended') return [];

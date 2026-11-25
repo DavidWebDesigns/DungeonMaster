@@ -19,10 +19,12 @@ import {
   step,
   treasuryCapacity,
   type Bot,
+  type BotMemory,
   type Command,
   type CommandResult,
   type DataSet,
   type MatchState,
+  type PlayerStats,
   type SimEvent,
 } from '@dm/shared';
 
@@ -46,6 +48,19 @@ export interface SandboxOptions {
   difficulty?: string;
 }
 
+/**
+ * Foto de una partida local para guardarla y retomarla: estado de la simulación, memoria de los bots y estadísticas.
+ * Todo es JSON plano. Retomarla da exactamente la misma partida que si nunca se hubiera parado.
+ */
+export interface SandboxSnapshot {
+  seed: number;
+  options: SandboxOptions;
+  state: MatchState;
+  bots: BotMemory[];
+  stats: Array<[number, PlayerStats]>;
+  speed: number;
+}
+
 export class Sandbox implements GameSource {
   readonly debug = this;
   readonly localPlayer = LOCAL_PLAYER;
@@ -66,13 +81,26 @@ export class Sandbox implements GameSource {
   speed = 1;
   private accumulatorMs = 0;
   private readonly tickMs: number;
+  /** Semilla y opciones con que se creó (para guardar la partida). */
+  readonly seed: number;
+  readonly options: SandboxOptions;
 
-  constructor(data: DataSet, seed: number, options: SandboxOptions = {}) {
+  /** `restore` retoma una partida guardada en lugar de empezar una nueva (ver `snapshotForSave`). */
+  constructor(
+    data: DataSet,
+    seed: number,
+    options: SandboxOptions = {},
+    restore?: SandboxSnapshot,
+  ) {
     this.data = data;
+    this.seed = seed;
+    this.options = { ...options };
     const maxRivals = data.global.players.max - 1;
     const rivals = Math.max(0, Math.min(maxRivals, options.rivals ?? (options.opponent ? 1 : 0)));
     this.versus = rivals > 0;
-    this.state = createMatch({ playerCount: 1 + rivals }, data, seed);
+    this.state = restore
+      ? structuredClone(restore.state)
+      : createMatch({ playerCount: 1 + rivals }, data, seed);
     // Los bots usan exactamente el mismo protocolo de comandos que el jugador.
     const botOptions =
       options.rivals !== undefined
@@ -80,8 +108,11 @@ export class Sandbox implements GameSource {
         : {};
     this.bots = [];
     for (let id = 2; id <= 1 + rivals; id++)
-      this.bots.push(createBot(id, seed * 7919 + id * 104729, botOptions));
-    this.stats = newMatchStats(this.state.players.map((p) => p.id));
+      this.bots.push(createBot(id, seed * 7919 + id * 104729, botOptions, restore?.bots[id - 2]));
+    this.stats = restore
+      ? new Map(structuredClone(restore.stats))
+      : newMatchStats(this.state.players.map((p) => p.id));
+    if (restore) this.speed = restore.speed;
     this.tickMs = 1000 / data.global.tickRate;
     this.snapshot();
   }
@@ -139,6 +170,18 @@ export class Sandbox implements GameSource {
 
   hash(): string {
     return hashState(this.state);
+  }
+
+  /** Foto de la partida para guardarla (copia: seguir jugando no la cambia). */
+  snapshotForSave(): SandboxSnapshot {
+    return {
+      seed: this.seed,
+      options: { ...this.options },
+      state: structuredClone(this.state),
+      bots: this.bots.map((b) => b.memory()),
+      stats: structuredClone([...this.stats]),
+      speed: this.speed,
+    };
   }
 
   private snapshot(): void {
