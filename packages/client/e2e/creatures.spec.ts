@@ -110,8 +110,8 @@ test('se recoge una criatura con el ratón, aparece en la mano y se suelta con c
   const at = await page.evaluate((i) => dm().creatureToScreen(i), id);
   await page.mouse.move(at!.x, at!.y);
   await page.mouse.click(at!.x, at!.y);
-  await advance(page, 1);
-  expect(await page.evaluate(() => dm().sandbox.state.players[0]!.hand.length)).toBe(1);
+  // La orden sale en el siguiente fotograma: se espera a que llegue a la mano.
+  await expect.poll(() => page.evaluate(() => dm().sandbox.state.players[0]!.hand.length)).toBe(1);
   await expect(page.locator('.chip.hand')).toContainText('Mano 1/10');
 
   const target = await page.evaluate(() => dm().tileToScreen(3, 6));
