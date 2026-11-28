@@ -678,15 +678,18 @@ export class EntitiesView {
       if (!entry) {
         const look = trapLookOf(t.type);
         const mesh =
-          look.shape === 'slab'
-            ? CreateBox(`trap${t.id}`, { width: 0.92, height: 0.8, depth: 0.22 }, this.scene)
-            : look.shape === 'barrel'
-              ? CreateCylinder(`trap${t.id}`, { diameter: 0.5, height: 0.45 }, this.scene)
-              : CreateCylinder(
-                  `trap${t.id}`,
-                  { diameterTop: 0, diameterBottom: 0.5, height: 0.5, tessellation: 4 },
-                  this.scene,
-                );
+          look.shape === 'block'
+            ? // Muro: un bloque que llena el tile.
+              CreateBox(`trap${t.id}`, { width: 0.96, height: 0.9, depth: 0.96 }, this.scene)
+            : look.shape === 'slab'
+              ? CreateBox(`trap${t.id}`, { width: 0.92, height: 0.8, depth: 0.22 }, this.scene)
+              : look.shape === 'barrel'
+                ? CreateCylinder(`trap${t.id}`, { diameter: 0.5, height: 0.45 }, this.scene)
+                : CreateCylinder(
+                    `trap${t.id}`,
+                    { diameterTop: 0, diameterBottom: 0.5, height: 0.5, tessellation: 4 },
+                    this.scene,
+                  );
         if (look.shape === 'slab') {
           // La losa cruza el pasillo: si se camina en horizontal (a izquierda y derecha hay suelo), se gira.
           const w = rulesOf(data).walkable;
@@ -746,7 +749,7 @@ export class EntitiesView {
       }
       entry.mesh.position.set(
         (t.tile % state.width) + 0.5,
-        0.35,
+        trapLookOf(t.type).shape === 'block' ? 0.45 * entry.mesh.scaling.y : 0.35,
         Math.floor(t.tile / state.width) + 0.5,
       );
     }

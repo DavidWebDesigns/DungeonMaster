@@ -29,7 +29,7 @@ import { goldRoom } from './economy';
 import { tileIndex, tileOfPosition } from './grid';
 import { moveAlongPath } from './movement';
 import { isStunned, walkableFor } from './abilities';
-import { doorBlocks } from './doors';
+import { doorBlocks, enemyDoorAt } from './doors';
 import { findPath } from './pathfinding';
 import { nextFloat, nextInt } from './rng';
 import { secondsToTicks, type Rules } from './rules';
@@ -395,13 +395,13 @@ function computePath(state: MatchState, rules: Rules, c: Creature): boolean {
  * puertas enemigas, así que no cuesta nada en una partida sin ellas.
  */
 function findBlockingDoor(state: MatchState, rules: Rules, c: Creature): number {
-  if (!state.doorAt.some((d) => d !== 0 && d !== c.owner)) return -1;
+  if (!state.doorAt.some((d) => d !== 0 && Math.abs(d) !== c.owner)) return -1;
   const goals = goalTiles(state, rules, c);
   if (goals.size === 0) return -1;
   const start = tileOfPosition(state, c.x, c.y);
   const own = walkableFor(state, rules, c);
-  // Igual que la ruta normal, pero las puertas ajenas cuentan como suelo.
-  const ignoringDoors = (tile: number) => own(tile) || doorBlocks(state, tile, c.owner);
+  // Igual que la ruta normal, pero las puertas y muros ajenos cuentan como suelo (los muros propios, no: no se atacan).
+  const ignoringDoors = (tile: number) => own(tile) || enemyDoorAt(state, tile, c.owner);
   const { straightCost, diagonalCost } = rules.data.global.pathfinding;
   const path = findPath({
     width: state.width,
@@ -414,7 +414,7 @@ function findBlockingDoor(state: MatchState, rules: Rules, c: Creature): number 
     diagonalCost,
   });
   if (!path) return -1;
-  return path.find((tile) => doorBlocks(state, tile, c.owner)) ?? -1;
+  return path.find((tile) => enemyDoorAt(state, tile, c.owner)) ?? -1;
 }
 
 function arrive(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]): void {

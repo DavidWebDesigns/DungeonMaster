@@ -1,5 +1,5 @@
 import { inBounds, neighbors4, octile, tileIndex } from './grid';
-import { doorBlocks, syncDoors } from './doors';
+import { doorBlocks, sealedAt, syncDoors } from './doors';
 import { isBodyTaskValid } from './bodies';
 import { maxRoomLevel, removeRoomTile } from './rooms';
 import { isVeinTerrain, type Rules } from './rules';
@@ -226,12 +226,15 @@ export function taskSeconds(state: MatchState, rules: Rules, task: Task): number
 
 /** Tiles desde los que se puede trabajar la tarea: el propio tile (reclamar) o sus vecinos caminables. */
 export function workTiles(state: MatchState, rules: Rules, task: Task): number[] {
+  // Un muro construido no se pisa (ni su dueño): se repara desde un vecino.
+  const fromNeighbors = task.kind === 'repairTrap' && sealedAt(state, task.tile);
   if (
-    task.kind === 'claim' ||
-    task.kind === 'buildTrap' ||
-    task.kind === 'repairTrap' ||
-    task.kind === 'rescue' ||
-    task.kind === 'bury'
+    !fromNeighbors &&
+    (task.kind === 'claim' ||
+      task.kind === 'buildTrap' ||
+      task.kind === 'repairTrap' ||
+      task.kind === 'rescue' ||
+      task.kind === 'bury')
   )
     return [task.tile];
   return neighbors4(state, task.tile).filter(

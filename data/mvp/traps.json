@@ -142,5 +142,29 @@
     "family": "door",
     "hp": 4000,
     "sellRefund": 0.5
+  },
+  {
+    "id": "stoneWall",
+    "name": "Muro de piedra",
+    "modelId": "wall_stone",
+    "goldCost": 500,
+    "buildSeconds": 30,
+    "requiresRooms": [],
+    "family": "door",
+    "sealed": true,
+    "hp": 15000,
+    "sellRefund": 0.5
+  },
+  {
+    "id": "obsidianWall",
+    "name": "Muro de obsidiana",
+    "modelId": "wall_obsidian",
+    "goldCost": 4000,
+    "buildSeconds": 60,
+    "requiresRooms": ["workshop"],
+    "family": "door",
+    "sealed": true,
+    "hp": 150000,
+    "sellRefund": 0.5
   }
 ]

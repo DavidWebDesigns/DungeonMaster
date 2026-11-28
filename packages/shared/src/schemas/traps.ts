@@ -70,10 +70,13 @@ export type ArmedTrapDef = z.infer<typeof ArmedTrapDef>;
 /**
  * Una puerta: se construye como una trampa (suelo propio, Imps, venta, reparación) pero no se dispara. Su dueño y los
  * suyos la cruzan; los enemigos no pueden y la atacan hasta romperla. Nace revelada (se ve siempre que se vea su tile).
+ * Con `sealed` es un **muro**: no lo cruza nadie, ni su dueño; los enemigos lo atacan igual y los Imps del dueño lo
+ * reparan desde un tile vecino.
  */
 export const DoorDef = z.strictObject({
   ...StructureFields,
   family: z.literal('door'),
+  sealed: z.boolean().optional(),
 });
 export type DoorDef = z.infer<typeof DoorDef>;
 

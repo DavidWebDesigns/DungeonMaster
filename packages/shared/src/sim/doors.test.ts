@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from './applyCommand';
 import { walkableFor } from './abilities';
-import { doorBlocks, isDoorTrap, syncDoors } from './doors';
+import { doorBlocks, isDoorTrap, isSealedTrap, syncDoors } from './doors';
 import { tileIndex } from './grid';
 import { rulesOf } from './rules';
 import { step } from './step';
@@ -247,5 +247,80 @@ describe('las criaturas enemigas rompen la puerta que les cierra el paso', () =>
     run(state, data, 300);
     expect(door1.hp).toBeLessThan(100000); // sí la golpeó
     expect(attacker.xp).toBe(xp);
+  });
+});
+
+describe('muros: nadie los cruza', () => {
+  it('el de piedra tiene 10 veces la vida de la puerta básica y el de obsidiana 100, a 8 veces su precio', () => {
+    const { data } = duel();
+    const def = (id: string) => data.traps.find((t) => t.id === id)!;
+    const basic = def('basicDoor');
+    const stone = def('stoneWall');
+    const obsidian = def('obsidianWall');
+    expect(stone).toMatchObject({ family: 'door', sealed: true, requiresRooms: [] });
+    expect(obsidian).toMatchObject({ family: 'door', sealed: true, requiresRooms: ['workshop'] });
+    expect(stone.hp).toBe(10 * basic.hp);
+    expect(obsidian.hp).toBe(100 * basic.hp);
+    expect(obsidian.goldCost).toBe(8 * stone.goldCost);
+  });
+
+  it('cierra el paso también a su dueño (criaturas, Imps y distancias de camino)', () => {
+    const { state, data, rules, door, Y } = arena();
+    addDoor(state, data, 'stoneWall', door);
+    expect(isSealedTrap(rules, state.traps[0]!)).toBe(true);
+    expect(state.doorAt[door]).toBe(-1);
+    expect(doorBlocks(state, door, 1)).toBe(true);
+    expect(doorBlocks(state, door, 2)).toBe(true);
+    const mine = spawn(state, data, 1, 'goblin', 20.5, Y + 0.5);
+    expect(walkableFor(state, rules, mine)(door)).toBe(false);
+    const from = tileIndex(state, 15, Y);
+    const to = tileIndex(state, 20, Y);
+    expect(walkDistances(state, rules, from, 1)[to]).toBe(Infinity);
+    expect(walkDistances(state, rules, from, 2)[to]).toBe(Infinity);
+  });
+
+  it('las criaturas enemigas lo atacan y, al romperlo, se abre el paso', () => {
+    const { state, data, door, lair, Y } = arena();
+    const wall = addDoor(state, data, 'stoneWall', door, { hp: 300 });
+    const attacker = spawn(state, data, 2, 'goblin', 13.5, Y + 0.5, {
+      assaultKind: 'structure',
+      assaultId: lair,
+    });
+    let sawTarget = false;
+    for (let n = 0; n < 1800 && state.traps.some((t) => t.id === wall.id); n++) {
+      step(state, data);
+      if (attacker.doorTarget === door) sawTarget = true;
+    }
+    expect(sawTarget).toBe(true);
+    expect(state.traps.some((t) => t.id === wall.id)).toBe(false);
+    expect(state.doorAt[door]).toBe(0);
+  });
+
+  it('las criaturas del dueño no atacan su propio muro aunque les cierre el paso', () => {
+    const { state, data, door, lair, Y } = arena();
+    const wall = addDoor(state, data, 'stoneWall', door);
+    const mine = spawn(state, data, 1, 'goblin', 13.5, Y + 0.5, {
+      assaultKind: 'structure',
+      assaultId: lair,
+    });
+    run(state, data, 300);
+    expect(mine.doorTarget).toBe(-1);
+    expect(wall.hp).toBe(data.traps.find((t) => t.id === 'stoneWall')!.hp);
+    expect(mine.x).toBeLessThan(17);
+  });
+
+  it('los Imps del dueño lo reparan desde un tile vecino, sin pisarlo', () => {
+    const { state, data, door } = arena();
+    const wall = addDoor(state, data, 'stoneWall', door, { hp: 100 });
+    const imp = state.imps.find((i) => i.owner === 1)!;
+    imp.x = 18.5;
+    imp.y = 40.5;
+    let stoodOnWall = false;
+    for (let n = 0; n < 400; n++) {
+      step(state, data);
+      if (tileIndex(state, Math.floor(imp.x), Math.floor(imp.y)) === door) stoodOnWall = true;
+    }
+    expect(wall.hp).toBeGreaterThan(100);
+    expect(stoodOnWall).toBe(false);
   });
 });

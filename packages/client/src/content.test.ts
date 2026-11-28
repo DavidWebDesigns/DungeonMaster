@@ -36,7 +36,7 @@ describe('todo el contenido de /data tiene su parte en el cliente', () => {
     ).toEqual([]);
   });
 
-  it('cada sala construible tiene su atajo (1 a 9 y 0) y cada trampa (G H J K L N) y cada puerta (O I) el suyo', () => {
+  it('cada sala construible tiene su atajo (1 a 9 y 0) y cada trampa (G H J K L N) y cada puerta o muro (O I , .) el suyo', () => {
     const buildable = data.rooms.filter((r) => r.buildable);
     expect(
       buildable.length,

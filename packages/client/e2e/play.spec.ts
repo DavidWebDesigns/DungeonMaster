@@ -405,6 +405,53 @@ test('O coloca una puerta básica: los Imps la construyen y cierra el paso a los
   await page.screenshot({ path: 'test-results/door.png' });
 });
 
+test('«,» coloca un muro de piedra: los Imps lo construyen y no lo cruza nadie, ni su dueño', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const g = (window as unknown as { __dm: DmHook }).__dm;
+    const s = g.sandbox.state;
+    const claimed = g.data.terrain.findIndex((t) => t.id === 'claimedFloor');
+    for (let y = 11; y < 20; y++)
+      for (let x = 2; x < 11; x++) {
+        s.terrain[y * s.width + x] = claimed;
+        (s as unknown as { owner: number[] }).owner[y * s.width + x] = 1;
+      }
+    s.mapVersion++;
+    s.players[0]!.gold = 5000;
+    (g as unknown as { camera: { targetX: number; targetZ: number } }).camera = {
+      ...(g as unknown as { camera: { targetX: number; targetZ: number } }).camera,
+      targetX: 9,
+      targetZ: 17,
+    };
+  });
+  await page.waitForTimeout(300);
+  await page.keyboard.press(',');
+  const p = await page.evaluate(() =>
+    (window as unknown as { __dm: DmHook }).__dm.tileToScreen(5, 15),
+  );
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.click(p.x, p.y);
+  await fastForward(page, 90);
+  const wall = await page.evaluate(() => {
+    const g = (window as unknown as { __dm: DmHook }).__dm;
+    const s = g.sandbox.state as unknown as {
+      traps: Array<{ type: string; built: boolean; tile: number }>;
+      doorAt: number[];
+      players: Array<{ gold: number }>;
+    };
+    const t = s.traps.find((k) => k.type === 'stoneWall');
+    return t ? { built: t.built, doorAt: s.doorAt[t.tile] } : null;
+  });
+  // Construido y cerrado para todos (en doorAt, un muro es el dueño en negativo).
+  expect(wall).toEqual({ built: true, doorAt: -1 });
+  await expect(page.locator('.panel.doors .btn', { hasText: 'Muro de piedra' })).toBeVisible();
+  await expect(page.locator('.panel.doors .btn', { hasText: 'Muro de obsidiana' })).toContainText(
+    'Taller',
+  );
+  await page.screenshot({ path: 'test-results/wall.png' });
+});
+
 test('0 construye el Casino (décima sala) cuando ya hay una Sala de entrenamiento', async ({
   page,
 }) => {

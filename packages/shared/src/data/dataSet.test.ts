@@ -55,6 +55,8 @@ describe('datos reales de /data/mvp', () => {
       'lightningTrap',
       'basicDoor',
       'reinforcedDoor',
+      'stoneWall',
+      'obsidianWall',
     ]);
   });
 
@@ -85,6 +87,12 @@ describe('errores de esquema', () => {
     expectError(parseDataSet(raw), 'global.json', /startingGlod|Unrecognized/i);
   });
 
+  it('rechaza un muro con `sealed` que no es verdadero o falso', () => {
+    const raw = realRawData();
+    const i = (raw.traps as any[]).findIndex((t) => t.id === 'stoneWall');
+    (raw.traps as any)[i].sealed = 'sí';
+    expectError(parseDataSet(raw), 'traps.json', `[${i}].sealed`);
+  });
   it('rechaza un efecto de hechizo inexistente', () => {
     const raw = realRawData();
     (raw.spells as any)[0].effect = { type: 'meteor' };

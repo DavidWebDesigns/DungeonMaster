@@ -26,8 +26,8 @@ export const TRAP_KEYS = ['G', 'H', 'J', 'K', 'L', 'N'] as const;
 export const roomHotkey = (index: number): string =>
   index < 9 ? String(index + 1) : index === 9 ? '0' : '';
 
-/** Teclas de las puertas, en el orden de traps.json (básica, reforzada). */
-export const DOOR_KEYS = ['O', 'I'] as const;
+/** Teclas de las puertas, en el orden de traps.json (básica, reforzada y los dos muros). */
+export const DOOR_KEYS = ['O', 'I', ',', '.'] as const;
 
 /** Etiqueta de la tecla de la puerta número `index`. */
 export const doorHotkey = (index: number): string => DOOR_KEYS[index] ?? '';
