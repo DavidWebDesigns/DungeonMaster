@@ -205,9 +205,10 @@ test('las salas con requisitos salen bloqueadas y se desbloquean al construir lo
   await page.mouse.move(spot.x, spot.y);
   await page.mouse.down();
   await page.mouse.up();
-  await expect(page.locator('.notice').first()).toContainText(
-    'Te falta construir: Sala de entrenamiento',
-  );
+  // Puede haber otros avisos a la vez (con 9000 de oro, «la Tesorería está llena»): se busca el de la sala.
+  await expect(
+    page.locator('.notice', { hasText: 'Te falta construir: Sala de entrenamiento' }),
+  ).toBeVisible();
   // Con la Sala de entrenamiento construida, el Taller queda disponible.
   await page.evaluate(() => {
     const s = dm().sandbox.state;
