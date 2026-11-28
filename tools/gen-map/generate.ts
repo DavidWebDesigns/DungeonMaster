@@ -46,11 +46,20 @@ export function rotateRect(r: Rect, times: number, size = SIZE): Rect {
   return { x, y, w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
 }
 
+/** Yacimiento de oro de los mapas mediano y grande: 4×4 en la diagonal de cada base hacia el centro. Desde el centro. */
+export const DEPOSIT: Rect = { x: -12, y: -12, w: 4, h: 4 };
+
 /**
  * Rasgos del cuadrante del slot 0. Se replican en los otros tres. `fromCenter` indica que x e y son desplazamientos
  * desde el centro del mapa (size / 2) en vez de coordenadas desde la esquina.
  */
-const QUADRANT: Array<{ ch: Ch; rect: Rect; fromCenter?: { x?: boolean; y?: boolean } }> = [
+const QUADRANT: Array<{
+  ch: Ch;
+  rect: Rect;
+  fromCenter?: { x?: boolean; y?: boolean };
+  /** Solo en mapas de este lado o más (el pequeño no tiene sitio). */
+  minSize?: number;
+}> = [
   // Base inicial 9×9, ya excavada y reclamada.
   { ch: CH.claimed, rect: { x: 2, y: 2, w: 9, h: 9 } },
   // Dos vetas cercanas: 6 + 4 = 10 tiles (6.000 de oro).
@@ -58,6 +67,11 @@ const QUADRANT: Array<{ ch: Ch; rect: Rect; fromCenter?: { x?: boolean; y?: bool
   { ch: CH.gold, rect: { x: 4, y: 14, w: 2, h: 2 } },
   // Veta compartida en el borde, entre esta base y la siguiente (8 tiles).
   { ch: CH.gold, rect: { x: -2, y: 3, w: 4, h: 2 }, fromCenter: { x: true } },
+  // Mediano y grande: dos vetas más a media distancia (4 + 4 tiles, más allá de los 12 tiles de la base)…
+  { ch: CH.gold, rect: { x: 23, y: 13, w: 2, h: 2 }, minSize: 64 },
+  { ch: CH.gold, rect: { x: 13, y: 23, w: 2, h: 2 }, minSize: 64 },
+  // …y un yacimiento de 4×4 en la diagonal hacia la mina central.
+  { ch: CH.gold, rect: DEPOSIT, fromCenter: { x: true, y: true }, minSize: 64 },
   // Roca para dar forma a los caminos.
   { ch: CH.rock, rect: { x: 12, y: 12, w: 2, h: 2 } },
   { ch: CH.rock, rect: { x: 18, y: 14, w: 3, h: 2 } },
@@ -114,7 +128,9 @@ export function generateMap(size: number = SIZE): MapFile {
   }
 
   for (let k = 0; k < 4; k++)
-    for (const f of QUADRANT) fill(rotateRect(place(f.rect, size, f.fromCenter), k, size), f.ch);
+    for (const f of QUADRANT)
+      if (size >= (f.minSize ?? 0))
+        fill(rotateRect(place(f.rect, size, f.fromCenter), k, size), f.ch);
   fill(place(CENTER_GOLD, size, { x: true, y: true }), CH.gold);
   fill(place(CENTER_DIAMOND, size, { x: true, y: true }), CH.diamond);
 

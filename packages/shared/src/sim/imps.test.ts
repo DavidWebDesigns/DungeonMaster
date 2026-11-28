@@ -51,8 +51,8 @@ describe('Imps: excavar y reclamar', () => {
 
   it('una tarea inalcanzable no bloquea al resto ni rompe nada', () => {
     const { state, data } = matchAtCorner0();
-    // (20,20) no es alcanzable (tierra rodeada de tierra) pero se marca junto a un pasillo válido.
-    const i = tileIndex(state, 20, 20);
+    // (16,19) no es alcanzable (tierra rodeada de tierra) pero se marca junto a un pasillo válido.
+    const i = tileIndex(state, 16, 19);
     state.tasks.push({
       id: state.nextTaskId++,
       owner: 1,
@@ -65,7 +65,7 @@ describe('Imps: excavar y reclamar', () => {
     send(state, data, 1, { type: 'dig', tiles: corridor });
     run(state, data, 500);
     expect(terrainId(state, data, 11, 4)).not.toBe('earth');
-    expect(terrainId(state, data, 20, 20)).toBe('earth');
+    expect(terrainId(state, data, 16, 19)).toBe('earth');
   });
 
   it('si el mapa cambia por el camino, el Imp recalcula la ruta', () => {

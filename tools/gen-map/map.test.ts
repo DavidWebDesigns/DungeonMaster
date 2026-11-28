@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_DATA_DIR } from '@dm/shared/node';
 import { realRawData } from '../../packages/shared/src/data/testUtils';
-import { generateMap, MAP_SIZES, rotatePoint, rotateRect } from './generate';
+import { DEPOSIT, generateMap, MAP_SIZES, rotatePoint, rotateRect } from './generate';
 
 function data(size = 64): DataSet {
   const r = parseDataSet(realRawData());
@@ -45,6 +45,12 @@ describe.each(MAP_SIZES)('$id ($size×$size)', ({ size, id }) => {
   const d = data(size);
   const { map } = d;
   const c = size / 2;
+  /** Los cuatro yacimientos 4×4 (uno por base) de los mapas mediano y grande. */
+  const deposits = [0, 1, 2, 3].map((k) =>
+    rotateRect({ ...DEPOSIT, x: c + DEPOSIT.x, y: c + DEPOSIT.y }, k, size),
+  );
+  const inDeposit = (x: number, y: number) =>
+    deposits.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
 
   it('el JSON de data/mvp/maps está al día con el generador (pnpm gen-map)', () => {
     const file = JSON.parse(readFileSync(join(DEFAULT_DATA_DIR, 'maps', `${id}.json`), 'utf8'));
@@ -90,15 +96,16 @@ describe.each(MAP_SIZES)('$id ($size×$size)', ({ size, id }) => {
   });
 
   // En el mapa pequeño la veta compartida queda a menos de 12 tiles, así que esta regla es del mediano y el grande.
+  // El yacimiento 4×4 no cuenta: es una mina aparte, no una veta pequeña junto a la base.
   it.skipIf(size < 64)(
-    'cada base tiene entre 6 y 10 tiles de veta a 12 tiles o menos de su zona',
+    'cada base tiene entre 6 y 10 tiles de veta a 12 tiles o menos de su zona (sin contar el yacimiento)',
     () => {
       for (const b of map.bases) {
         const c = b.claimed;
         let veins = 0;
         for (let y = 0; y < size; y++)
           for (let x = 0; x < size; x++) {
-            if (tile(d, x, y).id !== 'goldVein') continue;
+            if (tile(d, x, y).id !== 'goldVein' || inDeposit(x, y)) continue;
             const dx = Math.max(c.x - x, 0, x - (c.x + c.w - 1));
             const dy = Math.max(c.y - y, 0, y - (c.y + c.h - 1));
             if (Math.max(dx, dy) <= 12) veins++;
@@ -108,6 +115,19 @@ describe.each(MAP_SIZES)('$id ($size×$size)', ({ size, id }) => {
       }
     },
   );
+
+  it.skipIf(size < 64)('cada base tiene un yacimiento de oro 4×4 hacia el centro', () => {
+    for (const r of deposits)
+      expect(rectTiles(r).every((p) => tile(d, p.x, p.y).id === 'goldVein')).toBe(true);
+  });
+
+  it('el mediano y el grande tienen más oro que antes: 24 tiles de veta más por cuadrante', () => {
+    const gold = rectTiles({ x: 0, y: 0, w: size, h: size }).filter(
+      (p) => tile(d, p.x, p.y).id === 'goldVein',
+    ).length;
+    // Antes: 4 × (6 + 4 + 8) de vetas + 32 de la mina central (6×6 menos los 4 diamantes) = 104.
+    expect(gold).toBe(size < 64 ? 104 : 104 + 4 * (4 + 4 + 16));
+  });
 
   it('hay una gran mina central disputada', () => {
     const center = rectTiles({ x: c - 3, y: c - 3, w: 6, h: 6 });
