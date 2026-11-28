@@ -58,6 +58,14 @@ export const MOOD_ICONS: Readonly<Record<string, MoodIcon>> = {
 export const moodIconOf = (band: string): MoodIcon =>
   MOOD_ICONS[band] ?? (MOOD_ICONS['neutral'] as MoodIcon);
 
+/**
+ * Si se dibuja la bolita de ánimo sobre la cabeza: solo en las criaturas propias. En las enemigas la bolita verde de
+ * «contenta» se confundía con las propias (y su ánimo no es asunto tuyo).
+ */
+export function showsMoodOverHead(band: string, owner: number, localPlayer: number): boolean {
+  return owner === localPlayer && moodIconOf(band).showOverHead;
+}
+
 export interface MoodCloud {
   color: RGB;
   /** Escala de la bolita: las nubes son anchas y bajas. */
@@ -165,15 +173,25 @@ export interface CreatureBar {
   show: boolean;
   /** Color del marco de la barra (el del jugador dueño); `null` = sin marco. */
   frame: RGB | null;
+  /** Color del relleno: el de `hpColor` en las propias y siempre rojo en las enemigas. */
+  fill: RGB;
 }
 
+/** Relleno de la barra de las enemigas: rojo fijo, para no confundirlas nunca con las propias (que van en verde). */
+export const ENEMY_BAR_FILL: RGB = [0.85, 0.15, 0.15];
+
 /**
- * Barra de vida de una criatura: las propias solo la enseñan si están heridas y sin marco; las enemigas la llevan siempre,
- * con un marco del color del jugador al que pertenecen, para saber de quién es de un vistazo.
+ * Barra de vida de una criatura: solo se enseña si está herida. Las propias, sin marco y en verde, amarillo o rojo según
+ * lo que les quede; las enemigas, siempre en rojo y con un marco del color del jugador al que pertenecen. (Antes las
+ * enemigas la llevaban siempre: sana se veía verde, como las propias, y confundía.)
  */
 export function creatureBarOf(owner: number, localPlayer: number, hpFrac: number): CreatureBar {
   const enemy = owner !== localPlayer;
-  return { show: enemy || hpFrac < 1, frame: enemy ? playerColor(owner) : null };
+  return {
+    show: hpFrac < 1,
+    frame: enemy ? playerColor(owner) : null,
+    fill: enemy ? ENEMY_BAR_FILL : hpColor(hpFrac),
+  };
 }
 
 /** Símbolo distintivo de las unidades enemigas: solo las que no son del jugador local. */

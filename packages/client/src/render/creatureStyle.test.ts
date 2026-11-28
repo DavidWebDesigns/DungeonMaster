@@ -4,12 +4,14 @@ import {
   CREATURE_LOOKS,
   hpColor,
   creatureBarOf,
+  ENEMY_BAR_FILL,
   hpFraction,
   impActivityLabel,
   moodCloudOf,
   lookOf,
   MOOD_ICONS,
   moodIconOf,
+  showsMoodOverHead,
   ownerMarkOf,
 } from './creatureStyle';
 import { playerColor } from './palette';
@@ -100,16 +102,32 @@ describe('impActivityLabel', () => {
   });
 });
 
+describe('showsMoodOverHead', () => {
+  it('la bolita de ánimo solo sale sobre las criaturas propias', () => {
+    expect(showsMoodOverHead('happy', 1, 1)).toBe(true);
+    expect(showsMoodOverHead('happy', 2, 1)).toBe(false);
+    expect(showsMoodOverHead('furious', 3, 1)).toBe(false);
+    expect(showsMoodOverHead('neutral', 1, 1)).toBe(false);
+  });
+});
+
 describe('creatureBarOf', () => {
   it('las propias solo enseñan la barra si están heridas y sin marco', () => {
-    expect(creatureBarOf(1, 1, 1)).toEqual({ show: false, frame: null });
-    expect(creatureBarOf(1, 1, 0.6)).toEqual({ show: true, frame: null });
+    expect(creatureBarOf(1, 1, 1)).toMatchObject({ show: false, frame: null });
+    expect(creatureBarOf(1, 1, 0.6)).toEqual({ show: true, frame: null, fill: hpColor(0.6) });
+    expect(creatureBarOf(1, 1, 0.9).fill).toEqual(hpColor(0.9));
   });
 
-  it('las enemigas siempre la llevan, con un marco del color de su dueño', () => {
-    const full = creatureBarOf(2, 1, 1);
-    expect(full.show).toBe(true);
-    expect(full.frame).toEqual(playerColor(2));
+  it('las enemigas sanas no llevan barra: nada verde sobre su cabeza', () => {
+    expect(creatureBarOf(2, 1, 1).show).toBe(false);
+  });
+
+  it('las enemigas heridas la llevan siempre en rojo, con un marco del color de su dueño', () => {
+    const hurt = creatureBarOf(2, 1, 0.9);
+    expect(hurt.show).toBe(true);
+    expect(hurt.fill).toEqual(ENEMY_BAR_FILL);
+    expect(hurt.fill).not.toEqual(hpColor(0.9));
+    expect(hurt.frame).toEqual(playerColor(2));
     expect(creatureBarOf(3, 1, 0.3).frame).toEqual(playerColor(3));
     expect(creatureBarOf(2, 1, 1).frame).not.toEqual(creatureBarOf(3, 1, 1).frame);
   });

@@ -25,7 +25,7 @@ import {
   hpFraction,
   lookOf,
   moodCloudOf,
-  moodIconOf,
+  showsMoodOverHead,
   creatureBarOf,
   ownerMarkOf,
   trapLookOf,
@@ -422,11 +422,9 @@ export class EntitiesView {
       if (showBar) {
         m.barFill.scaling.x = Math.max(0.001, frac);
         m.barFill.position.x = -0.35 * S * (1 - frac);
-        const col = hpColor(frac);
-        m.fillMat.emissiveColor = new Color3(...col);
+        m.fillMat.emissiveColor = new Color3(...bar.fill);
       }
-      const icon = moodIconOf(c.band);
-      m.mood.setEnabled(icon.showOverHead && !downed);
+      m.mood.setEnabled(showsMoodOverHead(c.band, c.owner, localPlayer) && !downed);
       const cloud = moodCloudOf(c.band, timeSeconds);
       m.moodMat.emissiveColor = new Color3(...cloud.color);
       m.mood.scaling.set(cloud.scale.x, cloud.scale.y, cloud.scale.x);
