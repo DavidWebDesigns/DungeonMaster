@@ -12,10 +12,10 @@ export const ISO = {
   elevationDeg: 35.264,
   /** Giro base: la cámara mira en diagonal, y cada paso de rotación suma 90°. */
   baseYawDeg: 45,
-  /** Semialtura visible, en tiles: menos = más cerca. (Con los tiles un 30 % más grandes: 4, 40 y 11 divididos entre 1,3.) */
-  minZoom: 3.1,
-  maxZoom: 30.8,
-  defaultZoom: 8.5,
+  /** Semialtura visible, en tiles: menos = más cerca. (Con los tiles más grandes: 4, 40 y 11 divididos entre 1,625.) */
+  minZoom: 2.5,
+  maxZoom: 24.6,
+  defaultZoom: 6.8,
   /** Distancia de la cámara al punto de mira; en ortográfica solo evita recortes. */
   distance: 120,
   /** Cuánto se sube el Corazón al centrarlo, como fracción de la semialtura visible (la botonera tapa abajo). */
