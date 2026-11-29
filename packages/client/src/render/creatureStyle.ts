@@ -141,28 +141,26 @@ export function impActivityLabel(
   return 'Libre';
 }
 
-/** Aspecto de cada trampa (placeholder: una figura pequeña sobre el tile). */
+/** Color principal de cada trampa, puerta o muro (sus piezas están en `models.ts`). */
 export interface TrapLook {
   color: RGB;
-  shape: 'spikes' | 'barrel' | 'slab' | 'block';
 }
 
 export const TRAP_LOOKS: Readonly<Record<string, TrapLook>> = {
-  spikeTrap: { color: [0.75, 0.75, 0.8], shape: 'spikes' },
-  boulderTrap: { color: [0.5, 0.45, 0.4], shape: 'barrel' },
-  crushingWalls: { color: [0.4, 0.4, 0.45], shape: 'spikes' },
-  frostTrap: { color: [0.55, 0.85, 1], shape: 'spikes' },
-  fireTrap: { color: [0.95, 0.4, 0.1], shape: 'barrel' },
-  lightningTrap: { color: [0.95, 0.9, 0.3], shape: 'barrel' },
-  basicDoor: { color: [0.55, 0.38, 0.2], shape: 'slab' },
-  reinforcedDoor: { color: [0.42, 0.45, 0.55], shape: 'slab' },
-  stoneWall: { color: [0.52, 0.5, 0.47], shape: 'block' },
-  obsidianWall: { color: [0.16, 0.1, 0.22], shape: 'block' },
-  spikedWall: { color: [0.3, 0.26, 0.24], shape: 'block' },
+  spikeTrap: { color: [0.75, 0.75, 0.8] },
+  boulderTrap: { color: [0.5, 0.45, 0.4] },
+  crushingWalls: { color: [0.4, 0.4, 0.45] },
+  frostTrap: { color: [0.55, 0.85, 1] },
+  fireTrap: { color: [0.95, 0.4, 0.1] },
+  lightningTrap: { color: [0.95, 0.9, 0.3] },
+  basicDoor: { color: [0.55, 0.38, 0.2] },
+  reinforcedDoor: { color: [0.42, 0.45, 0.55] },
+  stoneWall: { color: [0.52, 0.5, 0.47] },
+  obsidianWall: { color: [0.16, 0.1, 0.22] },
+  spikedWall: { color: [0.3, 0.26, 0.24] },
 };
 
-export const trapLookOf = (id: string): TrapLook =>
-  TRAP_LOOKS[id] ?? { color: [0.9, 0.9, 0.2], shape: 'spikes' };
+export const trapLookOf = (id: string): TrapLook => TRAP_LOOKS[id] ?? { color: [0.9, 0.9, 0.2] };
 
 export interface OwnerMark {
   /** Se dibuja el símbolo sobre la barra de vida. */

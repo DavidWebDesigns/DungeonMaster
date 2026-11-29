@@ -9,6 +9,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -31,6 +32,7 @@ import {
   trapLookOf,
 } from './creatureStyle';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
+import { creatureParts, impParts, trapModelOf, type ModelPart } from './models';
 
 function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
   const m = new StandardMaterial(`m${color.join('')}${emissive}`, scene);
@@ -46,6 +48,8 @@ const NO_GLOW = new Color3(0, 0, 0);
 
 interface ImpMesh {
   body: Mesh;
+  /** Hacia dónde mira (ángulo en y), suavizado. */
+  heading: number;
   gold: Mesh;
   /** Símbolo de enemigo (solo en los Imps rivales). */
   mark?: Mesh;
@@ -67,6 +71,28 @@ interface CreatureMesh {
   /** Estrellitas de aturdimiento sobre una criatura derrotada (suelta, no cuelga del cuerpo aplastado). */
   stars: Mesh;
   height: number;
+  /** Material de las piezas que brillan (ojos, orbes), si las hay: se desvanece con el cuerpo al morir. */
+  glowMat: StandardMaterial | null;
+  /** Hacia dónde mira (ángulo en y), suavizado. */
+  heading: number;
+}
+
+/** Pinta toda una malla de un color con colores por vértice (para juntar piezas de colores en una sola malla). */
+function paint(mesh: Mesh, c: RGB): void {
+  const n = mesh.getTotalVertices();
+  const colors = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) colors.set([c[0], c[1], c[2], 1], i * 4);
+  mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+}
+
+/** Ángulo hacia el que mira algo que se movió (dx, dz); si no se movió, el que llevaba. Se acerca poco a poco. */
+function turnToward(current: number, dx: number, dz: number): number {
+  if (dx * dx + dz * dz < 1e-8) return current;
+  const target = Math.atan2(dx, dz);
+  let diff = target - current;
+  while (diff > Math.PI) diff -= 2 * Math.PI;
+  while (diff < -Math.PI) diff += 2 * Math.PI;
+  return current + diff * 0.3;
 }
 
 export class EntitiesView {
@@ -84,6 +110,97 @@ export class EntitiesView {
 
   constructor(private readonly scene: Scene) {
     this.goldMat = material(scene, [0.95, 0.8, 0.2], 0.4);
+  }
+
+  /** Malla de una pieza en su sitio (sin padre): figura de tamaño 1 escalada, o el aro con sus medidas. */
+  private partMesh(name: string, p: ModelPart): Mesh {
+    let mesh: Mesh;
+    switch (p.shape) {
+      case 'sphere':
+        mesh = CreateSphere(name, { diameter: 1, segments: 8 }, this.scene);
+        break;
+      case 'box':
+        mesh = CreateBox(name, { size: 1 }, this.scene);
+        break;
+      case 'cylinder':
+        mesh = CreateCylinder(name, { diameter: 1, height: 1, tessellation: 12 }, this.scene);
+        break;
+      case 'cone':
+        mesh = CreateCylinder(
+          name,
+          { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 10 },
+          this.scene,
+        );
+        break;
+      case 'torus':
+        mesh = CreateTorus(
+          name,
+          { diameter: p.size[0], thickness: p.size[1], tessellation: 16 },
+          this.scene,
+        );
+        break;
+    }
+    if (p.shape !== 'torus') mesh.scaling.set(p.size[0], p.size[1], p.size[2]);
+    mesh.position.set(p.at[0], p.at[1], p.at[2]);
+    if (p.rot) mesh.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+    mesh.computeWorldMatrix(true);
+    return mesh;
+  }
+
+  /**
+   * Junta el cuerpo (`core`, si lo hay, ya en el origen) y las piezas de un modelo en **una sola malla** con colores por
+   * vértice: una llamada de dibujo por personaje en vez de una por pieza. Las piezas que brillan van en otra malla, hija
+   * de la primera. Cada malla lleva su material, propio de este modelo (el del cuerpo brilla al pasar el cursor).
+   */
+  private buildModel(
+    name: string,
+    core: Mesh | null,
+    coreColor: RGB,
+    parts: readonly ModelPart[],
+    owner: number,
+  ): { body: Mesh; mat: StandardMaterial; glowMat: StandardMaterial | null } {
+    const plain: Mesh[] = [];
+    const glowing: Mesh[] = [];
+    if (core) {
+      core.computeWorldMatrix(true);
+      paint(core, coreColor);
+      plain.push(core);
+    }
+    parts.forEach((p, i) => {
+      const mesh = this.partMesh(`${name}p${i}`, p);
+      paint(
+        mesh,
+        p.color === 'body' ? coreColor : p.color === 'owner' ? playerColor(owner) : p.color,
+      );
+      ((p.glow ?? 0) > 0 ? glowing : plain).push(mesh);
+    });
+    const body = BabylonMesh.MergeMeshes(plain, true, true) as Mesh;
+    body.name = name;
+    const mat = new StandardMaterial(`${name}Mat`, this.scene);
+    mat.diffuseColor = new Color3(1, 1, 1);
+    mat.specularColor = new Color3(0.06, 0.06, 0.06);
+    body.material = mat;
+    body.isPickable = false;
+    let glowMat: StandardMaterial | null = null;
+    if (glowing.length > 0) {
+      const glow = BabylonMesh.MergeMeshes(glowing, true, true) as Mesh;
+      glow.name = `${name}Glow`;
+      glowMat = new StandardMaterial(`${name}GlowMat`, this.scene);
+      glowMat.diffuseColor = new Color3(1, 1, 1);
+      glowMat.specularColor = new Color3(0, 0, 0);
+      // El brillo se multiplica por el color de cada vértice: cada pieza brilla con su color.
+      glowMat.emissiveColor = new Color3(0.85, 0.85, 0.85);
+      glow.material = glowMat;
+      glow.parent = body;
+      glow.isPickable = false;
+    }
+    return { body, mat, glowMat };
+  }
+
+  /** Quita una criatura con sus materiales (son propios de ella). */
+  private disposeCreature(m: CreatureMesh): void {
+    m.body.dispose(false, true);
+    m.stars.dispose();
   }
 
   /** Coloca a los Imps y reconstruye los accesorios de las salas si cambiaron. */
@@ -111,13 +228,18 @@ export class EntitiesView {
       alive.add(imp.id);
       let m = this.imps.get(imp.id);
       if (!m) {
-        const body = CreateCapsule(
-          `imp${imp.id}`,
+        const capsule = CreateCapsule(
+          `impCore${imp.id}`,
           { height: IMP_HEIGHT, radius: IMP_RADIUS },
           this.scene,
         );
-        body.material = material(this.scene, playerColor(imp.owner));
-        body.isPickable = false;
+        const { body } = this.buildModel(
+          `imp${imp.id}`,
+          capsule,
+          playerColor(imp.owner),
+          impParts(),
+          imp.owner,
+        );
         // Sombra del color del jugador bajo los pies: ayuda a ver al Imp aunque sea pequeño.
         const shadow = CreateDisc(
           `impShadow${imp.id}`,
@@ -150,7 +272,7 @@ export class EntitiesView {
         bubble.position.y = IMP_HEIGHT / 2 + 0.22 * S;
         bubble.isPickable = false;
         bubble.setEnabled(false);
-        m = { body, gold, mark, bubble };
+        m = { body, gold, mark, bubble, heading: 0 };
         this.imps.set(imp.id, m);
       }
       const prev = sandbox.previous.get(imp.id) ?? imp;
@@ -163,9 +285,14 @@ export class EntitiesView {
         m.body.setEnabled(handAt !== null);
         m.gold.setEnabled(imp.carry > 0 && handAt !== null);
       } else {
+        // Mira hacia donde camina y da saltitos al andar.
+        const moving = Math.hypot(imp.x - prev.x, imp.y - prev.y) > 1e-4;
+        m.heading = turnToward(m.heading, imp.x - prev.x, imp.y - prev.y);
+        m.body.rotation.y = m.heading;
+        const hop = moving ? 0.04 * S * Math.abs(Math.sin(timeSeconds * 14 + imp.id)) : 0;
         m.body.position.set(
           prev.x + (imp.x - prev.x) * a,
-          0.1 * S + IMP_HEIGHT / 2,
+          0.1 * S + IMP_HEIGHT / 2 + hop,
           prev.y + (imp.y - prev.y) * a,
         );
         m.gold.setEnabled(imp.carry > 0 && !hiddenByFog(imp.owner, imp.x, imp.y));
@@ -204,8 +331,7 @@ export class EntitiesView {
       const d = this.dying[i]!;
       const pose = deathPose(timeSeconds - d.born);
       if (pose.done) {
-        d.mesh.body.dispose(false, true);
-        d.mesh.stars.dispose();
+        this.disposeCreature(d.mesh);
         this.dying.splice(i, 1);
         continue;
       }
@@ -213,6 +339,7 @@ export class EntitiesView {
       d.mesh.body.position.y = 0.1 * S + (d.mesh.height * pose.sy) / 2;
       const mat = d.mesh.body.material as StandardMaterial | null;
       if (mat) mat.alpha = pose.alpha;
+      if (d.mesh.glowMat) d.mesh.glowMat.alpha = pose.alpha;
     }
     this.updateTraps(state, data, localPlayer, visible);
     this.updateHeartBars(state, data, localPlayer, visible);
@@ -255,13 +382,18 @@ export class EntitiesView {
 
   private makeCreature(id: number, type: string, owner: number, localPlayer: number): CreatureMesh {
     const look = lookOf(type);
-    const body = CreateCapsule(
-      `creature${id}`,
+    const capsule = CreateCapsule(
+      `creatureCore${id}`,
       { height: look.height, radius: look.radius },
       this.scene,
     );
-    body.material = material(this.scene, look.color);
-    body.isPickable = false;
+    const { body, glowMat } = this.buildModel(
+      `creature${id}`,
+      capsule,
+      look.color,
+      creatureParts(type),
+      owner,
+    );
     // Disco del color del jugador bajo los pies: distingue a los tuyos de los del rival.
     const ring = CreateDisc(
       `creatureRing${id}`,
@@ -344,6 +476,8 @@ export class EntitiesView {
       frame,
       stars,
       height: look.height,
+      glowMat,
+      heading: 0,
     };
   }
 
@@ -378,9 +512,14 @@ export class EntitiesView {
         m.body.position.set(at.x + held * 0.25, 1.5 + 0.1 * Math.sin(timeSeconds * 6 + held), at.y);
       } else {
         m.body.setEnabled(true);
+        // Mira hacia donde camina y se balancea un poco al andar.
+        const moving = Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4;
+        m.heading = turnToward(m.heading, c.x - prev.x, c.y - prev.y);
+        m.body.rotation.y = m.heading;
+        const bob = moving ? 0.03 * S * Math.abs(Math.sin(timeSeconds * 10 + c.id)) : 0;
         m.body.position.set(
           prev.x + (c.x - prev.x) * a,
-          0.1 * S + m.height / 2,
+          0.1 * S + m.height / 2 + bob,
           prev.y + (c.y - prev.y) * a,
         );
       }
@@ -442,10 +581,7 @@ export class EntitiesView {
           m.mark?.setEnabled(false);
           m.stars.setEnabled(false);
           this.dying.push({ mesh: m, born: timeSeconds });
-        } else {
-          m.body.dispose(false, true);
-          m.stars.dispose();
-        }
+        } else this.disposeCreature(m);
       }
     }
   }
@@ -655,7 +791,16 @@ export class EntitiesView {
 
   private readonly trapMeshes = new Map<
     number,
-    { mesh: Mesh; built: boolean; barBack: Mesh; barFill: Mesh; fillMat: StandardMaterial }
+    {
+      mesh: Mesh;
+      built: boolean;
+      barBack: Mesh;
+      barFill: Mesh;
+      fillMat: StandardMaterial;
+      /** Materiales del modelo (propios de esta trampa): translúcidos mientras se construye. */
+      mat: StandardMaterial;
+      glowMat: StandardMaterial | null;
+    }
   >();
 
   /**
@@ -677,20 +822,10 @@ export class EntitiesView {
       let entry = this.trapMeshes.get(t.id);
       if (!entry) {
         const look = trapLookOf(t.type);
-        const mesh =
-          look.shape === 'block'
-            ? // Muro: un bloque que llena el tile.
-              CreateBox(`trap${t.id}`, { width: 0.96, height: 0.9, depth: 0.96 }, this.scene)
-            : look.shape === 'slab'
-              ? CreateBox(`trap${t.id}`, { width: 0.92, height: 0.8, depth: 0.22 }, this.scene)
-              : look.shape === 'barrel'
-                ? CreateCylinder(`trap${t.id}`, { diameter: 0.5, height: 0.45 }, this.scene)
-                : CreateCylinder(
-                    `trap${t.id}`,
-                    { diameterTop: 0, diameterBottom: 0.5, height: 0.5, tessellation: 4 },
-                    this.scene,
-                  );
-        if (look.shape === 'slab') {
+        const model = trapModelOf(t.type);
+        // Raíz vacía en el suelo del tile; las piezas cuelgan de ella.
+        const mesh = new BabylonMesh(`trap${t.id}`, this.scene);
+        if (model.crossesCorridor) {
           // La losa cruza el pasillo: si se camina en horizontal (a izquierda y derecha hay suelo), se gira.
           const w = rulesOf(data).walkable;
           const open = (dx: number, dy: number) => {
@@ -704,11 +839,10 @@ export class EntitiesView {
             mesh.rotation.y = Math.PI / 2;
         }
         // Las del rival llevan un tinte de su color para distinguirlas de las propias.
-        const mat = material(
-          this.scene,
-          mine ? look.color : mix(look.color, playerColor(t.owner), 0.5),
-        );
-        mesh.material = mat;
+        const color = mine ? look.color : mix(look.color, playerColor(t.owner), 0.5);
+        const built = this.buildModel(`trapModel${t.id}`, null, color, model.parts, t.owner);
+        built.body.parent = mesh;
+        const { mat, glowMat } = built;
         mesh.isPickable = false;
         const barBack = CreatePlane(`trapBarBack${t.id}`, { width: 0.7, height: 0.08 }, this.scene);
         const backMat = new StandardMaterial(`trapBarBackMat${t.id}`, this.scene);
@@ -717,7 +851,7 @@ export class EntitiesView {
         barBack.material = backMat;
         barBack.billboardMode = BabylonMesh.BILLBOARDMODE_ALL;
         barBack.parent = mesh;
-        barBack.position.y = 0.55;
+        barBack.position.y = model.height + 0.12;
         barBack.isPickable = false;
         const fillMat = new StandardMaterial(`trapBarFillMat${t.id}`, this.scene);
         fillMat.disableLighting = true;
@@ -725,10 +859,10 @@ export class EntitiesView {
         barFill.material = fillMat;
         barFill.billboardMode = BabylonMesh.BILLBOARDMODE_ALL;
         barFill.parent = mesh;
-        barFill.position.y = 0.55;
+        barFill.position.y = model.height + 0.12;
         barFill.renderingGroupId = 1;
         barFill.isPickable = false;
-        entry = { mesh, built: !t.built, barBack, barFill, fillMat };
+        entry = { mesh, built: !t.built, barBack, barFill, fillMat, mat, glowMat };
         this.trapMeshes.set(t.id, entry);
       }
       // Barra de vida: solo si está dañada.
@@ -743,13 +877,14 @@ export class EntitiesView {
       }
       if (entry.built !== t.built) {
         entry.built = t.built;
-        const mat = entry.mesh.material as StandardMaterial;
-        mat.alpha = t.built ? 1 : 0.4;
+        // Sin terminar: pequeña y translúcida.
+        entry.mat.alpha = t.built ? 1 : 0.4;
+        if (entry.glowMat) entry.glowMat.alpha = t.built ? 1 : 0.4;
         entry.mesh.scaling.setAll(t.built ? 1 : 0.6);
       }
       entry.mesh.position.set(
         (t.tile % state.width) + 0.5,
-        trapLookOf(t.type).shape === 'block' ? 0.45 * entry.mesh.scaling.y : 0.35,
+        0,
         Math.floor(t.tile / state.width) + 0.5,
       );
     }

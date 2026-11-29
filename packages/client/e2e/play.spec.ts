@@ -580,6 +580,8 @@ test('la Llamada a las armas se puede cancelar con el botón o con Y', async ({ 
     });
   const cast = async () => {
     await page.keyboard.press('w'); // Llamada a las armas
+    // Se espera a que el HUD marque el hechizo antes de hacer clic (con la página cargada, el clic podía llegar antes).
+    await expect(page.locator('.panel.spells .btn.active')).toContainText('Llamada a las armas');
     const at = await page.evaluate(() =>
       (window as unknown as { __dm: DmHook }).__dm.tileToScreen(6, 6),
     );
@@ -588,7 +590,7 @@ test('la Llamada a las armas se puede cancelar con el botón o con Y', async ({ 
     await fastForward(page, 1);
   };
   await cast();
-  expect(await rally()).toBeGreaterThanOrEqual(0);
+  await expect.poll(rally).toBeGreaterThanOrEqual(0);
   await expect(page.locator('.cancel-rally')).toBeVisible();
   await page.keyboard.press('y');
   await fastForward(page, 1);

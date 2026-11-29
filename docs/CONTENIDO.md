@@ -15,8 +15,9 @@ vive en `/data/mvp/*.json`; el código solo lo interpreta. Esta guía dice qué 
    y hay cama libre. Una criatura sin `attraction` (`null`) no llega sola (como el Imp). Los **cupos** (`attraction.slots`) limitan cuántas puede
    tener: `{ "fromRoom": "lair", "tilesPerSlot": 2 }` = 1 por cada 2 tiles de Guarida; `{ "fromCreature": "goblin", "unlockEvery": 10 }` = 1 por cada 10 goblins vivos;
    `maxPerPlayer` es un tope duro. Una criatura sin cama (`lairTiles` 0) no puede dormir y debe pedir una sala que no exista al empezar.
-3. **`packages/client/src/render/creatureStyle.ts` → `CREATURE_LOOKS`**: color, radio y altura del placeholder. Hasta que haya modelo 3D (`modelId`
-   en `assets/assetManifest.json`), se dibuja una cápsula.
+3. **`packages/client/src/render/creatureStyle.ts` → `CREATURE_LOOKS`**: color, radio y altura del cuerpo; y en **`render/models.ts` →
+   `CREATURE_BUILDERS`**, sus piezas (ojos, manos, armas, sombreros…; `models.test.ts` avisa si falta). Hasta que haya modelo 3D (`modelId` en
+   `assets/assetManifest.json`), se dibuja así.
 4. Nada más en el código. El estilo de pelea (`fightStyle`) ya lo usa el combate; si necesitas un comportamiento nuevo, va en
    `packages/shared/src/sim/combat.ts` (elegir objetivo) o `behavior.ts` (prioridades), con sus pruebas.
 
@@ -44,12 +45,12 @@ vive en `/data/mvp/*.json`; el código solo lo interpreta. Esta guía dice qué 
    tener para colocarla), `family` (`physical` con `hp` y `wearPerTrigger`, o `elemental` con `uses`), `trigger` (`step`, `proximity` o `lineOfSight`),
    `triggerRadius`, `cooldownSeconds`, `sellRefund` y `effect`.
 2. **Efectos:** hay `areaDamage`, `freezeArea`, `rollingBoulder`, `chainLightning` y `crushingWalls`. Un efecto nuevo se añade a `schemas/traps.ts` y a `sim/traps.ts` (`updateTraps`).
-3. **`render/creatureStyle.ts` → `TRAP_LOOKS`**: forma (`spikes`, `barrel` o `slab` para puertas) y color.
+3. **`render/creatureStyle.ts` → `TRAP_LOOKS`**: color; y en **`render/models.ts` → `TRAP_MODELS`**, sus piezas (`models.test.ts` avisa si falta).
 4. Se coloca en un tile de suelo propio, la construyen los Imps (tarea `buildTrap`) y es invisible para el rival hasta su primer disparo.
 
 ## Añadir una puerta
 
-Es una entrada de `data/mvp/traps.json` con `family: "door"` (solo `id`, `name`, `modelId`, `goldCost`, `buildSeconds`, `requiresRooms` —puede ir vacío—, `hp` y `sellRefund`; no lleva disparo ni efecto). Se construye, se vende y se repara como una trampa, pero cierra el paso a los demás jugadores (ver `sim/doors.ts`). Añade su forma en `TRAP_LOOKS` (`shape: 'slab'`) y su tecla en `DOOR_KEYS` (`input/keymap.ts`; hoy O, I, «,», «.» y «-»). Un muro lleva `sealed: true` y puede llevar `thornsFraction` (parte del daño que recibe quien lo golpea).
+Es una entrada de `data/mvp/traps.json` con `family: "door"` (solo `id`, `name`, `modelId`, `goldCost`, `buildSeconds`, `requiresRooms` —puede ir vacío—, `hp` y `sellRefund`; no lleva disparo ni efecto). Se construye, se vende y se repara como una trampa, pero cierra el paso a los demás jugadores (ver `sim/doors.ts`). Añade su color en `TRAP_LOOKS`, sus piezas en `TRAP_MODELS` (`render/models.ts`; una puerta con `crossesCorridor: true`) y su tecla en `DOOR_KEYS` (`input/keymap.ts`; hoy O, I, «,», «.» y «-»). Un muro lleva `sealed: true` y puede llevar `thornsFraction` (parte del daño que recibe quien lo golpea).
 
 ## Añadir un nivel de muro reforzado
 
