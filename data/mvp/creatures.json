@@ -271,7 +271,7 @@
       "hp": 1600,
       "damage": 70,
       "attackInterval": 1.2,
-      "range": 4,
+      "range": 2,
       "speed": 1.8,
       "wage": 160,
       "lairTiles": 1
@@ -350,7 +350,7 @@
       "hp": 1400,
       "damage": 60,
       "attackInterval": 1.6,
-      "range": 5,
+      "range": 3,
       "speed": 1.6,
       "wage": 220,
       "lairTiles": 1
