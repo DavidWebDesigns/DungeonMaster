@@ -24,6 +24,24 @@ export const TrapEffect = z.discriminatedUnion('type', [
   }),
   /** Dos muros con púas se cierran sobre el tile: solo se colocan en un pasillo de 1 tile. */
   z.strictObject({ type: z.literal('crushingWalls'), damage: PositiveInt, radius: PositiveNumber }),
+  /** Una flecha al enemigo que la dispara (solo a él, con línea de visión). */
+  z.strictObject({ type: z.literal('bolt'), damage: PositiveInt }),
+  /** Un chorro de fuego hacia el enemigo: daña a todos en un cono de `range` tiles y ±`halfAngleDegrees`. */
+  z.strictObject({
+    type: z.literal('cone'),
+    damage: PositiveInt,
+    range: PositiveNumber,
+    halfAngleDegrees: PositiveNumber,
+  }),
+  /** Pegamento sobre el enemigo: ralentiza (`slow` = −60 %) a las criaturas en `radius` durante `seconds`. */
+  z.strictObject({
+    type: z.literal('glue'),
+    radius: PositiveNumber,
+    slow: Fraction,
+    seconds: PositiveNumber,
+  }),
+  /** Nube venenosa: envenena a las criaturas enemigas en `radius` (veneno en global.json). */
+  z.strictObject({ type: z.literal('poisonCloud'), radius: PositiveNumber }),
 ]);
 export type TrapEffect = z.infer<typeof TrapEffect>;
 
@@ -52,6 +70,8 @@ const StructureFields = {
 export const ArmedTrapDef = z.strictObject({
   ...StructureFields,
   requiresRooms: z.array(Id).min(1),
+  /** Además, una sala de ese tipo con al menos ese nivel (las trampas del Taller de nivel 10). */
+  requiresRoomLevel: z.strictObject({ room: Id, minLevel: PositiveInt }).optional(),
   family: z.enum(['physical', 'elemental']),
   /** Qué la dispara: un enemigo pisando el tile, uno a `triggerRadius` o menos, o uno en línea recta a esa distancia. */
   trigger: z.enum(['step', 'proximity', 'lineOfSight']),

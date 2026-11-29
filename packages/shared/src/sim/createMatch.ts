@@ -67,6 +67,7 @@ export function createMatch(config: MatchConfig, data: DataSet, seed: number): M
     tasks: [],
     rooms: [],
     traps: [],
+    quakes: [],
     nextTrapId: 1,
     nextImpId: 1,
     nextCreatureId: 1,

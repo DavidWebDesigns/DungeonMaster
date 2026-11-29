@@ -495,7 +495,7 @@
     },
     "abilities": ["fallenAngelFlight", "fallenAngelDive"],
     "enemies": [],
-    "flags": ["flying"]
+    "flags": ["flying", "curesPoison"]
   },
   {
     "id": "bandit",

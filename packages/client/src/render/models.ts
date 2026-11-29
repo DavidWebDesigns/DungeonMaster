@@ -1789,6 +1789,141 @@ const TRAP_MODELS: Readonly<Record<string, () => TrapModel>> = {
     height: 0.75,
     crossesCorridor: false,
   }),
+  arrowTrap: () => ({
+    parts: [
+      // Peana de piedra con la ballesta encima (cuerpo de madera, arco de acero, cuerda y un virote cargado).
+      { shape: 'cylinder', size: [0.5, 0.12, 0.5], at: [0, 0.06, 0], color: [0.34, 0.33, 0.31] },
+      { shape: 'torus', size: [0.5, 0.04, 0], at: [0, 0.12, 0], color: IRON },
+      { shape: 'cylinder', size: [0.1, 0.2, 0.1], at: [0, 0.22, 0], color: IRON },
+      { shape: 'box', size: [0.12, 0.08, 0.6], at: [0, 0.34, 0], color: 'body' },
+      { shape: 'box', size: [0.14, 0.03, 0.1], at: [0, 0.39, -0.22], color: DARK_WOOD },
+      segment('box', [0, 0.36, 0.22], [0.3, 0.36, 0.12], [0.04, 0.05], STEEL),
+      segment('box', [0, 0.36, 0.22], [-0.3, 0.36, 0.12], [0.04, 0.05], STEEL),
+      segment('cylinder', [0.3, 0.36, 0.12], [0, 0.37, -0.12], 0.012, [0.85, 0.82, 0.7]),
+      segment('cylinder', [-0.3, 0.36, 0.12], [0, 0.37, -0.12], 0.012, [0.85, 0.82, 0.7]),
+      segment('cylinder', [0, 0.4, -0.18], [0, 0.4, 0.34], 0.025, DARK_WOOD),
+      {
+        shape: 'cone',
+        size: [0.06, 0.1, 0.06],
+        at: [0, 0.4, 0.38],
+        rot: [HALF_PI, 0, 0],
+        color: STEEL,
+      },
+      // Aljaba de virotes de repuesto.
+      { shape: 'cylinder', size: [0.1, 0.18, 0.1], at: [0.2, 0.21, -0.12], color: DARK_WOOD },
+      ...[-0.02, 0.02].map((o) =>
+        segment('cylinder', [0.2 + o, 0.28, -0.12 + o], [0.2 + o, 0.36, -0.12 + o], 0.012, WOOD),
+      ),
+    ],
+    height: 0.5,
+    crossesCorridor: false,
+  }),
+  flameThrower: () => ({
+    parts: [
+      // Depósito de aceite con sus aros, la boquilla de bronce y una llama piloto.
+      { shape: 'cylinder', size: [0.42, 0.06, 0.42], at: [0, 0.03, 0], color: IRON },
+      { shape: 'cylinder', size: [0.3, 0.34, 0.3], at: [0, 0.23, -0.04], color: [0.3, 0.27, 0.25] },
+      ...[0.12, 0.32].map((y): ModelPart => ({
+        shape: 'torus',
+        size: [0.31, 0.03, 0],
+        at: [0, y, -0.04],
+        color: [0.7, 0.5, 0.25],
+      })),
+      ball([0, 0.42, -0.04], [0.3, 0.12, 0.3], [0.3, 0.27, 0.25]),
+      segment('cylinder', [0, 0.3, 0.1], [0, 0.34, 0.38], 0.07, [0.72, 0.5, 0.24]),
+      {
+        shape: 'cone',
+        size: [0.13, 0.1, 0.13],
+        at: [0, 0.345, 0.42],
+        rot: [HALF_PI, 0, 0],
+        color: [0.72, 0.5, 0.24],
+      },
+      {
+        shape: 'cone',
+        size: [0.08, 0.14, 0.08],
+        at: [0, 0.35, 0.5],
+        rot: [HALF_PI, 0, 0],
+        color: 'body',
+        glow: 0.9,
+      },
+      ball([0, 0.35, 0.46], 0.05, [1, 0.9, 0.3], 1),
+      // Manómetro.
+      {
+        shape: 'cylinder',
+        size: [0.08, 0.02, 0.08],
+        at: [0.15, 0.3, -0.04],
+        rot: [0, 0, HALF_PI],
+        color: [0.9, 0.88, 0.8],
+      },
+    ],
+    height: 0.55,
+    crossesCorridor: false,
+  }),
+  glueTrap: () => ({
+    parts: [
+      // Cuba de madera con aros, rebosando pegamento, y el cañón que lo lanza.
+      { shape: 'cylinder', size: [0.4, 0.3, 0.4], at: [0, 0.15, 0], color: WOOD },
+      ...[0.06, 0.24].map((y): ModelPart => ({
+        shape: 'torus',
+        size: [0.41, 0.03, 0],
+        at: [0, y, 0],
+        color: IRON,
+      })),
+      { shape: 'cylinder', size: [0.36, 0.04, 0.36], at: [0, 0.3, 0], color: 'body', glow: 0.25 },
+      ball([0.17, 0.24, 0.06], [0.08, 0.14, 0.08], 'body', 0.25),
+      ball([-0.12, 0.2, -0.15], [0.07, 0.12, 0.07], 'body', 0.25),
+      segment('cylinder', [0, 0.32, 0], [0, 0.48, 0.24], 0.09, IRON),
+      {
+        shape: 'torus',
+        size: [0.1, 0.03, 0],
+        at: [0, 0.49, 0.25],
+        rot: [-0.6, 0, 0],
+        color: STEEL,
+      },
+      ball([0, 0.5, 0.27], 0.06, 'body', 0.3),
+      // Charco pegajoso alrededor.
+      ball([0.22, 0.01, -0.2], [0.2, 0.02, 0.14], 'body', 0.2),
+    ],
+    height: 0.55,
+    crossesCorridor: false,
+  }),
+  poisonCloud: () => ({
+    parts: [
+      // Caldero de hierro sobre tres patas, con el veneno burbujeando y una nube encima.
+      ...[0, 1, 2].map((i) => {
+        const a = (i / 3) * Math.PI * 2;
+        return segment(
+          'cylinder',
+          [Math.sin(a) * 0.22, 0, Math.cos(a) * 0.22],
+          [Math.sin(a) * 0.15, 0.14, Math.cos(a) * 0.15],
+          0.04,
+          IRON,
+        );
+      }),
+      ball([0, 0.22, 0], [0.42, 0.26, 0.42], [0.18, 0.17, 0.17]),
+      { shape: 'torus', size: [0.36, 0.04, 0], at: [0, 0.32, 0], color: IRON },
+      { shape: 'cylinder', size: [0.32, 0.03, 0.32], at: [0, 0.32, 0], color: 'body', glow: 0.7 },
+      ...(
+        [
+          [0.07, 0.36, 0.05, 0.06],
+          [-0.08, 0.35, -0.04, 0.05],
+          [0.02, 0.37, -0.09, 0.04],
+        ] as const
+      ).map(([x, y, z, d]) => ball([x, y, z], d, 'body', 0.8)),
+      ...(
+        [
+          [0, 0.56, 0, 0.2],
+          [0.1, 0.5, 0.06, 0.14],
+          [-0.1, 0.52, -0.05, 0.15],
+          [0.03, 0.66, -0.04, 0.12],
+        ] as const
+      ).map(([x, y, z, d]) => ball([x, y, z], d, 'body', 0.45)),
+      // Calavera de aviso en el caldero.
+      ball([0, 0.22, 0.21], [0.08, 0.08, 0.04], [0.9, 0.88, 0.8]),
+    ],
+    height: 0.75,
+    crossesCorridor: false,
+  }),
   basicDoor: () => ({ parts: door(WOOD, IRON, false), height: 1.02, crossesCorridor: true }),
   reinforcedDoor: () => ({ parts: door(IRON, STEEL, true), height: 1.02, crossesCorridor: true }),
   stoneWall: () => ({ parts: wallBlock([0.34, 0.33, 0.31]), height: 0.95, crossesCorridor: false }),

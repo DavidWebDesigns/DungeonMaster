@@ -68,6 +68,7 @@ export class Mirror {
       tasks: [],
       rooms: [],
       traps: [],
+      quakes: [],
       nextTrapId: 1,
       nextImpId: 1,
       nextCreatureId: 1,
@@ -199,6 +200,7 @@ export class Mirror {
         if ('h' in rec) c.hp = num(rec['h']);
         if ('hd' in rec) c.held = rec['hd'] === 1;
         if ('dn' in rec) c.downedUntil = num(rec['dn']);
+        if ('pz' in rec) c.poisonedSince = rec['pz'] === 1 ? 0 : -1;
         if ('m' in rec) c.mood = num(rec['m']);
         if ('b' in rec) c.band = str(rec['b']);
         if ('g' in rec) c.goal = str(rec['g']) as Creature['goal'];
@@ -298,6 +300,7 @@ export class Mirror {
         if ('o' in rec) t.owner = num(rec['o']);
         if ('h' in rec) t.hp = num(rec['h']);
         if ('rv' in rec) t.revealed = rec['rv'] === 1;
+        if ('lv' in rec) t.level = num(rec['lv']);
         break;
       }
       case 'k': {

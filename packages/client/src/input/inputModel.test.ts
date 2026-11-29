@@ -379,7 +379,10 @@ describe('atajos de teclado', () => {
           tool: { kind: 'trap', trap },
         }),
     );
-    expect(keyAction('7', data, { menu: 'traps' })).toBeNull();
+    expect(keyAction('0', data, { menu: 'traps' })).toEqual({
+      type: 'tool',
+      tool: { kind: 'trap', trap: 'poisonCloud' },
+    });
     // Estructuras: los dos refuerzos de muro y luego las puertas y los muros.
     expect(keyAction('1', data, { menu: 'structures' })).toEqual({
       type: 'tool',
@@ -395,13 +398,13 @@ describe('atajos de teclado', () => {
         tool: { kind: 'trap', trap },
       }),
     );
-    ['createImp', 'callToArms', 'haste', 'heal', 'lightning'].forEach((spell, n) =>
+    ['createImp', 'callToArms', 'haste', 'heal', 'lightning', 'quake'].forEach((spell, n) =>
       expect(keyAction(String(n + 1), data, { menu: 'spells' })).toEqual({
         type: 'tool',
         tool: { kind: 'spell', spell },
       }),
     );
-    (['dig', 'claim', 'cancelDig', 'sell'] as const).forEach((kind, n) =>
+    (['dig', 'claim', 'cancelDig', 'sell', 'upgradeTrap'] as const).forEach((kind, n) =>
       expect(keyAction(String(n + 1), data, { menu: 'orders' })).toEqual({
         type: 'tool',
         tool: { kind },

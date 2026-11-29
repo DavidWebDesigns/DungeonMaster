@@ -35,6 +35,7 @@ import { nextFloat, nextInt } from './rng';
 import { secondsToTicks, type Rules } from './rules';
 import type { Creature, CreatureGoal, MatchState, PlayerId, Room, SimEvent } from './types';
 import { levelUpIfReady } from './xp';
+import { curePoison, isPoisoned } from './poison';
 
 type Budgets = Map<PlayerId, number>;
 
@@ -112,6 +113,27 @@ function targetPoint(state: MatchState, c: Creature): { x: number; y: number } |
 }
 
 /** Qué quiere hacer la criatura ahora, por orden de prioridad. */
+/** La aliada envenenada a la que va (o sigue yendo) un Ángel caído: la de antes si aún lo está, o la más cercana. */
+function poisonedAllyFor(state: MatchState, c: Creature): Creature | undefined {
+  const ok = (k: Creature) =>
+    k.id !== c.id && k.owner === c.owner && isPoisoned(k) && !k.held && k.hp > 0;
+  if (c.goal === 'dispel' && c.targetKind === 'creature') {
+    const keep = state.creatures.find((k) => k.id === c.targetId);
+    if (keep && ok(keep)) return keep;
+  }
+  let best: Creature | undefined;
+  let bestD = Infinity;
+  for (const k of state.creatures) {
+    if (!ok(k)) continue;
+    const d = Math.hypot(k.x - c.x, k.y - c.y);
+    if (d < bestD) {
+      best = k;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 function decide(state: MatchState, rules: Rules, c: Creature): Desire {
   const def = rules.creatureDefs[c.type];
   const { economy } = rules.data;
@@ -150,6 +172,12 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
     }
   }
 
+  // Ángel caído: quitar el veneno a las aliadas es su prioridad (va a la envenenada más cercana).
+  if (def.flags.includes('curesPoison') && !blocked('dispel')) {
+    const ally = poisonedAllyFor(state, c);
+    if (ally) return { goal: 'dispel', room: 0, targetKind: 'creature', targetId: ally.id };
+  }
+
   // 3. Combatir: enemigo a la vista (o que la ataca).
   if (def.base.damage > 0 && !blocked('combat')) {
     const keep =
@@ -178,6 +206,10 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
     const tile = keep >= 0 ? keep : nearestStructure(state, rules, c, combat.aggroRadius);
     if (tile >= 0) return { goal: 'siege', room: 0, targetKind: 'structure', targetId: tile };
   }
+
+  // Envenenada: tiene que ir a dormir a su cama, que es lo que la cura.
+  if (isPoisoned(c) && def.needs.sleeps && c.beds.length > 0 && !blocked('bed'))
+    return { goal: 'bed', room: 0 };
 
   // 4. Llamada a las armas.
   if (player && player.rallyTile >= 0 && state.tick < player.rallyUntil && !blocked('rally')) {
@@ -348,7 +380,8 @@ function goalTiles(state: MatchState, rules: Rules, c: Creature): Set<number> {
       if (p && p.rallyTile >= 0) tiles.add(p.rallyTile);
       break;
     }
-    case 'combat': {
+    case 'combat':
+    case 'dispel': {
       const t = targetPoint(state, c);
       if (t) attackPositions(state, rules, c, t.x, t.y).forEach((i) => tiles.add(i));
       break;
@@ -426,7 +459,8 @@ function arrive(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]
       return;
     case 'combat':
     case 'siege':
-      c.mode = 'acting'; // ya está a tiro: golpea en el paso de combate
+    case 'dispel':
+      c.mode = 'acting'; // ya está a tiro: golpea (o, el Ángel, cura) en el siguiente paso
       c.path = [];
       return;
     case 'hatchery': {
@@ -624,7 +658,7 @@ export function updateCreatures(
         c.wanderTile = tile;
         c.mode = 'needPath';
       }
-    } else if (want.goal === 'combat' || want.goal === 'siege') {
+    } else if (want.goal === 'combat' || want.goal === 'siege' || want.goal === 'dispel') {
       const changed =
         c.goal !== want.goal || c.targetKind !== want.targetKind || c.targetId !== want.targetId;
       if (changed) {
@@ -635,6 +669,13 @@ export function updateCreatures(
         c.mode = 'needPath';
       }
       if (targetInReach(state, rules, c)) {
+        if (c.goal === 'dispel') {
+          // Ya a su lado: le quita el veneno y sigue con lo suyo.
+          const ally = state.creatures.find((k) => k.id === c.targetId);
+          if (ally) curePoison(ally, c.id, events);
+          stopCreature(c);
+          continue;
+        }
         // Ya a tiro: se planta y golpea en el paso de combate.
         c.path = [];
         c.mode = 'acting';
@@ -658,7 +699,10 @@ export function updateCreatures(
       const budget = budgets.get(c.owner) ?? 0;
       if (budget <= 0) continue;
       budgets.set(c.owner, budget - 1);
-      const p = c.goal === 'combat' || c.goal === 'siege' ? targetPoint(state, c) : null;
+      const p =
+        c.goal === 'combat' || c.goal === 'siege' || c.goal === 'dispel'
+          ? targetPoint(state, c)
+          : null;
       if (!computePath(state, rules, c)) {
         // ¿Lo tapa una puerta enemiga? Entonces la rompe en vez de rendirse.
         const door = findBlockingDoor(state, rules, c);

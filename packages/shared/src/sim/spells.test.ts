@@ -181,14 +181,14 @@ describe('Acelerar y Curar', () => {
 
   it('cuestan su maná: Acelerar 300, Curar 400', () => {
     const { state, data } = duel();
-    state.players[0]!.mana = 2000;
+    state.players[0]!.mana = 1400;
     const g = spawn(state, data, 1, 'goblin', 4.5, 8.5);
     cast(state, data, { type: 'castSpell', spell: 'haste', creature: g.id });
-    expect(state.players[0]!.mana).toBeGreaterThan(1700);
-    expect(state.players[0]!.mana).toBeLessThan(1705);
+    expect(state.players[0]!.mana).toBeGreaterThan(1100);
+    expect(state.players[0]!.mana).toBeLessThan(1105);
     cast(state, data, { type: 'castSpell', spell: 'heal', creature: g.id });
-    expect(state.players[0]!.mana).toBeGreaterThan(1300);
-    expect(state.players[0]!.mana).toBeLessThan(1310);
+    expect(state.players[0]!.mana).toBeGreaterThan(700);
+    expect(state.players[0]!.mana).toBeLessThan(710);
   });
 });
 

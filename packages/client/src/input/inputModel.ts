@@ -28,6 +28,8 @@ export type Tool =
   | { kind: 'cancelDig' }
   | { kind: 'build'; room: string }
   | { kind: 'sell' }
+  /** Mejora a nivel 2 la trampa propia del tile (pide el Taller de nivel 10). */
+  | { kind: 'upgradeTrap' }
   | { kind: 'trap'; trap: string }
   | { kind: 'spell'; spell: string };
 
@@ -137,6 +139,8 @@ export class InputModel {
       const i = tile.y * this.host.state.width + tile.x;
       const trap = this.host.state.traps.find((k) => k.tile === i && k.owner === this.host.player);
       this.dispatch(trap ? { type: 'sellTrap', tile } : { type: 'sellRoom', tile });
+    } else if (t.kind === 'upgradeTrap') {
+      this.dispatch({ type: 'upgradeTrap', tile });
     } else if (t.kind === 'trap') {
       this.dispatch({ type: 'buildTrap', trap: t.trap, tile });
     } else if (t.kind === 'spell') {
@@ -287,6 +291,8 @@ export class InputModel {
       const i = this.hover.y * state.width + this.hover.x;
       const trap = state.traps.find((k) => k.tile === i && k.owner === player);
       cmd = trap ? { type: 'sellTrap', tile: this.hover } : { type: 'sellRoom', tile: this.hover };
+    } else if (t.kind === 'upgradeTrap') {
+      cmd = { type: 'upgradeTrap', tile: this.hover };
     } else if (t.kind === 'trap') {
       cmd = { type: 'buildTrap', trap: t.trap, tile: this.hover };
     } else {

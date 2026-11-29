@@ -156,7 +156,9 @@ export type CreatureGoal =
   /** Huye herida a su cama. */
   | 'flee'
   /** Acude al punto de Llamada a las armas. */
-  | 'rally';
+  | 'rally'
+  /** Ángel caído: va a quitarle el veneno a una criatura aliada (targetId). */
+  | 'dispel';
 export type CreatureMode = 'idle' | 'needPath' | 'moving' | 'acting';
 
 /** Un estado temporal en una criatura (inmovilizada, ralentizada, aturdida, debilitada). */
@@ -260,6 +262,11 @@ export interface Creature {
   stillTicks: number;
   /** Ya se rearmó en esta vida (Rearmarse solo funciona una vez). */
   reassembled: boolean;
+  /**
+   * Envenenada desde este tick (-1 = no lo está): pierde vida cada cierto tiempo hasta que duerme en su cama o un
+   * Ángel caído se lo quita.
+   */
+  poisonedSince: number;
 }
 
 export interface MatchResult {
@@ -284,6 +291,19 @@ export interface Trap {
   usesLeft: number;
   /** Se ha disparado alguna vez: desde entonces los rivales la ven (si tienen el tile a la vista) y pueden atacarla. */
   revealed: boolean;
+  /** Nivel: 2 si se mejoró con el Taller de nivel 10 (más vida). Sin él, 1. */
+  level?: number;
+}
+
+/** Un Temblor en marcha: daña poco a poco las estructuras enemigas de un círculo hasta `until`. */
+export interface Quake {
+  owner: PlayerId;
+  x: number;
+  y: number;
+  radius: number;
+  until: number;
+  /** Fracción de la vida máxima que quita en cada tick. */
+  perTick: number;
 }
 
 export interface QueuedCommand {
@@ -326,6 +346,8 @@ export interface MatchState {
   rooms: Room[];
   traps: Trap[];
   nextTrapId: number;
+  /** Temblores en marcha, por orden de lanzamiento. */
+  quakes: Quake[];
   nextImpId: number;
   nextCreatureId: number;
   /** Tick del próximo día de pago. */
@@ -359,6 +381,8 @@ export type Command =
   | { type: 'pickUp'; id: number; kind?: 'creature' | 'imp' }
   | { type: 'buildTrap'; trap: string; tile: Point }
   | { type: 'sellTrap'; tile: Point }
+  /** Mejora una trampa propia construida a nivel 2 (pide el Taller de nivel 10). */
+  | { type: 'upgradeTrap'; tile: Point }
   | { type: 'drop'; tile: Point }
   /** Cancela la Llamada a las armas activa: las criaturas vuelven a lo que hacían. */
   | { type: 'cancelRally' }
@@ -452,6 +476,17 @@ export type SimEvent =
   | { type: 'trapBuilt'; playerId: PlayerId; trapId: number; trap: string; tile: number }
   | { type: 'trapTriggered'; playerId: PlayerId; trap: string; x: number; y: number }
   | { type: 'trapSold'; playerId: PlayerId; trap: string; tile: number }
+  | { type: 'trapUpgraded'; playerId: PlayerId; trap: string; tile: number }
+  /** Una criatura queda envenenada, o se cura del veneno (durmiendo, o un Ángel caído: `by` es su id; 0 si durmiendo). */
+  | { type: 'poisoned'; playerId: PlayerId; creatureId: number; x: number; y: number }
+  | {
+      type: 'poisonCured';
+      playerId: PlayerId;
+      creatureId: number;
+      by: number;
+      x: number;
+      y: number;
+    }
   | { type: 'trapDestroyed'; playerId: PlayerId; trap: string; tile: number; x: number; y: number }
   | { type: 'wallBreached'; playerId: PlayerId; tile: number }
   | {

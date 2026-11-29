@@ -45,7 +45,7 @@ describe('datos reales de /data/mvp', () => {
       'bandit',
       'assassin',
     ]);
-    expect(result.data.spells).toHaveLength(5);
+    expect(result.data.spells).toHaveLength(6);
     expect(result.data.traps.map((t) => t.id)).toEqual([
       'spikeTrap',
       'boulderTrap',
@@ -53,6 +53,10 @@ describe('datos reales de /data/mvp', () => {
       'frostTrap',
       'fireTrap',
       'lightningTrap',
+      'arrowTrap',
+      'flameThrower',
+      'glueTrap',
+      'poisonCloud',
       'basicDoor',
       'reinforcedDoor',
       'stoneWall',
@@ -494,6 +498,49 @@ describe('errores de referencias cruzadas', () => {
     const raw2 = realRawData();
     (raw2.traps as any)[0].requiresRooms = ['heart'];
     expectError(parseDataSet(raw2), 'traps.json', 'no se puede construir');
+  });
+
+  it('rechaza un nivel de sala exigido por una trampa o por la mejora de trampas que no existe o no se alcanza', () => {
+    const raw = realRawData();
+    const arrow = (raw.traps as any).find((t: any) => t.id === 'arrowTrap');
+    arrow.requiresRoomLevel = { room: 'heart', minLevel: 1 };
+    expectError(parseDataSet(raw), 'traps.json', 'requiresRoomLevel');
+    const raw2 = realRawData();
+    (raw2.traps as any).find((t: any) => t.id === 'arrowTrap').requiresRoomLevel.minLevel = 11;
+    expectError(parseDataSet(raw2), 'traps.json', 'supera el máximo');
+    const raw3 = realRawData();
+    (raw3.global as any).trapUpgrade.requires.room = 'inventada';
+    expectError(parseDataSet(raw3), 'global.json', 'trapUpgrade.requires');
+    const raw4 = realRawData();
+    (raw4.global as any).trapUpgrade.requires.minLevel = 12;
+    expectError(parseDataSet(raw4), 'global.json', 'supera el máximo');
+  });
+
+  it('rechaza un Imp que no se pueda pagar con el maná máximo y exige los bonos de Biblioteca, Templo y Cementerio', () => {
+    const raw = realRawData();
+    (raw.spells as any).find((s: any) => s.id === 'createImp').manaPerImp = 200;
+    expectError(parseDataSet(raw), 'spells.json', 'más que el máximo');
+    for (const [room, field] of [
+      ['library', 'spellCooldownBonus'],
+      ['temple', 'manaRegenBonus'],
+      ['graveyard', 'manaMaxBonus'],
+    ] as const) {
+      const r = realRawData();
+      delete (r.rooms as any).find((x: any) => x.id === room)[field];
+      expectError(parseDataSet(r), 'rooms.json', field);
+    }
+    const bad = realRawData();
+    (bad.rooms as any).find((x: any) => x.id === 'library').spellCooldownBonus.perTile = -1;
+    expect(parseDataSet(bad).ok).toBe(false);
+  });
+
+  it('rechaza un veneno sin intervalo positivo y un temblor que quite más que toda la vida', () => {
+    const raw = realRawData();
+    (raw.global as any).poison.intervalSeconds = 0;
+    expect(parseDataSet(raw).ok).toBe(false);
+    const raw2 = realRawData();
+    (raw2.spells as any).find((s: any) => s.id === 'quake').effect.maxHpFraction = 1.5;
+    expect(parseDataSet(raw2).ok).toBe(false);
   });
 
   it('exige vida y desgaste a las físicas y usos a las elementales, sin mezclar', () => {

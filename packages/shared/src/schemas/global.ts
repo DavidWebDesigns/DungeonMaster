@@ -87,6 +87,20 @@ export const GlobalConfig = z.strictObject({
     workSpeedBonus: NonNegativeNumber,
     durationSeconds: Seconds,
   }),
+  /**
+   * Veneno (trampa de nube venenosa): la criatura envenenada pierde `maxHpFraction` de su vida máxima cada
+   * `intervalSeconds` hasta que duerme en su cama (o un Ángel caído se lo quita).
+   */
+  poison: z.strictObject({ maxHpFraction: Fraction, intervalSeconds: PositiveNumber }),
+  /**
+   * Mejora de trampas a nivel 2: pide una sala de cierto nivel (el Taller de nivel 10), cuesta `goldCostFraction` del
+   * precio de la trampa y multiplica su vida máxima por `hpMultiplier`.
+   */
+  trapUpgrade: z.strictObject({
+    hpMultiplier: PositiveNumber,
+    goldCostFraction: NonNegativeNumber,
+    requires: z.strictObject({ room: z.string().min(1), minLevel: PositiveInt }),
+  }),
   vision: z.strictObject({
     creatureRadius: PositiveNumber,
     heartRadius: PositiveNumber,

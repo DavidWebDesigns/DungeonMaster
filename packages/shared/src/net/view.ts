@@ -70,6 +70,8 @@ function creatureRec(c: MatchState['creatures'][number], own: boolean): EntityRe
     h: Math.round(c.hp),
     // Hasta qué tick está derrotada y aturdida (los rivales también la ven: pueden llevársela a su Cámara de tortura).
     dn: c.downedUntil,
+    // Envenenada (todos lo ven: se nota en su color).
+    pz: c.poisonedSince >= 0 ? 1 : 0,
   };
   if (own) {
     r['hd'] = c.held ? 1 : 0;
@@ -296,6 +298,7 @@ export function computeDelta(
       o: t.owner,
       h: Math.round(t.hp),
       rv: t.revealed ? 1 : 0,
+      lv: t.level ?? 1,
     });
   }
   for (const k of state.tasks)

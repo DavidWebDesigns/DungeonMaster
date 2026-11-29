@@ -21,7 +21,7 @@ describe('createMatch', () => {
     expect(s.players.map((p) => p.id)).toEqual([1, 2, 3, 4]);
     for (const p of s.players) {
       expect(p.gold).toBe(5000);
-      expect(p.mana).toBe(2000);
+      expect(p.mana).toBe(1000);
       expect(p.heartHp).toBe(8000);
       expect(s.imps.filter((i) => i.owner === p.id)).toHaveLength(4);
       const types = s.rooms

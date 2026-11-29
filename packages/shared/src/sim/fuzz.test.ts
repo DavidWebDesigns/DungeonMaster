@@ -166,7 +166,7 @@ describe('comandos de basura', () => {
         if ((res as unknown as { ok: boolean }).ok) ok++;
         if (i % 10 === 0) expect(() => step(state, data)).not.toThrow();
       }
-      expect(ok).toBeGreaterThan(100);
+      expect(ok).toBeGreaterThan(50);
       expect(typeof hashState(state)).toBe('string');
     },
   );

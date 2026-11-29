@@ -66,7 +66,7 @@ test('el Taller desbloquea las trampas físicas, que se colocan y construyen los
 }) => {
   // Antes del Taller, las 6 trampas salen bloqueadas.
   await openMenu(page, 'traps');
-  await expect(page.locator('.panel.traps .btn.locked')).toHaveCount(6);
+  await expect(page.locator('.panel.traps .btn.locked')).toHaveCount(10);
   // La Sala de entrenamiento (4) y el Taller (7, que la exige) se construyen con el ratón.
   await pick(page, 'rooms', '4');
   const training = await page.evaluate(() => dm().tileToScreen(3, 15));
@@ -81,7 +81,7 @@ test('el Taller desbloquea las trampas físicas, que se colocan y construyen los
   );
   // Las físicas ya se pueden usar; las elementales siguen pidiendo Cámara de tortura y Biblioteca.
   await openMenu(page, 'traps');
-  await expect(page.locator('.panel.traps .btn.locked')).toHaveCount(3);
+  await expect(page.locator('.panel.traps .btn.locked')).toHaveCount(7);
 
   await page.keyboard.press('1'); // Trampa de pinchos
   await expect(page.locator('.panel.traps .btn.active')).toContainText('Trampa de pinchos');

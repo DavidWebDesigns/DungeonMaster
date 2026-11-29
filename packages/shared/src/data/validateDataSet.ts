@@ -23,11 +23,11 @@ const REQUIRED_ROOM_FIELDS: Record<string, readonly string[]> = {
     'trainingGoldPerSecond',
     'tilesPerTrainee',
   ],
-  library: ['manaPulseMinLevel', 'manaPulseAmount', 'manaPulseSeconds'],
+  library: ['spellCooldownBonus'],
   tortureChamber: ['convertChance', 'deathGoldWages'],
   workshop: [],
-  graveyard: ['skeletonRiseSeconds'],
-  temple: ['manaPerTilePerSecond'],
+  graveyard: ['skeletonRiseSeconds', 'manaMaxBonus'],
+  temple: ['manaRegenBonus'],
   casino: [
     'casinoTilesPerSeat',
     'casinoStaySeconds',
@@ -440,8 +440,18 @@ export function validateDataSet(d: DataSet): DataError[] {
   for (const e of REQUIRED_SPELL_EFFECTS)
     if (!effects.has(e)) err(F.spells, '', `falta un hechizo con efecto "${e}"`);
   d.spells.forEach((s, i) => {
-    if (s.effect.type === 'spawnImp' && s.manaPerExtraImp === undefined)
-      err(F.spells, `[${i}].manaPerExtraImp`, 'el hechizo de crear Imp necesita manaPerExtraImp');
+    if (s.effect.type === 'spawnImp') {
+      if (s.manaPerImp === undefined)
+        err(F.spells, `[${i}].manaPerImp`, 'el hechizo de crear Imp necesita manaPerImp');
+      // El último Imp (con el máximo menos uno ya en juego) también tiene que poder pagarse.
+      const last = s.mana + (s.manaPerImp ?? 0) * (g.imps.max - 1);
+      if (last > g.mana.max)
+        err(
+          F.spells,
+          `[${i}].manaPerImp`,
+          `el Imp número ${g.imps.max} costaría ${last} de maná, más que el máximo (${g.mana.max})`,
+        );
+    }
     if (s.mana > g.mana.max)
       err(F.spells, `[${i}].mana`, `cuesta más maná (${s.mana}) que el máximo (${g.mana.max})`);
   });
@@ -464,6 +474,22 @@ export function validateDataSet(d: DataSet): DataError[] {
       else if (!room.buildable)
         err(F.traps, `[${i}].requiresRooms[${j}]`, `la sala "${req}" no se puede construir`);
     });
+    if (t.family !== 'door' && t.requiresRoomLevel) {
+      const need = t.requiresRoomLevel;
+      const room = d.rooms.find((r) => r.id === need.room);
+      if (!room?.buildable)
+        err(
+          F.traps,
+          `[${i}].requiresRoomLevel`,
+          `la sala "${need.room}" no existe o no es construible`,
+        );
+      else if (room.maxTiles !== undefined && need.minLevel > room.maxTiles)
+        err(
+          F.traps,
+          `[${i}].requiresRoomLevel`,
+          `el nivel ${need.minLevel} supera el máximo de ${room.id} (${room.maxTiles})`,
+        );
+    }
     if (t.family === 'door') {
       if (t.thornsFraction !== undefined && t.sealed !== true)
         err(
@@ -488,6 +514,17 @@ export function validateDataSet(d: DataSet): DataError[] {
     if (t.triggerRadius < 0.5)
       err(F.traps, `[${i}].triggerRadius`, 'debe ser al menos 0,5 tiles (la mitad de un tile)');
   });
+
+  const up = g.trapUpgrade.requires;
+  const upRoom = d.rooms.find((r) => r.id === up.room);
+  if (!upRoom?.buildable)
+    err(F.global, 'trapUpgrade.requires', `la sala "${up.room}" no existe o no es construible`);
+  else if (upRoom.maxTiles !== undefined && up.minLevel > upRoom.maxTiles)
+    err(
+      F.global,
+      'trapUpgrade.requires',
+      `el nivel ${up.minLevel} supera el máximo de ${upRoom.id} (${upRoom.maxTiles})`,
+    );
 
   // ---------- progression ----------
   const p = d.progression;

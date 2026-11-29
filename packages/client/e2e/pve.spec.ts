@@ -122,7 +122,7 @@ test('F9 llena el maná y F10 alterna ver todo el mapa (trampas de pruebas del P
   await page.keyboard.press('F9');
   expect(
     await page.evaluate(() => (window as unknown as Dbg).__dm.sandbox.state.players[0]!.mana),
-  ).toBeGreaterThan(4000);
+  ).toBe(1500); // el maná máximo (sin Cementerio)
   await page.keyboard.press('F10');
   expect(await page.evaluate(() => (window as unknown as Dbg).__dm.sandbox.revealMap)).toBe(true);
   await page.keyboard.press('F10');
@@ -159,8 +159,10 @@ test('el minimapa se dibuja y un clic en él mueve la cámara a ese punto', asyn
     page.evaluate(
       () =>
         (
-          window as unknown as { __dm: { sandbox: { state: { tasks: Array<{ kind: string }> } } } }
-        ).__dm.sandbox.state.tasks.filter((t) => t.kind === 'dig').length,
+          window as unknown as {
+            __dm: { sandbox: { state: { tasks: Array<{ kind: string; owner: number }> } } };
+          }
+        ).__dm.sandbox.state.tasks.filter((t) => t.kind === 'dig' && t.owner === 1).length,
     );
   const digsBefore = await countDigs();
   const before = await page.evaluate(() => (window as unknown as Cam).__dm.camera.targetX);
@@ -171,7 +173,7 @@ test('el minimapa se dibuja y un clic en él mueve la cámara a ese punto', asyn
   expect(after.targetX).toBeGreaterThan(before + 10);
   expect(after.targetX).toBeGreaterThan(50);
   expect(after.targetZ).toBeGreaterThan(50);
-  // El clic en el minimapa no marca nada para excavar en el mapa (las tareas de reclamar son automáticas de los Imps).
+  // El clic en el minimapa no marca nada para excavar en el mapa (las tareas del bot rival no cuentan).
   expect(await countDigs()).toBe(digsBefore);
   await page.screenshot({ path: 'test-results/minimap.png' });
 });

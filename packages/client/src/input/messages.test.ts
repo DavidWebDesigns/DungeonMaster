@@ -28,6 +28,30 @@ describe('errorMessage con contexto', () => {
     expect(m).toBe('Te falta construir: Taller.');
   });
 
+  it('REQUIRES_ROOM de una trampa del Taller de nivel 10 (o de la mejora) pide ese nivel', () => {
+    const fresh = new Sandbox(loadGameData(), 1);
+    fresh.state.rooms.push({
+      id: 77,
+      type: 'workshop',
+      owner: 1,
+      tiles: [1, 2, 3],
+      timer: 0,
+      stock: 0,
+      piglets: 0,
+      pigletTimer: 0,
+    });
+    const c = (cmd: Command) => ({ cmd, data: loadGameData(), state: fresh.state, player: 1 });
+    expect(
+      errorMessage(
+        'REQUIRES_ROOM',
+        c({ type: 'buildTrap', trap: 'arrowTrap', tile: { x: 3, y: 3 } }),
+      ),
+    ).toBe('Necesitas un Taller de nivel 10 (10 tiles conectados).');
+    expect(errorMessage('REQUIRES_ROOM', c({ type: 'upgradeTrap', tile: { x: 3, y: 3 } }))).toBe(
+      'Necesitas un Taller de nivel 10 (10 tiles conectados).',
+    );
+  });
+
   it('sin contexto, o con otro código, da el texto genérico', () => {
     expect(errorMessage('REQUIRES_ROOM')).toContain('Te falta construir una sala');
     expect(errorMessage('NO_GOLD')).toBe('No tienes oro suficiente.');

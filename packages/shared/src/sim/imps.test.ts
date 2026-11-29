@@ -169,7 +169,7 @@ describe('Imps: minar y llevar oro a la Tesorería', () => {
 });
 
 describe('Crear Imp', () => {
-  it('crea un Imp en suelo propio, gasta 300 de maná y respeta el enfriamiento de 2 s', () => {
+  it('crea un Imp en suelo propio, gasta 500 de maná (con 4 Imps) y respeta el enfriamiento de 2 s', () => {
     const { state, data } = matchAtCorner0();
     const mana0 = state.players[0]!.mana;
     const r = applyCommand(state, data, 1, {
@@ -180,47 +180,50 @@ describe('Crear Imp', () => {
     expect(r.ok).toBe(true);
     run(state, data, 1);
     expect(state.imps.filter((i) => i.owner === 1)).toHaveLength(5);
-    // 300 de coste menos lo que regenera ese tick (1,21).
-    expect(mana0 - state.players[0]!.mana).toBeGreaterThan(296);
-    expect(mana0 - state.players[0]!.mana).toBeLessThan(300);
+    // 500 de coste menos lo que regenera ese tick (1,21).
+    expect(mana0 - state.players[0]!.mana).toBeGreaterThan(496);
+    expect(mana0 - state.players[0]!.mana).toBeLessThan(500);
     expect(
       applyCommand(state, data, 1, { type: 'castSpell', spell: 'createImp', target: pt(3, 8) }),
     ).toEqual({ ok: false, error: 'COOLDOWN' });
     run(state, data, 20);
+    state.players[0]!.mana = 1500;
     expect(
       applyCommand(state, data, 1, { type: 'castSpell', spell: 'createImp', target: pt(3, 8) }).ok,
     ).toBe(true);
   });
 
-  it('cuesta 50 más por cada Imp por encima de 4', () => {
+  it('cuesta 100 más por cada Imp que ya hay', () => {
     const { state, data } = matchAtCorner0();
-    state.players[0]!.mana = 5000;
+    state.players[0]!.mana = 1400;
     send(state, data, 1, { type: 'castSpell', spell: 'createImp', target: pt(3, 8) });
-    expect(state.players[0]!.mana).toBeGreaterThan(4700);
-    expect(state.players[0]!.mana).toBeLessThan(4702);
+    expect(state.players[0]!.mana).toBeGreaterThan(900);
+    expect(state.players[0]!.mana).toBeLessThan(902);
     run(state, data, 20);
-    const before = state.players[0]!.mana;
+    state.players[0]!.mana = 1400;
     send(state, data, 1, { type: 'castSpell', spell: 'createImp', target: pt(3, 8) });
-    // 350 de coste menos lo que regenera ese tick.
-    expect(before - state.players[0]!.mana).toBeGreaterThan(348);
-    expect(before - state.players[0]!.mana).toBeLessThan(350);
+    // 600 de coste (5 Imps) menos lo que regenera ese tick.
+    expect(state.players[0]!.mana).toBeGreaterThan(800);
+    expect(state.players[0]!.mana).toBeLessThan(802);
   });
 
   it('NO_MANA, INVALID_TARGET y LIMIT_REACHED', () => {
     const { state, data } = matchAtCorner0();
-    state.players[0]!.mana = 299;
+    state.players[0]!.mana = 499;
     expect(
       applyCommand(state, data, 1, { type: 'castSpell', spell: 'createImp', target: pt(3, 8) }),
     ).toEqual({ ok: false, error: 'NO_MANA' });
-    state.players[0]!.mana = 5000;
+    state.players[0]!.mana = 1500;
     expect(
       applyCommand(state, data, 1, { type: 'castSpell', spell: 'createImp', target: pt(20, 20) }),
     ).toEqual({ ok: false, error: 'INVALID_TARGET' });
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 11; k++) {
       state.players[0]!.cooldowns = {};
+      state.players[0]!.mana = 1500;
       send(state, data, 1, { type: 'castSpell', spell: 'createImp', target: pt(3, 8) });
     }
-    expect(state.imps.filter((i) => i.owner === 1)).toHaveLength(12);
+    expect(state.imps.filter((i) => i.owner === 1)).toHaveLength(15);
+    state.players[0]!.mana = 1500;
     state.players[0]!.cooldowns = {};
     expect(
       applyCommand(state, data, 1, { type: 'castSpell', spell: 'createImp', target: pt(3, 8) }),

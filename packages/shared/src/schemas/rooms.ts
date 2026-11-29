@@ -2,6 +2,13 @@ import { z } from 'zod';
 import { Fraction, Id, NonNegativeInt, PositiveInt, PositiveNumber, Size } from './common';
 
 /**
+ * Bono que crece con los tiles de una sala: cada tile da `perTile`; una sala en su nivel máximo da `max`. Varias salas
+ * del mismo tipo suman, pero el total nunca pasa de `max`.
+ */
+export const LevelBonus = z.strictObject({ perTile: PositiveNumber, max: PositiveNumber });
+export type LevelBonus = z.infer<typeof LevelBonus>;
+
+/**
  * Una entrada de rooms.json (sección 6.7 del plan).
  * Los campos opcionales son parámetros propios de cada tipo de sala; la validación cruzada
  * (data/validateDataSet.ts) exige los que cada sala del MVP necesita.
@@ -50,12 +57,12 @@ export const RoomDef = z.strictObject({
    */
   convertChance: Fraction.optional(),
   deathGoldWages: PositiveNumber.optional(),
-  /** Templo: maná por segundo que da cada tile (se suma al maná normal, sin pasar por su tope). */
-  manaPerTilePerSecond: PositiveNumber.optional(),
-  /** Biblioteca: con al menos `manaPulseMinLevel` tiles (su nivel), da `manaPulseAmount` de maná cada `manaPulseSeconds`. */
-  manaPulseMinLevel: PositiveInt.optional(),
-  manaPulseAmount: PositiveNumber.optional(),
-  manaPulseSeconds: PositiveNumber.optional(),
+  /** Biblioteca: reduce el enfriamiento de los hechizos (fracción, por tile; ver LevelBonus). */
+  spellCooldownBonus: LevelBonus.optional(),
+  /** Templo: acelera la regeneración de maná (fracción, por tile). */
+  manaRegenBonus: LevelBonus.optional(),
+  /** Cementerio: maná máximo extra (por tile). */
+  manaMaxBonus: LevelBonus.optional(),
   /**
    * Casino: las criaturas con sueldo van a gastar parte de lo que cobran y salen divertidas. Un asiento por cada
    * `casinoTilesPerSeat` tiles; la visita dura `casinoStaySeconds`; gastan `casinoSpendFraction` de su sueldo, y la casa

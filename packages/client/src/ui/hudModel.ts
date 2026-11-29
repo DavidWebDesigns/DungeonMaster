@@ -7,11 +7,14 @@ import {
   creatureMaxHp,
   impCount,
   isInCombat,
-  manaPulsePerSecond,
   pigletCap,
   pigletCount,
   manaRegenPerSecond,
-  templeManaPerSecond,
+  manaMax,
+  manaRegenBonus,
+  missingRoomLevel,
+  roomBonus,
+  spellCooldownReduction,
   maxRoomLevel,
   missingRooms,
   populationOf,
@@ -217,15 +220,22 @@ export function formatClock(tick: number, tickRate: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-/** "Base 12,1 + Templo 30 + Bibliotecas 5 por segundo". */
+const pct = (f: number) => `${Math.round(f * 1000) / 10}`.replace('.', ',');
+
+/** "Maná por segundo 12,1 (Templo +7,5 %). Máximo 1.800 (Cementerio +300). Hechizos −6 % de espera (Biblioteca)." */
 function manaHint(state: MatchState, rules: ReturnType<typeof rulesOf>, playerId: number): string {
-  const temple = templeManaPerSecond(state, rules, playerId);
-  const pulses = manaPulsePerSecond(state, rules, playerId);
-  const base = manaRegenPerSecond(state, rules, playerId) - temple;
-  const parts = [`Territorio ${base.toFixed(1)}`];
-  if (temple > 0) parts.push(`Templo ${temple.toFixed(0)}`);
-  if (pulses > 0) parts.push(`Bibliotecas de nivel alto ${pulses.toFixed(1)}`);
-  return `Maná por segundo: ${parts.join(' + ')}`;
+  const regen = manaRegenPerSecond(state, rules, playerId);
+  const temple = manaRegenBonus(state, rules, playerId);
+  const graveyard = roomBonus(state, rules, playerId, 'graveyard', 'manaMaxBonus');
+  const library = spellCooldownReduction(state, rules, playerId);
+  const parts = [
+    `Maná por segundo: ${regen.toFixed(1)}${temple > 0 ? ` (Templo +${pct(temple)} %)` : ''}.`,
+    `Máximo: ${manaMax(state, rules, playerId).toLocaleString('es')}${
+      graveyard > 0 ? ` (Cementerio +${graveyard.toLocaleString('es')})` : ''
+    }.`,
+  ];
+  if (library > 0) parts.push(`Hechizos −${pct(library)} % de espera (Biblioteca).`);
+  return parts.join(' ');
 }
 
 /** Cerditos para el HUD: cuántos hay, el tope y qué hacen. */
@@ -291,6 +301,10 @@ export function buildHudModel(
   const wall2Locked =
     wall2Need !== undefined && maxRoomLevel(state, playerId, wall2Need.room) < wall2Need.minLevel;
   const wall2Req = wall2Need ? `${wall2Name} de nivel ${wall2Need.minLevel}` : '';
+  // Mejorar trampas: pide el Taller de cierto nivel.
+  const up = data.global.trapUpgrade;
+  const upgradeLocked = maxRoomLevel(state, playerId, up.requires.room) < up.requires.minLevel;
+  const upgradeReq = `${data.rooms.find((r) => r.id === up.requires.room)?.name ?? up.requires.room} de nivel ${up.requires.minLevel}`;
   const toolDefs: Array<{
     id: string;
     label: string;
@@ -344,6 +358,16 @@ export function buildHudModel(
       tool: { kind: 'sell' },
       hint: 'Devuelve el 50 % del coste (atajo directo: Supr)',
     },
+    {
+      id: 'upgradeTrap',
+      label: 'Mejorar trampa',
+      hotkey: slotKey(4),
+      tool: { kind: 'upgradeTrap' },
+      hint: upgradeLocked
+        ? `Mejora una trampa construida a nivel 2 (+${Math.round((up.hpMultiplier - 1) * 100)} % de vida). Pide ${upgradeReq}.`
+        : `Clic en una trampa tuya construida: pasa a nivel 2 con +${Math.round((up.hpMultiplier - 1) * 100)} % de vida, por el ${Math.round(up.goldCostFraction * 100)} % de su precio`,
+      locked: upgradeLocked,
+    },
   ];
 
   const buildable = data.rooms.filter((r) => r.buildable);
@@ -366,20 +390,30 @@ export function buildHudModel(
     };
   });
 
-  const trapButton = (t: DataSet['traps'][number], hotkey: string): TrapButton => ({
-    id: t.id,
-    name: t.name,
-    hotkey,
-    cost: t.goldCost,
-    requires: joinNames(
-      missingRooms(state, playerId, t.requiresRooms).map(
-        (id) => data.rooms.find((r) => r.id === id)?.name ?? id,
-      ),
-    ),
-    available: missingRooms(state, playerId, t.requiresRooms).length === 0,
-    affordable: player.gold >= t.goldCost,
-    active: tool.kind === 'trap' && tool.trap === t.id,
-  });
+  const trapButton = (t: DataSet['traps'][number], hotkey: string): TrapButton => {
+    const missing = missingRooms(state, playerId, t.requiresRooms).map(
+      (id) => data.rooms.find((r) => r.id === id)?.name ?? id,
+    );
+    // Las del Taller de nivel 10: si falta el nivel (y no la sala entera), se nombra la sala con su nivel.
+    const need = t.family === 'door' ? undefined : t.requiresRoomLevel;
+    const lacksLevel = missingRoomLevel(state, playerId, t);
+    if (lacksLevel && need) {
+      const name = data.rooms.find((r) => r.id === need.room)?.name ?? need.room;
+      const k = missing.indexOf(name);
+      if (k >= 0) missing.splice(k, 1);
+      missing.push(`${name} de nivel ${need.minLevel}`);
+    }
+    return {
+      id: t.id,
+      name: t.name,
+      hotkey,
+      cost: t.goldCost,
+      requires: joinNames(missing),
+      available: missing.length === 0,
+      affordable: player.gold >= t.goldCost,
+      active: tool.kind === 'trap' && tool.trap === t.id,
+    };
+  };
   const armed = data.traps.filter((t) => t.family !== 'door');
   const doorDefs = data.traps.filter((t) => t.family === 'door');
   const traps: TrapButton[] = armed.map((t, i) => trapButton(t, slotKey(i)));
@@ -387,7 +421,11 @@ export function buildHudModel(
   const doors: TrapButton[] = doorDefs.map((t, i) => trapButton(t, slotKey(i + 2)));
 
   const SPELL_HINTS: Record<string, string> = {
-    createImp: 'Crea un Imp en suelo propio. Cada Imp extra cuesta 50 más.',
+    createImp: `Crea un Imp en suelo propio. Cuesta ${data.spells.find((s) => s.id === 'createImp')?.mana ?? 0} más ${
+      data.spells.find((s) => s.id === 'createImp')?.manaPerImp ?? 0
+    } por cada Imp que ya tienes (hasta ${data.global.imps.max}).`,
+    quake:
+      'Hace temblar la tierra 30 s: las trampas, puertas y muros enemigos de un círculo de 10 tiles pierden hasta la mitad de su vida. No toca salas ni el Corazón.',
     callToArms:
       'Todas tus criaturas disponibles acuden al punto marcado durante 20 s. Se puede cancelar (Y, o su tecla otra vez) para que sigan con lo suyo.',
     haste: 'Una criatura propia se mueve y ataca un 50 % más rápido durante 20 s.',
@@ -439,10 +477,9 @@ export function buildHudModel(
     goldCapacity: capacity,
     goldFull: capacity > 0 && player.gold >= capacity - 0.5,
     mana: Math.floor(player.mana),
-    manaMax: data.global.mana.max,
+    manaMax: manaMax(state, rules, playerId),
     // Lo continuo más el promedio de los pulsos de las Bibliotecas de nivel alto.
-    manaRegen:
-      manaRegenPerSecond(state, rules, playerId) + manaPulsePerSecond(state, rules, playerId),
+    manaRegen: manaRegenPerSecond(state, rules, playerId),
     manaHint: manaHint(state, rules, playerId),
     imps: impCount(state, playerId),
     impsMax: data.global.imps.max,

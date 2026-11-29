@@ -15,7 +15,14 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { Mesh as BabylonMesh } from '@babylonjs/core/Meshes/mesh';
-import { creatureMaxHp, rulesOf, type DataSet, type MatchState, type Room } from '@dm/shared';
+import {
+  creatureMaxHp,
+  rulesOf,
+  trapMaxHp,
+  type DataSet,
+  type MatchState,
+  type Room,
+} from '@dm/shared';
 import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 import { roomLook, treasuryFill } from './roomProps';
@@ -24,6 +31,7 @@ import { AnimBoard, deathPose } from '../feel/anim';
 import {
   hpColor,
   hpFraction,
+  poisonGlow,
   lookOf,
   moodCloudOf,
   showsMoodOverHead,
@@ -569,10 +577,12 @@ export class EntitiesView {
       const bodyMat = m.body.material as StandardMaterial | null;
       if (bodyMat) {
         const glow = hovered ? HOVER_GLOW : NO_GLOW;
+        // Envenenada: late en verde.
+        const [pr, pg, pb] = poisonGlow(c.poisonedSince >= 0 && !downed, timeSeconds);
         bodyMat.emissiveColor = new Color3(
-          glow.r + anim.glow * 0.8,
-          glow.g + anim.glow * 0.7,
-          glow.b + anim.glow * 0.2,
+          glow.r + anim.glow * 0.8 + pr,
+          glow.g + anim.glow * 0.7 + pg,
+          glow.b + anim.glow * 0.2 + pb,
         );
       }
       const frac = hpFraction(c, creatureMaxHp(rules, c));
@@ -822,6 +832,9 @@ export class EntitiesView {
       fillMat: StandardMaterial;
       /** Materiales del modelo (propios de esta trampa): translúcidos mientras se construye. */
       mat: StandardMaterial;
+      /** Aro dorado de una trampa mejorada a nivel 2 (null hasta que se mejora). */
+      ring: Mesh | null;
+      height: number;
       glowMat: StandardMaterial | null;
     }
   >();
@@ -837,6 +850,7 @@ export class EntitiesView {
     visible: Uint8Array | null,
   ): void {
     const alive = new Set<number>();
+    const rules = rulesOf(data);
     for (const t of state.traps) {
       const mine = t.owner === localPlayer;
       if (!mine && !(t.revealed && t.built && (visible === null || visible[t.tile] === 1)))
@@ -885,11 +899,40 @@ export class EntitiesView {
         barFill.position.y = model.height + 0.12;
         barFill.renderingGroupId = 1;
         barFill.isPickable = false;
-        entry = { mesh, built: !t.built, barBack, barFill, fillMat, mat, glowMat };
+        entry = {
+          mesh,
+          built: !t.built,
+          barBack,
+          barFill,
+          fillMat,
+          mat,
+          glowMat,
+          ring: null,
+          height: model.height,
+        };
         this.trapMeshes.set(t.id, entry);
       }
+      // Nivel 2: un aro dorado en la base y otro más fino arriba.
+      if ((t.level ?? 1) >= 2 && !entry.ring) {
+        const ring = CreateTorus(
+          `trapRing${t.id}`,
+          { diameter: 0.86, thickness: 0.05, tessellation: 24 },
+          this.scene,
+        );
+        const ringMat = new StandardMaterial(`trapRingMat${t.id}`, this.scene);
+        ringMat.diffuseColor = new Color3(0.95, 0.78, 0.25);
+        ringMat.emissiveColor = new Color3(0.45, 0.35, 0.08);
+        ring.material = ringMat;
+        ring.position.y = 0.03;
+        ring.parent = entry.mesh;
+        ring.isPickable = false;
+        const crown = ring.clone(`trapCrown${t.id}`, entry.mesh);
+        crown.scaling.setAll(0.45);
+        crown.position.y = entry.height + 0.02;
+        entry.ring = ring;
+      }
       // Barra de vida: solo si está dañada.
-      const maxHp = data.traps.find((d) => d.id === t.type)?.hp ?? t.hp;
+      const maxHp = trapMaxHp(rules, t) || t.hp;
       const frac = hpFraction({ hp: t.hp }, maxHp);
       entry.barBack.setEnabled(frac < 1 && t.built);
       entry.barFill.setEnabled(frac < 1 && t.built);

@@ -50,7 +50,21 @@ export function errorMessage(code: ErrorCode, ctx?: ErrorContext): string {
       (id) => data.rooms.find((r) => r.id === id)?.name ?? id,
     );
     if (names.length > 0) return `Te falta construir: ${listNames(names)}.`;
+    // Trampas que piden una sala de cierto nivel (el Taller de nivel 10), y la mejora de trampas.
+    const trap = cmd.type === 'buildTrap' ? data.traps.find((t) => t.id === cmd.trap) : undefined;
+    const need =
+      cmd.type === 'upgradeTrap'
+        ? data.global.trapUpgrade.requires
+        : trap && trap.family !== 'door'
+          ? trap.requiresRoomLevel
+          : undefined;
+    if (need) {
+      const name = data.rooms.find((r) => r.id === need.room)?.name ?? need.room;
+      return `Necesitas un ${name} de nivel ${need.minLevel} (${need.minLevel} tiles conectados).`;
+    }
   }
+  if (ctx?.cmd.type === 'upgradeTrap' && code === 'INVALID_TARGET')
+    return 'Haz clic en una trampa tuya ya construida que no esté mejorada.';
   // Las criaturas solo se sueltan en suelo ya reclamado como propio; y solo se recogen las propias.
   if (ctx?.cmd.type === 'drop' && (code === 'NOT_OWNER' || code === 'INVALID_TARGET'))
     return 'Solo puedes soltar criaturas en tiles ya reclamados como tuyos.';

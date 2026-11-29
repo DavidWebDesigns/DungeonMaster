@@ -45,87 +45,77 @@ export function claimedTileCount(state: MatchState, rules: Rules, playerId: Play
   return n;
 }
 
-/** Maná por segundo que dan los tiles de Templo del jugador (`manaPerTilePerSecond` por tile). */
-export function templeManaPerSecond(state: MatchState, rules: Rules, playerId: PlayerId): number {
-  const perTile = rules.roomDefs['temple']?.manaPerTilePerSecond ?? 0;
-  let tiles = 0;
-  for (const r of state.rooms)
-    if (r.owner === playerId && r.type === 'temple') tiles += r.tiles.length;
-  return perTile * tiles;
+/**
+ * Bono de un tipo de sala del jugador que crece con sus tiles (LevelBonus): cada sala da `perTile` por tile, o `max` si
+ * está en su nivel máximo; varias salas suman y el total nunca pasa de `max`. 0 si la sala no da ese bono.
+ */
+export function roomBonus(
+  state: MatchState,
+  rules: Rules,
+  playerId: PlayerId,
+  room: string,
+  field: 'spellCooldownBonus' | 'manaRegenBonus' | 'manaMaxBonus',
+): number {
+  const def = rules.roomDefs[room];
+  const bonus = def?.[field];
+  if (!bonus) return 0;
+  const maxLevel = def.maxTiles ?? Infinity;
+  let sum = 0;
+  for (const r of state.rooms) {
+    if (r.owner !== playerId || r.type !== room) continue;
+    sum += r.tiles.length >= maxLevel ? bonus.max : r.tiles.length * bonus.perTile;
+  }
+  return Math.min(bonus.max, sum);
+}
+
+/** Maná máximo del jugador: el de global.json más lo que dan sus Cementerios. */
+export function manaMax(state: MatchState, rules: Rules, playerId: PlayerId): number {
+  return (
+    rules.data.global.mana.max + roomBonus(state, rules, playerId, 'graveyard', 'manaMaxBonus')
+  );
+}
+
+/** Cuánto se acortan los enfriamientos de los hechizos por las Bibliotecas (0,15 = −15 %). */
+export function spellCooldownReduction(
+  state: MatchState,
+  rules: Rules,
+  playerId: PlayerId,
+): number {
+  return roomBonus(state, rules, playerId, 'library', 'spellCooldownBonus');
+}
+
+/** Cuánto aceleran los Templos la regeneración de maná (0,25 = +25 %). */
+export function manaRegenBonus(state: MatchState, rules: Rules, playerId: PlayerId): number {
+  return roomBonus(state, rules, playerId, 'temple', 'manaRegenBonus');
 }
 
 /**
- * Regeneración de maná por segundo: base + bonus por tile reclamado, con tope; y encima, sin tope, lo que dan los tiles
- * de Templo.
+ * Regeneración de maná por segundo: base + bonus por tile reclamado, con tope; y todo eso acelerado por los Templos.
  */
 export function manaRegenPerSecond(state: MatchState, rules: Rules, playerId: PlayerId): number {
   const m = rules.data.global.mana;
-  return (
-    Math.min(
-      m.regenBasePerSecond +
-        m.regenPerClaimedTilePerSecond * claimedTileCount(state, rules, playerId),
-      m.regenCapPerSecond,
-    ) + templeManaPerSecond(state, rules, playerId)
+  const base = Math.min(
+    m.regenBasePerSecond +
+      m.regenPerClaimedTilePerSecond * claimedTileCount(state, rules, playerId),
+    m.regenCapPerSecond,
   );
+  return base * (1 + manaRegenBonus(state, rules, playerId));
 }
 
-/** Las Bibliotecas que dan pulsos de maná ahora mismo (nivel suficiente) de un jugador. */
-function pulsingLibraries(state: MatchState, rules: Rules, playerId: PlayerId) {
-  const def = rules.roomDefs['library'];
-  if (!def?.manaPulseMinLevel) return [];
-  return state.rooms.filter(
-    (r) =>
-      r.owner === playerId &&
-      r.type === 'library' &&
-      r.tiles.length >= (def.manaPulseMinLevel ?? 1),
-  );
-}
-
-/** Maná por segundo que dan, de media, los pulsos de las Bibliotecas de nivel alto (para mostrarlo en el HUD). */
-export function manaPulsePerSecond(state: MatchState, rules: Rules, playerId: PlayerId): number {
-  const def = rules.roomDefs['library'];
-  if (!def?.manaPulseAmount || !def.manaPulseSeconds) return 0;
-  return (
-    (pulsingLibraries(state, rules, playerId).length * def.manaPulseAmount) / def.manaPulseSeconds
-  );
-}
-
-/** Coste de Crear Imp: base + extra por cada Imp por encima de los iniciales. */
+/** Coste de Crear Imp: base + extra por cada Imp que ya tiene el jugador. */
 export function createImpCost(state: MatchState, rules: Rules, playerId: PlayerId): number {
   const spell = rules.spells['createImp'];
   if (!spell) throw new Error('spells.json no define createImp');
-  const extra = Math.max(0, impCount(state, playerId) - rules.data.global.imps.start);
-  return spell.mana + (spell.manaPerExtraImp ?? 0) * extra;
+  return spell.mana + (spell.manaPerImp ?? 0) * impCount(state, playerId);
 }
 
-/** Paso 2 del tick: maná. */
+/** Paso 2 del tick: maná (sin pasar del máximo; si ya lo pasaba porque se perdió un Cementerio, no lo pierde). */
 export function tickEconomy(state: MatchState, rules: Rules): void {
   for (const p of state.players) {
     if (p.eliminated) continue;
+    const max = manaMax(state, rules, p.id);
+    if (p.mana >= max) continue;
     const regen = manaRegenPerSecond(state, rules, p.id) * rules.dt;
-    p.mana = Math.min(rules.data.global.mana.max, p.mana + regen);
-  }
-  tickLibraryPulses(state, rules);
-}
-
-/**
- * Bibliotecas de nivel alto: cada `manaPulseSeconds` dan `manaPulseAmount` de maná a su dueño. El reloj (`room.timer`)
- * solo corre mientras la sala tiene el nivel; si lo pierde, empieza de cero.
- */
-function tickLibraryPulses(state: MatchState, rules: Rules): void {
-  const def = rules.roomDefs['library'];
-  if (!def?.manaPulseMinLevel || !def.manaPulseAmount || !def.manaPulseSeconds) return;
-  const interval = Math.round(def.manaPulseSeconds * rules.data.global.tickRate);
-  for (const room of state.rooms) {
-    if (room.type !== 'library') continue;
-    const owner = state.players.find((p) => p.id === room.owner);
-    if (!owner || owner.eliminated || room.tiles.length < def.manaPulseMinLevel) {
-      room.timer = 0;
-      continue;
-    }
-    room.timer++;
-    if (room.timer < interval) continue;
-    room.timer = 0;
-    owner.mana = Math.min(rules.data.global.mana.max, owner.mana + def.manaPulseAmount);
+    p.mana = Math.min(max, p.mana + regen);
   }
 }

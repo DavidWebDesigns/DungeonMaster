@@ -2,11 +2,13 @@
   {
     "id": "createImp",
     "name": "Crear Imp",
-    "mana": 300,
-    "manaPerExtraImp": 50,
+    "mana": 100,
+    "manaPerImp": 100,
     "cooldownSeconds": 2,
     "target": "ownClaimedTile",
-    "effect": { "type": "spawnImp" },
+    "effect": {
+      "type": "spawnImp"
+    },
     "availableFromStart": true
   },
   {
@@ -15,7 +17,10 @@
     "mana": 600,
     "cooldownSeconds": 20,
     "target": "visibleTile",
-    "effect": { "type": "rallyPoint", "durationSeconds": 20 },
+    "effect": {
+      "type": "rallyPoint",
+      "durationSeconds": 20
+    },
     "availableFromStart": true
   },
   {
@@ -38,7 +43,11 @@
     "mana": 400,
     "cooldownSeconds": 8,
     "target": "ownCreature",
-    "effect": { "type": "heal", "maxHpFraction": 0.4, "overSeconds": 3 },
+    "effect": {
+      "type": "heal",
+      "maxHpFraction": 0.4,
+      "overSeconds": 3
+    },
     "availableFromStart": true
   },
   {
@@ -53,6 +62,20 @@
       "radius": 1.5,
       "damagesHeart": false,
       "damagesRooms": false
+    },
+    "availableFromStart": true
+  },
+  {
+    "id": "quake",
+    "name": "Temblor",
+    "mana": 1000,
+    "cooldownSeconds": 300,
+    "target": "visibleTile",
+    "effect": {
+      "type": "quake",
+      "radius": 5,
+      "durationSeconds": 30,
+      "maxHpFraction": 0.5
     },
     "availableFromStart": true
   }

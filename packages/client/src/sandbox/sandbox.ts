@@ -15,6 +15,7 @@ import {
   createBot,
   createMatch,
   hashState,
+  manaMax,
   rulesOf,
   step,
   treasuryCapacity,
@@ -127,7 +128,7 @@ export class Sandbox implements GameSource {
   giveResources(): void {
     const me = this.state.players.find((p) => p.id === LOCAL_PLAYER);
     if (!me) return;
-    me.mana = this.data.global.mana.max;
+    me.mana = manaMax(this.state, rulesOf(this.data), me.id);
     me.gold = Math.max(
       me.gold,
       Math.min(me.gold + 5000, treasuryCapacity(this.state, rulesOf(this.data), me.id)),

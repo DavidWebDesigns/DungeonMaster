@@ -223,7 +223,7 @@ test('sin errores en consola', async ({ page }) => {
 test('el HUD muestra oro, maná y salas, y sus botones eligen la herramienta', async ({ page }) => {
   await expect(page.locator('.bar.gold')).toContainText('Oro 5000 / 9000');
   await expect(page.locator('.bar.mana')).toContainText('Maná');
-  await expect(page.locator('.chip').first()).toContainText('Imps 4/12');
+  await expect(page.locator('.chip').first()).toContainText('Imps 4/15');
   await openMenu(page, 'rooms');
   await expect(page.locator('.panel.rooms .btn')).toHaveCount(10);
 

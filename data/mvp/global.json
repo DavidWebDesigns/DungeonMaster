@@ -1,10 +1,23 @@
 {
   "tickRate": 10,
-  "map": { "id": "map-4p-01", "width": 64, "height": 64 },
+  "map": {
+    "id": "map-4p-01",
+    "width": 64,
+    "height": 64
+  },
   "maps": [
-    { "id": "map-4p-small", "name": "Pequeño" },
-    { "id": "map-4p-01", "name": "Mediano" },
-    { "id": "map-4p-large", "name": "Grande" }
+    {
+      "id": "map-4p-small",
+      "name": "Pequeño"
+    },
+    {
+      "id": "map-4p-01",
+      "name": "Mediano"
+    },
+    {
+      "id": "map-4p-large",
+      "name": "Grande"
+    }
   ],
   "players": {
     "min": 2,
@@ -24,21 +37,32 @@
   },
   "startingGold": 5000,
   "mana": {
-    "max": 5000,
-    "start": 2000,
+    "max": 1500,
+    "start": 1000,
     "regenBasePerSecond": 4,
     "regenPerClaimedTilePerSecond": 0.1,
     "regenCapPerSecond": 25
   },
   "imps": {
     "start": 4,
-    "max": 12,
-    "loaf": { "chance": 0.05625, "minSeconds": 5, "maxSeconds": 15, "speedFactor": 0.4 }
+    "max": 15,
+    "loaf": {
+      "chance": 0.05625,
+      "minSeconds": 5,
+      "maxSeconds": 15,
+      "speedFactor": 0.4
+    }
   },
   "maxCreaturesPerPlayer": 99,
-  "heart": { "hp": 8000, "size": 3 },
+  "heart": {
+    "hp": 8000,
+    "size": 3
+  },
   "roomTileHp": 1000,
-  "portal": { "attractIntervalSeconds": 25, "reservePerPortal": 99 },
+  "portal": {
+    "attractIntervalSeconds": 25,
+    "reservePerPortal": 99
+  },
   "work": {
     "claimSeconds": 1.5,
     "enemyClaimSeconds": 3,
@@ -54,11 +78,40 @@
     "maxPayloadBytes": 16384,
     "maxRooms": 200
   },
-  "commands": { "maxPerSecond": 30, "maxTilesPerCommand": 64 },
-  "hand": { "capacity": 10 },
-  "slap": { "cooldownSeconds": 1, "workSpeedBonus": 0.25, "durationSeconds": 10 },
-  "vision": { "creatureRadius": 6, "heartRadius": 8, "ownTileRadius": 2 },
-  "pathfinding": { "maxPerTickPerPlayer": 8, "straightCost": 1, "diagonalCost": 1.41 },
+  "commands": {
+    "maxPerSecond": 30,
+    "maxTilesPerCommand": 64
+  },
+  "hand": {
+    "capacity": 10
+  },
+  "slap": {
+    "cooldownSeconds": 1,
+    "workSpeedBonus": 0.25,
+    "durationSeconds": 10
+  },
+  "poison": {
+    "maxHpFraction": 0.02,
+    "intervalSeconds": 3
+  },
+  "trapUpgrade": {
+    "hpMultiplier": 1.5,
+    "goldCostFraction": 0.5,
+    "requires": {
+      "room": "workshop",
+      "minLevel": 10
+    }
+  },
+  "vision": {
+    "creatureRadius": 6,
+    "heartRadius": 8,
+    "ownTileRadius": 2
+  },
+  "pathfinding": {
+    "maxPerTickPerPlayer": 8,
+    "straightCost": 1,
+    "diagonalCost": 1.41
+  },
   "combat": {
     "aggroRadius": 6,
     "meleeReach": 1.2,
@@ -71,6 +124,10 @@
     "standoffFactor": 0.95,
     "wakeOnAttackSeconds": 0.3
   },
-  "downed": { "seconds": 60, "reviveHpFraction": 0.3, "corpseDecaySeconds": 300 },
+  "downed": {
+    "seconds": 60,
+    "reviveHpFraction": 0.3,
+    "corpseDecaySeconds": 300
+  },
   "tiebreak": ["heartHpFraction", "creaturePower", "gold"]
 }

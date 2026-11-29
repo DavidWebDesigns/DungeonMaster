@@ -179,6 +179,10 @@ export const TRAP_LOOKS: Readonly<Record<string, TrapLook>> = {
   frostTrap: { color: [0.55, 0.85, 1] },
   fireTrap: { color: [0.95, 0.4, 0.1] },
   lightningTrap: { color: [0.95, 0.9, 0.3] },
+  arrowTrap: { color: [0.5, 0.36, 0.22] },
+  flameThrower: { color: [1, 0.5, 0.12] },
+  glueTrap: { color: [0.85, 0.8, 0.55] },
+  poisonCloud: { color: [0.45, 0.9, 0.3] },
   basicDoor: { color: [0.55, 0.38, 0.2] },
   reinforcedDoor: { color: [0.42, 0.45, 0.55] },
   stoneWall: { color: [0.52, 0.5, 0.47] },
@@ -187,6 +191,13 @@ export const TRAP_LOOKS: Readonly<Record<string, TrapLook>> = {
 };
 
 export const trapLookOf = (id: string): TrapLook => TRAP_LOOKS[id] ?? { color: [0.9, 0.9, 0.2] };
+
+/** Brillo verde que late sobre una criatura envenenada (cero si no lo está). Una vez por segundo y medio. */
+export function poisonGlow(poisoned: boolean, timeSeconds: number): RGB {
+  if (!poisoned) return [0, 0, 0];
+  const k = 0.55 + 0.45 * Math.sin((timeSeconds * Math.PI * 2) / 1.5);
+  return [0.08 * k, 0.42 * k, 0.04 * k];
+}
 
 export interface OwnerMark {
   /** Se dibuja el símbolo sobre la barra de vida. */

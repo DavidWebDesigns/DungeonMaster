@@ -122,6 +122,102 @@
     }
   },
   {
+    "id": "arrowTrap",
+    "name": "Lanza flechas",
+    "modelId": "trap_arrow",
+    "goldCost": 700,
+    "buildSeconds": 35,
+    "requiresRooms": ["workshop"],
+    "requiresRoomLevel": {
+      "room": "workshop",
+      "minLevel": 10
+    },
+    "family": "physical",
+    "trigger": "proximity",
+    "triggerRadius": 5,
+    "cooldownSeconds": 3,
+    "hp": 1200,
+    "wearPerTrigger": 60,
+    "sellRefund": 0.5,
+    "effect": {
+      "type": "bolt",
+      "damage": 220
+    }
+  },
+  {
+    "id": "flameThrower",
+    "name": "Lanza llamas",
+    "modelId": "trap_flamethrower",
+    "goldCost": 900,
+    "buildSeconds": 40,
+    "requiresRooms": ["workshop"],
+    "requiresRoomLevel": {
+      "room": "workshop",
+      "minLevel": 10
+    },
+    "family": "elemental",
+    "trigger": "proximity",
+    "triggerRadius": 4,
+    "cooldownSeconds": 6,
+    "hp": 1000,
+    "uses": 8,
+    "sellRefund": 0.5,
+    "effect": {
+      "type": "cone",
+      "damage": 300,
+      "range": 4,
+      "halfAngleDegrees": 30
+    }
+  },
+  {
+    "id": "glueTrap",
+    "name": "Lanza pegamento",
+    "modelId": "trap_glue",
+    "goldCost": 500,
+    "buildSeconds": 30,
+    "requiresRooms": ["workshop"],
+    "requiresRoomLevel": {
+      "room": "workshop",
+      "minLevel": 10
+    },
+    "family": "physical",
+    "trigger": "proximity",
+    "triggerRadius": 5,
+    "cooldownSeconds": 10,
+    "hp": 1000,
+    "wearPerTrigger": 80,
+    "sellRefund": 0.5,
+    "effect": {
+      "type": "glue",
+      "radius": 1.5,
+      "slow": 0.6,
+      "seconds": 6
+    }
+  },
+  {
+    "id": "poisonCloud",
+    "name": "Trampa de nube venenosa",
+    "modelId": "trap_poison",
+    "goldCost": 800,
+    "buildSeconds": 35,
+    "requiresRooms": ["workshop"],
+    "requiresRoomLevel": {
+      "room": "workshop",
+      "minLevel": 10
+    },
+    "family": "elemental",
+    "trigger": "proximity",
+    "triggerRadius": 1.5,
+    "cooldownSeconds": 15,
+    "hp": 900,
+    "uses": 4,
+    "sellRefund": 0.5,
+    "effect": {
+      "type": "poisonCloud",
+      "radius": 2
+    }
+  },
+  {
     "id": "basicDoor",
     "name": "Puerta básica",
     "modelId": "door_basic",

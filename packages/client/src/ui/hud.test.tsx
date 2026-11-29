@@ -19,11 +19,11 @@ describe('buildHudModel', () => {
     expect(m.gold).toBe(5000);
     expect(m.goldCapacity).toBe(9000);
     expect(m.goldFull).toBe(false);
-    expect(m.mana).toBe(2000);
-    expect(m.manaMax).toBe(5000);
+    expect(m.mana).toBe(1000);
+    expect(m.manaMax).toBe(1500);
     expect(m.manaRegen).toBeCloseTo(12.1);
     expect(m.imps).toBe(4);
-    expect(m.impsMax).toBe(12);
+    expect(m.impsMax).toBe(15);
     expect(m.clock).toBe('00:00');
   });
 
@@ -268,7 +268,7 @@ describe('buildHudModel', () => {
   it('el hechizo Crear Imp muestra su coste, que sube con cada Imp extra, y su enfriamiento', () => {
     const sb = fresh();
     expect(imp(buildHudModel(sb.state, data, 1, dig, []))).toMatchObject({
-      cost: 300,
+      cost: 500,
       cooldownLeft: 0,
       affordable: true,
     });
@@ -279,7 +279,7 @@ describe('buildHudModel', () => {
     });
     step(sb.state, data);
     const m = buildHudModel(sb.state, data, 1, dig, []);
-    expect(imp(m).cost).toBe(350);
+    expect(imp(m).cost).toBe(600);
     expect(imp(m).cooldownLeft).toBeGreaterThan(1.5);
     sb.state.players[0]!.mana = 10;
     expect(imp(buildHudModel(sb.state, data, 1, dig, [])).affordable).toBe(false);
@@ -353,8 +353,8 @@ describe('Hud', () => {
   it('pinta oro, maná, Imps y, con su menú abierto, las salas y los hechizos', () => {
     const out = html();
     expect(out).toContain('Oro 5000 / 9000');
-    expect(out).toContain('Maná 2000');
-    expect(out).toContain('Imps 4/12');
+    expect(out).toContain('Maná 1000');
+    expect(out).toContain('Imps 4/15');
     const rooms = html(undefined, 'rooms');
     for (const name of ['Guarida', 'Criadero', 'Tesorería', 'Sala de entrenamiento', 'Biblioteca'])
       expect(rooms).toContain(name);
@@ -479,16 +479,20 @@ describe('filas de Imps', () => {
 });
 
 describe('hechizos y fin de partida en el HUD', () => {
-  it('lista los cinco hechizos con su tecla (1 a 5 en el menú E), su coste y a qué se apunta', () => {
-    const m = buildHudModel(fresh().state, data, 1, dig, []);
+  it('lista los seis hechizos con su tecla (1 a 6 en el menú E), su coste y a qué se apunta', () => {
+    const sb = fresh();
+    sb.state.players[0]!.mana = 1500;
+    const m = buildHudModel(sb.state, data, 1, dig, []);
     expect(m.spells.map((x) => [x.hotkey, x.id, x.cost, x.target])).toEqual([
-      ['1', 'createImp', 300, 'tile'],
+      ['1', 'createImp', 500, 'tile'],
       ['2', 'callToArms', 600, 'tile'],
       ['3', 'haste', 300, 'creature'],
       ['4', 'heal', 400, 'creature'],
       ['5', 'lightning', 500, 'tile'],
+      ['6', 'quake', 1000, 'tile'],
     ]);
     expect(m.spells.every((x) => x.affordable && x.cooldownLeft === 0)).toBe(true);
+    expect(m.spells.find((x) => x.id === 'quake')!.hint).toContain('30 s');
   });
 
   it('marca el hechizo activo y los que no se pueden pagar', () => {
@@ -497,9 +501,11 @@ describe('hechizos y fin de partida en el HUD', () => {
     const m = buildHudModel(sb.state, data, 1, { kind: 'spell', spell: 'heal' }, []);
     expect(m.spells.find((x) => x.id === 'heal')!.active).toBe(true);
     expect(m.spells.filter((x) => !x.affordable).map((x) => x.id)).toEqual([
+      'createImp',
       'callToArms',
       'heal',
       'lightning',
+      'quake',
     ]);
   });
 
@@ -550,7 +556,7 @@ describe('hechizos y fin de partida en el HUD', () => {
 });
 
 describe('trampas en el HUD', () => {
-  it('lista las trampas con su tecla (1 a 6 en Construir › Trampas), coste y sala que piden', () => {
+  it('lista las trampas con su tecla (1 a 9 y 0 en Construir › Trampas), coste y sala que piden', () => {
     const sb = fresh();
     const m = buildHudModel(sb.state, data, 1, dig, []);
     expect(m.traps.map((t) => [t.hotkey, t.id, t.cost, t.requires, t.available])).toEqual([
@@ -560,7 +566,40 @@ describe('trampas en el HUD', () => {
       ['4', 'frostTrap', 450, 'Taller, Cámara de tortura y Biblioteca', false],
       ['5', 'fireTrap', 500, 'Taller, Cámara de tortura y Biblioteca', false],
       ['6', 'lightningTrap', 650, 'Taller, Cámara de tortura y Biblioteca', false],
+      ['7', 'arrowTrap', 700, 'Taller de nivel 10', false],
+      ['8', 'flameThrower', 900, 'Taller de nivel 10', false],
+      ['9', 'glueTrap', 500, 'Taller de nivel 10', false],
+      ['0', 'poisonCloud', 800, 'Taller de nivel 10', false],
     ]);
+  });
+
+  it('las trampas del Taller de nivel 10 y la mejora de trampas se desbloquean con un Taller de 10 tiles', () => {
+    const sb = fresh();
+    const ws = (tiles: number) => ({
+      id: 95,
+      type: 'workshop',
+      owner: 1,
+      tiles: Array.from({ length: tiles }, (_, k) => k),
+      timer: 0,
+      stock: 0,
+      piglets: 0,
+      pigletTimer: 0,
+    });
+    sb.state.rooms.push(ws(9));
+    let m = buildHudModel(sb.state, data, 1, dig, []);
+    expect(m.traps.find((t) => t.id === 'arrowTrap')).toMatchObject({
+      available: false,
+      requires: 'Taller de nivel 10',
+    });
+    expect(m.tools.find((t) => t.id === 'upgradeTrap')).toMatchObject({
+      locked: true,
+      hotkey: '5',
+    });
+    sb.state.rooms = sb.state.rooms.filter((r) => r.id !== 95);
+    sb.state.rooms.push(ws(10));
+    m = buildHudModel(sb.state, data, 1, dig, []);
+    expect(m.traps.find((t) => t.id === 'arrowTrap')!.available).toBe(true);
+    expect(m.tools.find((t) => t.id === 'upgradeTrap')!.locked).toBe(false);
   });
 
   it('las puertas y muros van en Estructuras, tras los dos refuerzos (3 a 7): los que piden Taller, bloqueados', () => {
@@ -596,7 +635,13 @@ describe('trampas en el HUD', () => {
       });
     sb.state.players[0]!.gold = 400;
     const m = buildHudModel(sb.state, data, 1, { kind: 'trap', trap: 'fireTrap' }, []);
-    expect(m.traps.every((t) => t.available)).toBe(true);
+    // Todas menos las que piden además el Taller de nivel 10.
+    expect(m.traps.filter((t) => !t.available).map((t) => t.id)).toEqual([
+      'arrowTrap',
+      'flameThrower',
+      'glueTrap',
+      'poisonCloud',
+    ]);
     expect(m.traps.find((t) => t.id === 'spikeTrap')!.affordable).toBe(true);
     expect(m.traps.find((t) => t.id === 'fireTrap')).toMatchObject({
       affordable: false,

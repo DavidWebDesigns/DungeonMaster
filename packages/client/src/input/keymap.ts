@@ -42,6 +42,7 @@ export const ORDER_TOOLS: readonly Tool[] = [
   { kind: 'claim' },
   { kind: 'cancelDig' },
   { kind: 'sell' },
+  { kind: 'upgradeTrap' },
 ];
 
 /** Menú al que se vuelve desde `menu` con Esc (los grupos de Construir vuelven a Construir). */

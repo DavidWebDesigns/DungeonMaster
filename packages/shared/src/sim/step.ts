@@ -10,7 +10,8 @@ import { tickLairHealing, tickNeeds, tickPassiveRegen } from './needs';
 import { updateCombat, processDeaths } from './combat';
 import { updateSeen } from './fog';
 import { tickPortals, tickRevives } from './portal';
-import { tickSpells } from './spells';
+import { tickQuakes, tickSpells } from './spells';
+import { tickPoison } from './poison';
 import { updateTraps } from './traps';
 import { tickVictory } from './victory';
 import { assignTasks, updateImps } from './imps';
@@ -51,6 +52,8 @@ export function step(state: MatchState, data: DataSet): SimEvent[] {
   updateCombat(state, rules, events);
   updateTraps(state, rules, events);
   tickSpells(state, rules);
+  tickQuakes(state, rules, events);
+  tickPoison(state, rules, events);
   processDeaths(state, rules, events);
   tickCorpses(state, rules, events);
   tickVictory(state, rules, events);

@@ -1,3 +1,4 @@
+import { trapMaxHp } from './trapStats';
 import { inBounds, neighbors4, octile, tileIndex } from './grid';
 import { doorBlocks, sealedAt, syncDoors } from './doors';
 import { isBodyTaskValid } from './bodies';
@@ -5,23 +6,24 @@ import { maxRoomLevel, removeRoomTile } from './rooms';
 import { isVeinTerrain, type Rules } from './rules';
 import type { Imp, MatchState, PlayerId, SimEvent, Task, TaskKind } from './types';
 
-/** Prioridad de cada tipo de tarea (menor = antes). Sección 6.13: minar/excavar > reclamar > reforzar > reclamar cerca. */
+/**
+ * Prioridad de cada tipo de tarea (menor = antes). Llevar cuerpos va primero (salvar a una criatura derrotada y
+ * recoger cadáveres); después, sección 6.13: minar/excavar > reclamar > trampas > reforzar > reclamar cerca.
+ */
 export function taskPriority(task: Task): number {
-  if (task.auto) return 4;
+  if (task.auto) return 5;
   switch (task.kind) {
-    case 'dig':
+    case 'rescue':
+    case 'bury':
       return 0;
-    case 'claim':
+    case 'dig':
       return 1;
+    case 'claim':
+      return 2;
     case 'buildTrap':
     case 'repairTrap':
-      return 2;
-    case 'reinforce':
       return 3;
-    // Salvar a una criatura (tiene el tiempo contado) pasa por delante; enterrar cadáveres, lo último.
-    case 'rescue':
-      return 0;
-    case 'bury':
+    case 'reinforce':
       return 4;
   }
 }
@@ -179,7 +181,7 @@ export function isTaskValid(state: MatchState, rules: Rules, task: Task): boolea
     case 'repairTrap': {
       // La trampa sigue en pie, construida, dañada y en suelo propio.
       const trap = state.traps.find((t) => t.tile === task.tile && t.owner === task.owner);
-      const max = rules.data.traps.find((d) => d.id === trap?.type)?.hp ?? 0;
+      const max = trap ? trapMaxHp(rules, trap) : 0;
       return (
         !!trap && trap.built && trap.hp < max && isOwnGround(state, rules, task.tile, task.owner)
       );
@@ -214,7 +216,7 @@ export function taskSeconds(state: MatchState, rules: Rules, task: Task): number
     case 'repairTrap': {
       // Reparar va por velocidad (vida por segundo): esto es solo lo que falta a ritmo normal.
       const trap = state.traps.find((t) => t.tile === task.tile && t.owner === task.owner);
-      const max = rules.data.traps.find((d) => d.id === trap?.type)?.hp ?? 0;
+      const max = trap ? trapMaxHp(rules, trap) : 0;
       return Math.max(0, max - (trap?.hp ?? max)) / w.trapRepairHpPerSecond;
     }
     // Coger a una criatura o un cadáver en brazos es instantáneo al llegar.

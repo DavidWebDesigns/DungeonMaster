@@ -99,9 +99,10 @@
     },
     "maxTiles": 10,
     "sellRefund": 0.5,
-    "manaPulseMinLevel": 10,
-    "manaPulseAmount": 50,
-    "manaPulseSeconds": 10
+    "spellCooldownBonus": {
+      "perTile": 0.02,
+      "max": 0.15
+    }
   },
   {
     "id": "tortureChamber",
@@ -145,7 +146,11 @@
     },
     "maxTiles": 10,
     "sellRefund": 0.5,
-    "skeletonRiseSeconds": 60
+    "skeletonRiseSeconds": 60,
+    "manaMaxBonus": {
+      "perTile": 100,
+      "max": 1500
+    }
   },
   {
     "id": "temple",
@@ -160,7 +165,10 @@
     },
     "maxTiles": 10,
     "sellRefund": 0.5,
-    "manaPerTilePerSecond": 10
+    "manaRegenBonus": {
+      "perTile": 0.025,
+      "max": 0.25
+    }
   },
   {
     "id": "casino",

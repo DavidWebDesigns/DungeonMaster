@@ -76,10 +76,13 @@ const DIAMOND: RGB = [0.55, 0.95, 1];
 const STEEL: RGB = [0.5, 0.52, 0.62];
 const DUST: RGB = [0.6, 0.55, 0.5];
 const PURPLE: RGB = [0.7, 0.4, 1];
+const POISON: RGB = [0.45, 0.95, 0.3];
 const BONE: RGB = [0.92, 0.9, 0.8];
 
 /** Cada cuántos ticks suelta una moneda un Imp que está minando (para no llenar la pantalla). */
 const COIN_EVERY_TICKS = 3;
+/** Cada cuántos ticks un Temblor en marcha suelta otra nube de polvo. */
+const QUAKE_DUST_EVERY_TICKS = 2;
 
 /** Daño de un golpe al Corazón que hace temblar la pantalla al máximo (decoración, no cambia la partida). */
 const HEART_SHAKE_DAMAGE = 400;
@@ -201,7 +204,39 @@ export function deriveEffects(
         burst(e.x, 0.8, e.y, [0.5, 0.8, 1], 10, 1.2, 2, 0.1);
       } else if (e.spell === 'heal') {
         burst(e.x, 0.8, e.y, [0.4, 1, 0.5], 10, 1.2, 2.6, 0.1);
+      } else if (e.spell === 'quake') {
+        // Temblor: gran nube de polvo y un golpe; durante el temblor sigue saliendo polvo (ver abajo).
+        burst(e.x, 0.3, e.y, DUST, 40, 4, 2.6, 0.22);
+        out.push({ type: 'heartAlert', strength: 0.6 });
+        out.push({ type: 'sound', sound: 'death', volume: 1 });
       }
+      continue;
+    }
+    if (e.type === 'poisoned') {
+      if (!seesAt(e.x, e.y) && e.playerId !== localPlayer) continue;
+      burst(e.x, 0.8, e.y, POISON, 14, 1.4, 2, 0.13);
+      out.push({ type: 'floater', x: e.x, y: e.y, text: 'Envenenada', color: '#9cf07a' });
+      continue;
+    }
+    if (e.type === 'poisonCured') {
+      if (e.playerId !== localPlayer) continue;
+      burst(e.x, 0.8, e.y, [0.85, 0.95, 1], 10, 1.2, 2.4, 0.11);
+      out.push({
+        type: 'floater',
+        x: e.x,
+        y: e.y,
+        text: e.by > 0 ? 'Veneno disipado' : 'Curada del veneno',
+        color: '#e8f4ff',
+      });
+      continue;
+    }
+    if (e.type === 'trapUpgraded') {
+      if (e.playerId !== localPlayer) continue;
+      const x = (e.tile % state.width) + 0.5;
+      const z = Math.floor(e.tile / state.width) + 0.5;
+      burst(x, 0.5, z, GOLD, 14, 1.6, 2.6, 0.13);
+      out.push({ type: 'floater', x, y: z, text: 'Nivel 2', color: '#ffd86a' });
+      out.push({ type: 'sound', sound: 'build', volume: 0.8 });
       continue;
     }
     if (e.type === 'creatureShattered') {
@@ -268,13 +303,17 @@ export function deriveEffects(
       const fx = trapDef && trapDef.family !== 'door' ? trapDef.effect.type : undefined;
       const big = fx === 'areaDamage' || fx === 'crushingWalls' || fx === 'chainLightning';
       const color: RGB =
-        e.trap === 'fireTrap'
+        e.trap === 'fireTrap' || fx === 'cone'
           ? [1, 0.55, 0.2]
-          : fx === 'freezeArea'
-            ? [0.6, 0.85, 1]
-            : fx === 'chainLightning'
-              ? [1, 0.95, 0.4]
-              : [0.85, 0.85, 0.9];
+          : fx === 'poisonCloud'
+            ? POISON
+            : fx === 'glue'
+              ? [0.9, 0.85, 0.55]
+              : fx === 'freezeArea'
+                ? [0.6, 0.85, 1]
+                : fx === 'chainLightning'
+                  ? [1, 0.95, 0.4]
+                  : [0.85, 0.85, 0.9];
       burst(e.x, 0.5, e.y, color, big ? 26 : 12, big ? 2.6 : 1.8, 3.2, big ? 0.18 : 0.12);
       out.push({ type: 'sound', sound: 'trap', volume: 1 });
       continue;
@@ -450,6 +489,15 @@ export function deriveEffects(
     burst(c.x, 0.15, c.y, DUST, 8, 1.3, 1.2, 0.12);
     out.push({ type: 'creatureAnim', creatureId: c.id, anim: 'drop' });
   }
+
+  // Temblores en marcha a la vista: el suelo sigue soltando polvo por todo el círculo.
+  if (state.tick % QUAKE_DUST_EVERY_TICKS === 0)
+    for (const q of state.quakes ?? []) {
+      if (!seesAt(q.x, q.y)) continue;
+      const a = (state.tick * 2.39996) % (Math.PI * 2);
+      const r = q.radius * Math.sqrt(((state.tick * 0.618) % 1) * 0.9 + 0.1);
+      burst(q.x + Math.cos(a) * r, 0.15, q.y + Math.sin(a) * r, DUST, 6, 1.4, 1.4, 0.15);
+    }
 
   // Día de pago: campanilla (no tiene jugador, es de toda la partida).
   if (events.some((e) => e.type === 'payday'))

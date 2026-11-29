@@ -1,21 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activityLabel,
   CREATURE_LOOKS,
-  hpColor,
-  creatureBarOf,
   ENEMY_BAR_FILL,
+  MOOD_ICONS,
+  activityLabel,
+  creatureBarOf,
+  hpColor,
   hpFraction,
   impActivityLabel,
-  moodCloudOf,
   lookOf,
-  MOOD_ICONS,
+  moodCloudOf,
   moodIconOf,
-  showsMoodOverHead,
   ownerMarkOf,
+  poisonGlow,
+  showsMoodOverHead,
 } from './creatureStyle';
 import { playerColor } from './palette';
 import { IMP_RADIUS } from './scale';
+
+describe('poisonGlow', () => {
+  it('sin veneno no brilla; envenenada late en verde sin apagarse del todo', () => {
+    expect(poisonGlow(false, 3)).toEqual([0, 0, 0]);
+    const samples = [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.4].map((t) => poisonGlow(true, t));
+    for (const [r, g, b] of samples) {
+      expect(g).toBeGreaterThan(r);
+      expect(g).toBeGreaterThan(b);
+      expect(g).toBeGreaterThan(0.03);
+    }
+    expect(new Set(samples.map((s) => s[1].toFixed(3))).size).toBeGreaterThan(3);
+  });
+});
 
 describe('creatureStyle', () => {
   it('cada tipo del juego tiene su aspecto y los más fuertes son más grandes', () => {

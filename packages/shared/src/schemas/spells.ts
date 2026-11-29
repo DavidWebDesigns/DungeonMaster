@@ -19,6 +19,16 @@ export const SpellEffect = z.discriminatedUnion('type', [
     maxHpFraction: Fraction,
     overSeconds: PositiveNumber,
   }),
+  /**
+   * Temblor: durante `durationSeconds`, las estructuras enemigas (trampas, puertas y muros) en `radius` tiles pierden
+   * poco a poco hasta `maxHpFraction` de su vida máxima. No toca salas ni el Corazón.
+   */
+  z.strictObject({
+    type: z.literal('quake'),
+    radius: PositiveNumber,
+    durationSeconds: PositiveNumber,
+    maxHpFraction: Fraction,
+  }),
   z.strictObject({
     type: z.literal('areaDamage'),
     damage: PositiveInt,
@@ -34,8 +44,8 @@ export const SpellDef = z.strictObject({
   id: Id,
   name: z.string().min(1),
   mana: NonNegativeInt,
-  /** Crear Imp: maná extra por cada Imp por encima de los iniciales. */
-  manaPerExtraImp: NonNegativeInt.optional(),
+  /** Crear Imp: maná extra por cada Imp que ya tiene el jugador (el coste es `mana` + `manaPerImp` × Imps). */
+  manaPerImp: NonNegativeInt.optional(),
   cooldownSeconds: Seconds,
   target: SpellTarget,
   effect: SpellEffect,

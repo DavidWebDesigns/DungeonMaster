@@ -1,12 +1,19 @@
 import type { DataSet } from '../data';
 import { passive } from './abilities';
-import { createImpCost, getPlayer, impCount } from './economy';
+import { createImpCost, getPlayer, impCount, spellCooldownReduction } from './economy';
 import { inBounds, neighbors4, tileIndex } from './grid';
 import { makeImp } from './createMatch';
 import { stopCreature } from './behavior';
 import { findAssaultTarget, isInCombat } from './combat';
 import { dropImp, resetImp, wakeImp } from './imps';
-import { checkBuildTrap, placeTrapNow, sellTrapNow, trapAt } from './traps';
+import {
+  checkBuildTrap,
+  checkUpgradeTrap,
+  placeTrapNow,
+  sellTrapNow,
+  trapAt,
+  upgradeTrapNow,
+} from './traps';
 import { isVisible } from './fog';
 import { castEffect } from './spells';
 import { eliminatePlayer } from './victory';
@@ -238,6 +245,13 @@ function validate(state: MatchState, rules: Rules, player: PlayerState, cmd: Com
       const res = checkBuildTrap(state, rules, player, cmd.trap, tile);
       return res.ok ? { ok: true, tiles: [tile], cost: res.cost } : fail(res.error);
     }
+    case 'upgradeTrap': {
+      if (!isPoint(cmd.tile)) return fail('INVALID_COMMAND');
+      if (!inBounds(state, cmd.tile.x, cmd.tile.y)) return fail('INVALID_TARGET');
+      const tile = tileIndex(state, cmd.tile.x, cmd.tile.y);
+      const res = checkUpgradeTrap(state, rules, player, tile);
+      return res.ok ? { ok: true, tiles: [tile], cost: res.cost } : fail(res.error);
+    }
     case 'sellTrap': {
       if (!isPoint(cmd.tile)) return fail('INVALID_COMMAND');
       if (!inBounds(state, cmd.tile.x, cmd.tile.y)) return fail('INVALID_TARGET');
@@ -359,6 +373,9 @@ function execute(
     case 'buildTrap':
       placeTrapNow(state, rules, player, cmd.trap, v.tiles[0] as number, events);
       break;
+    case 'upgradeTrap':
+      upgradeTrapNow(state, rules, player, v.tiles[0] as number, v.cost ?? 0, events);
+      break;
     case 'sellTrap': {
       const trap = trapAt(state, v.tiles[0] as number);
       if (trap) sellTrapNow(state, rules, player, trap, events);
@@ -401,8 +418,13 @@ function execute(
       const spell = rules.spells[cmd.spell];
       if (!spell) break;
       player.mana -= v.cost ?? 0;
+      // Las Bibliotecas acortan el enfriamiento.
       player.cooldowns[spell.id] =
-        state.tick + Math.ceil(spell.cooldownSeconds * rules.data.global.tickRate);
+        state.tick +
+        Math.ceil(
+          Math.ceil(spell.cooldownSeconds * rules.data.global.tickRate) *
+            (1 - spellCooldownReduction(state, rules, player.id)),
+        );
       if (spell.effect.type === 'spawnImp') {
         const target = cmd.target as { x: number; y: number };
         const imp = makeImp(state.nextImpId++, player.id, target.x, target.y, rules.imp.base.hp);

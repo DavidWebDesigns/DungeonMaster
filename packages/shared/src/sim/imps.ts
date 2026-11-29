@@ -1,3 +1,4 @@
+import { trapMaxHp } from './trapStats';
 import { doorBlocks } from './doors';
 import {
   carryDestination,
@@ -108,18 +109,26 @@ function pickLoafTile(state: MatchState, rules: Rules, imp: Imp): number {
 export const isLoafing = (state: MatchState, imp: Imp): boolean => imp.loafUntil > state.tick;
 
 /**
- * Una bofetada despierta al Imp: deja de holgazanear y, si está libre y sin oro, va a la tarea pendiente más cercana
- * (por camino). Si ya trabaja o va a una tarea no se le cambia nada (solo va más rápido, por `slapUntil`).
+ * Una bofetada despierta al Imp y le hace elegir de nuevo: deja lo que hacía (holgazanear, pasear o una tarea) y va a
+ * la tarea pendiente de más prioridad y, entre las de igual prioridad, a la más cercana por camino. Si lleva oro o un
+ * cuerpo en brazos no lo suelta: termina esa entrega (solo va más rápido, por `slapUntil`).
  */
 export function wakeImp(state: MatchState, rules: Rules, imp: Imp): void {
-  if (isLoafing(state, imp) || imp.goal === 'loaf') {
-    imp.loafUntil = 0;
-    imp.loafTile = -1;
-    imp.restUntil = 0;
-    resetImp(state, imp);
+  if (imp.held || imp.carry > 0 || imp.goal === 'haul' || imp.goal === 'carry') return;
+  imp.loafUntil = 0;
+  imp.loafTile = -1;
+  imp.restUntil = 0;
+  const here = tileOfPosition(state, imp.x, imp.y);
+  // La tarea que tenía vuelve a estar libre para que entre en la elección (si sigue siendo la mejor, la retoma).
+  const current = imp.taskId ? getTask(state, imp.taskId) : undefined;
+  if (current && current.reservedBy === imp.id) current.reservedBy = 0;
+  const best = nearestTaskByWalk(state, rules, imp, here, true);
+  if (best && current && best.id === current.id) {
+    // Sigue con la misma: no pierde lo que llevaba trabajado.
+    current.reservedBy = imp.id;
+    return;
   }
-  if (imp.mode !== 'idle' || imp.held || imp.carry > 0) return;
-  const best = nearestTaskByWalk(state, rules, imp, tileOfPosition(state, imp.x, imp.y));
+  resetImp(state, imp);
   if (best) startTask(imp, best);
 }
 
@@ -152,7 +161,7 @@ export function assignTasks(state: MatchState, rules: Rules): void {
   for (const trap of state.traps) {
     if (!trap.built || state.tasks.some((k) => k.tile === trap.tile && k.owner === trap.owner))
       continue;
-    const max = rules.data.traps.find((d) => d.id === trap.type)?.hp ?? 0;
+    const max = trapMaxHp(rules, trap);
     if (trap.hp < max && state.players.some((p) => p.id === trap.owner && !p.eliminated))
       setTask(state, trap.owner, 'repairTrap', trap.tile);
   }
@@ -402,7 +411,7 @@ function work(state: MatchState, rules: Rules, imp: Imp, task: Task, events: Sim
   if (task.kind === 'repairTrap') {
     // Reparar va por vida por segundo (con el bono de bofetada), hasta la vida máxima de la trampa.
     const trap = state.traps.find((t) => t.tile === task.tile && t.owner === task.owner);
-    const max = rules.data.traps.find((d) => d.id === trap?.type)?.hp ?? 0;
+    const max = trap ? trapMaxHp(rules, trap) : 0;
     if (trap)
       trap.hp = Math.min(
         max,
@@ -518,7 +527,7 @@ export function dropImp(state: MatchState, rules: Rules, imp: Imp, tile: number)
 
 /**
  * La tarea libre de este Imp que menos hay que andar desde `from` (rodeando muros, no en línea recta; a igual
- * distancia, la de mejor prioridad y luego la de menor id). Ignora las que no tienen camino y las de minar sin sitio en
+ * distancia, la de mejor prioridad y luego la de menor id; con `byPriority`, al revés). Ignora las que no tienen camino y las de minar sin sitio en
  * la Tesorería.
  */
 export function nearestTaskByWalk(
@@ -526,6 +535,8 @@ export function nearestTaskByWalk(
   rules: Rules,
   imp: Imp,
   from: number,
+  /** Primero la prioridad de la tarea y luego la distancia (la bofetada); sin él, primero la distancia. */
+  byPriority = false,
 ): Task | undefined {
   const player = state.players.find((p) => p.id === imp.owner);
   if (!player) return undefined;
@@ -542,7 +553,9 @@ export function nearestTaskByWalk(
     const d = Math.min(...work.map((w) => dist[w] as number));
     // Si no hay camino hasta ella, no se elige (el Imp se quedaría parado frente a una pared).
     if (!Number.isFinite(d)) continue;
-    const key: [number, number, number] = [d, taskPriority(t), t.id];
+    const key: [number, number, number] = byPriority
+      ? [taskPriority(t), d, t.id]
+      : [d, taskPriority(t), t.id];
     if (
       !bestKey ||
       key[0] < bestKey[0] ||

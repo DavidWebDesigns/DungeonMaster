@@ -4,18 +4,67 @@
  * pasan cerca. Son invisibles para el rival.
  */
 import { applyStatus } from './abilities';
+import { poisonCreature } from './poison';
 import { areaDamage, hasLineOfSight } from './combat';
-import { clampGold, missingRooms } from './rooms';
+import { clampGold, maxRoomLevel, missingRooms } from './rooms';
 import type { Rules } from './rules';
 import { removeTask, setTask } from './tasks';
-import { isDoorDef, type ArmedTrapDef } from '../schemas';
+import { isDoorDef, type ArmedTrapDef, type TrapDef } from '../schemas';
 import { syncDoors } from './doors';
+import { trapMaxHp } from './trapStats';
+
+export { trapMaxHp };
 import type { Creature, ErrorCode, Imp, MatchState, PlayerState, SimEvent, Trap } from './types';
 
 export type TrapCheck = { ok: true; cost: number } | { ok: false; error: ErrorCode };
 
 export function trapAt(state: MatchState, tile: number): Trap | undefined {
   return state.traps.find((t) => t.tile === tile);
+}
+
+/** ¿Le falta al jugador la sala de cierto nivel que pide la trampa (las del Taller de nivel 10)? */
+export function missingRoomLevel(state: MatchState, playerId: number, def: TrapDef): boolean {
+  const need = isDoorDef(def) ? undefined : def.requiresRoomLevel;
+  return !!need && maxRoomLevel(state, playerId, need.room) < need.minLevel;
+}
+
+/** Coste de mejorar una trampa a nivel 2 (o error si no se puede: ajena, sin construir, ya mejorada, sin Taller...). */
+export function checkUpgradeTrap(
+  state: MatchState,
+  rules: Rules,
+  player: PlayerState,
+  tile: number,
+): TrapCheck {
+  const trap = trapAt(state, tile);
+  // Ajena o inexistente da la misma respuesta (no se sondean trampas ocultas).
+  if (!trap || trap.owner !== player.id) return { ok: false, error: 'INVALID_TARGET' };
+  const def = rules.data.traps.find((d) => d.id === trap.type);
+  if (!def || isDoorDef(def) || !trap.built || (trap.level ?? 1) >= 2)
+    return { ok: false, error: 'INVALID_TARGET' };
+  const up = rules.data.global.trapUpgrade;
+  if (maxRoomLevel(state, player.id, up.requires.room) < up.requires.minLevel)
+    return { ok: false, error: 'REQUIRES_ROOM' };
+  const cost = Math.round(def.goldCost * up.goldCostFraction);
+  if (player.gold < cost) return { ok: false, error: 'NO_GOLD' };
+  return { ok: true, cost };
+}
+
+/** Mejora la trampa (ya validada): cobra y sube su vida máxima; la vida que tenía sube lo mismo. */
+export function upgradeTrapNow(
+  state: MatchState,
+  rules: Rules,
+  player: PlayerState,
+  tile: number,
+  cost: number,
+  events: SimEvent[],
+): void {
+  const trap = trapAt(state, tile);
+  if (!trap) return;
+  const before = trapMaxHp(rules, trap);
+  player.gold -= cost;
+  trap.level = 2;
+  trap.hp += trapMaxHp(rules, trap) - before;
+  events.push({ type: 'trapUpgraded', playerId: player.id, trap: trap.type, tile });
 }
 
 /** ¿Tiene el tile muro (no caminable) a dos lados opuestos? Es un pasillo de 1 tile. */
@@ -39,7 +88,10 @@ export function checkBuildTrap(
 ): TrapCheck {
   const def = rules.data.traps.find((t) => t.id === trapId);
   if (!def) return { ok: false, error: 'INVALID_COMMAND' };
-  if (missingRooms(state, player.id, def.requiresRooms).length > 0)
+  if (
+    missingRooms(state, player.id, def.requiresRooms).length > 0 ||
+    missingRoomLevel(state, player.id, def)
+  )
     return { ok: false, error: 'REQUIRES_ROOM' };
   const terrain = rules.terrain[state.terrain[tile] as number];
   // Suelo propio libre: construible, sin sala y sin otra trampa.
@@ -79,6 +131,7 @@ export function placeTrapNow(
     readyAt: 0,
     hp: def.hp,
     usesLeft: isDoorDef(def) ? 0 : (def.uses ?? 0),
+    level: 1,
     // Una puerta se ve siempre; una trampa, solo tras su primer disparo.
     revealed: isDoorDef(def),
   };
@@ -165,6 +218,9 @@ function enemiesOf(
   return out.sort((a, b) => a.d - b.d);
 }
 
+/** Las trampas que disparan algo (flecha, llamas, pegamento) necesitan ver a su objetivo. */
+const SHOOTS = new Set(['bolt', 'cone', 'glue']);
+
 /** Quien dispara la trampa ahora mismo (el más cercano que cumple su disparador), si hay alguien. */
 function triggerer(
   state: MatchState,
@@ -179,7 +235,8 @@ function triggerer(
     if (def.trigger === 'lineOfSight') {
       const aligned = Math.abs(e.u.x - x) < 0.6 || Math.abs(e.u.y - y) < 0.6;
       if (!aligned || !hasLineOfSight(state, rules, x, y, e.u.x, e.u.y)) continue;
-    }
+    } else if (SHOOTS.has(def.effect.type) && !hasLineOfSight(state, rules, x, y, e.u.x, e.u.y))
+      continue;
     return e.u;
   }
   return undefined;
@@ -228,6 +285,33 @@ function fire(
       }
       break;
     }
+    case 'bolt':
+      hurt(state, trap.owner, who, fx.damage, events);
+      break;
+    case 'cone': {
+      // Chorro de fuego hacia quien la disparó: todos los enemigos dentro del cono (y con línea de visión).
+      const aim = Math.atan2(who.y - y, who.x - x);
+      const half = (fx.halfAngleDegrees * Math.PI) / 180;
+      for (const e of enemiesOf(state, trap, x, y)) {
+        if (e.d > fx.range) break;
+        let diff = Math.abs(Math.atan2(e.u.y - y, e.u.x - x) - aim);
+        if (diff > Math.PI) diff = 2 * Math.PI - diff;
+        if ((e.d < 0.5 || diff <= half) && hasLineOfSight(state, rules, x, y, e.u.x, e.u.y))
+          hurt(state, trap.owner, e.u, fx.damage, events);
+      }
+      break;
+    }
+    case 'glue':
+      // Pegamento donde está quien la disparó: ralentiza a las criaturas enemigas de alrededor.
+      for (const e of enemiesOf(state, trap, who.x, who.y))
+        if (e.d <= fx.radius && 'level' in e.u && e.u.hp > 0)
+          applyStatus(state, rules, e.u, 'slow', -fx.slow, fx.seconds);
+      break;
+    case 'poisonCloud':
+      for (const e of enemiesOf(state, trap, x, y))
+        if (e.d <= fx.radius && 'level' in e.u && e.u.hp > 0)
+          poisonCreature(state, rules, e.u, events);
+      break;
     case 'chainLightning': {
       const hit = new Set<Creature | Imp>([who]);
       let last: Creature | Imp = who;
