@@ -3,6 +3,7 @@ import type { Tool } from './inputModel';
 
 export type KeyAction =
   | { type: 'tool'; tool: Tool }
+  | { type: 'menu'; menu: Menu | null }
   | { type: 'rotate'; step: 1 | -1 }
   | { type: 'center' }
   | { type: 'cancel' }
@@ -15,65 +16,121 @@ export type KeyAction =
   | { type: 'speed'; step: 1 | -1 };
 
 /**
- * Atajos (docs/PLAN.md 10.2): 1 a 9 y 0 construyen salas, G H J K L N colocan trampas y O I , . - las puertas y muros,
- * Q Y E R T lanzan los hechizos (Y es la Llamada a las armas y, con una en marcha, la cancela), Espacio centra en el
- * Corazón. Tab salta a la siguiente criatura propia. M silencia o activa el sonido. P pausa y [ ] cambian la velocidad
- * (solo en partidas locales). F refuerza (nivel 1), V mejora un muro a nivel 2, C reclama, U deshace marcas, Supr vende,
- * Esc vuelve a excavar, B abofetea a la criatura bajo el cursor, Z y X giran la cámara.
- * **W A S D no llevan ningún atajo**: mueven la cámara (con las flechas) y no pasan por aquí.
+ * Menús de la barra de abajo. Tres categorías con su tecla (Q construir, E hechizos, R órdenes); Construir se abre en
+ * tres grupos (salas, trampas y estructuras). Dentro de cualquier menú, las mismas teclas 1 a 9 y 0 eligen la opción.
  */
-/** Teclas de los hechizos, en el orden de spells.json. Sin W, que mueve la cámara. */
-export const SPELL_KEYS = ['Q', 'Y', 'E', 'R', 'T'] as const;
+export type Menu = 'build' | 'rooms' | 'traps' | 'structures' | 'spells' | 'orders';
+
+/** Teclas de las categorías. Ninguna es W A S D. */
+export const CATEGORY_KEYS = { build: 'Q', spells: 'E', orders: 'R' } as const;
+
+/** Grupos de Construir, en el orden de sus teclas (1, 2, 3). */
+export const BUILD_GROUPS = ['rooms', 'traps', 'structures'] as const;
+
+/** Teclas de las opciones dentro de un menú: 1 a 9 y 0 (la décima). */
+export const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'] as const;
+
+/** Etiqueta de la tecla de la opción número `index` de un menú. */
+export const slotKey = (index: number): string => SLOT_KEYS[index] ?? '';
 
 /** Teclas que mueven la cámara: ningún atajo puede usarlas. */
 export const CAMERA_KEYS = ['W', 'A', 'S', 'D'] as const;
 
-/** Teclas de las trampas, en el orden de traps.json (las salas usan 1 a 9). */
-export const TRAP_KEYS = ['G', 'H', 'J', 'K', 'L', 'N'] as const;
+/** Órdenes a los Imps, en el orden del menú R. */
+export const ORDER_TOOLS: readonly Tool[] = [
+  { kind: 'dig' },
+  { kind: 'claim' },
+  { kind: 'cancelDig' },
+  { kind: 'sell' },
+];
 
-/** Etiqueta de la tecla de la sala número `index` (0 = la primera construible): 1 a 9. */
-export const roomHotkey = (index: number): string =>
-  index < 9 ? String(index + 1) : index === 9 ? '0' : '';
+/** Menú al que se vuelve desde `menu` con Esc (los grupos de Construir vuelven a Construir). */
+export const parentMenu = (menu: Menu): Menu | null =>
+  menu === 'rooms' || menu === 'traps' || menu === 'structures' ? 'build' : null;
 
-/** Teclas de las puertas, en el orden de traps.json (básica, reforzada y los tres muros). */
-export const DOOR_KEYS = ['O', 'I', ',', '.', '-'] as const;
+/** Lo que hay en cada menú, por orden de tecla: herramientas o, en Construir, sus grupos. */
+export function menuEntries(menu: Menu, data: DataSet): Array<Tool | { kind: 'menu'; menu: Menu }> {
+  switch (menu) {
+    case 'build':
+      return BUILD_GROUPS.map((g) => ({ kind: 'menu' as const, menu: g }));
+    case 'rooms':
+      return data.rooms.filter((r) => r.buildable).map((r) => ({ kind: 'build', room: r.id }));
+    case 'traps':
+      return data.traps
+        .filter((t) => t.family !== 'door')
+        .map((t) => ({ kind: 'trap', trap: t.id }));
+    case 'structures':
+      // Reforzar muros (nivel 1 y 2) y después las puertas y los muros que se construyen.
+      return [
+        { kind: 'reinforce' },
+        { kind: 'reinforce', level: 2 },
+        ...data.traps
+          .filter((t) => t.family === 'door')
+          .map((t): Tool => ({ kind: 'trap', trap: t.id })),
+      ];
+    case 'spells':
+      return data.spells.map((sp) => ({ kind: 'spell', spell: sp.id }));
+    case 'orders':
+      return [...ORDER_TOOLS];
+  }
+}
 
-/** Etiqueta de la tecla de la puerta número `index`. */
-export const doorHotkey = (index: number): string => DOOR_KEYS[index] ?? '';
+/** Menú en el que está una herramienta (para marcar su categoría en la barra). */
+export function menuOfTool(tool: Tool, data: DataSet): Menu {
+  switch (tool.kind) {
+    case 'build':
+      return 'rooms';
+    case 'trap':
+      return data.traps.find((t) => t.id === tool.trap)?.family === 'door' ? 'structures' : 'traps';
+    case 'reinforce':
+      return 'structures';
+    case 'spell':
+      return 'spells';
+    default:
+      return 'orders';
+  }
+}
 
-/** Etiqueta de la tecla de la trampa número `index`. */
-export const trapHotkey = (index: number): string => TRAP_KEYS[index] ?? '';
-
+/**
+ * Atajos (docs/PLAN.md 10.2). Q abre Construir (1 salas, 2 trampas, 3 estructuras), E los hechizos y R las órdenes;
+ * dentro de un menú, 1 a 9 y 0 eligen la opción. Q dentro de un grupo de Construir vuelve a Construir; la tecla de una
+ * categoría abierta la cierra. Y cancela una Llamada a las armas en marcha. Además, siempre: F refuerza (nivel 1),
+ * V mejora un muro a nivel 2, C reclama, U deshace marcas, Supr vende, Esc vuelve a excavar (o retrocede un menú),
+ * B abofetea a la criatura bajo el cursor, Z y X giran la cámara, Espacio centra en el Corazón, Tab salta a la
+ * siguiente criatura propia, M silencia, P pausa y [ ] cambian la velocidad (solo en partidas locales).
+ * **W A S D no llevan ningún atajo**: mueven la cámara (con las flechas) y no pasan por aquí.
+ */
 export function keyAction(
   key: string,
   data: DataSet,
-  /** Si hay una Llamada a las armas en marcha (su tecla la cancela en vez de elegirla). */
-  ctx: { rallyActive?: boolean } = {},
+  ctx: {
+    /** Si hay una Llamada a las armas en marcha (su opción la cancela en vez de elegirla). */
+    rallyActive?: boolean;
+    /** Menú abierto en la barra de abajo (null o sin dar: ninguno). */
+    menu?: Menu | null;
+  } = {},
 ): KeyAction | null {
-  const buildable = data.rooms.filter((r) => r.buildable);
   const k = key.length === 1 ? key.toLowerCase() : key;
+  const menu = ctx.menu ?? null;
   if (/^[0-9]$/.test(k)) {
-    // 1 a 9 y 0 (la décima): las salas construibles, en el orden de los datos.
-    const room = buildable[k === '0' ? 9 : Number(k) - 1];
-    return room ? { type: 'tool', tool: { kind: 'build', room: room.id } } : null;
+    if (!menu) return null;
+    const entry = menuEntries(menu, data)[SLOT_KEYS.indexOf(k as (typeof SLOT_KEYS)[number])];
+    if (!entry) return null;
+    if (entry.kind === 'menu') return { type: 'menu', menu: entry.menu };
+    if (entry.kind === 'spell' && ctx.rallyActive) {
+      const spell = data.spells.find((sp) => sp.id === entry.spell);
+      if (spell?.effect.type === 'rallyPoint') return { type: 'cancelRally' };
+    }
+    return { type: 'tool', tool: entry };
   }
-  const trapIndex = TRAP_KEYS.findIndex((t) => t.toLowerCase() === k);
-  if (trapIndex >= 0) {
-    const trap = data.traps.filter((t) => t.family !== 'door')[trapIndex];
-    return trap ? { type: 'tool', tool: { kind: 'trap', trap: trap.id } } : null;
-  }
-  const spellIndex = SPELL_KEYS.findIndex((s) => s.toLowerCase() === k);
-  if (spellIndex >= 0) {
-    const spell = data.spells[spellIndex];
-    if (!spell) return null;
-    if (spell.effect.type === 'rallyPoint' && ctx.rallyActive) return { type: 'cancelRally' };
-    return { type: 'tool', tool: { kind: 'spell', spell: spell.id } };
-  }
-  const doorIndex = DOOR_KEYS.findIndex((d) => d.toLowerCase() === k);
-  if (doorIndex >= 0) {
-    const door = data.traps.filter((t) => t.family === 'door')[doorIndex];
-    return door ? { type: 'tool', tool: { kind: 'trap', trap: door.id } } : null;
-  }
+  if (k === CATEGORY_KEYS.build.toLowerCase())
+    // Desde un grupo de Construir se vuelve a Construir; con Construir abierto se cierra.
+    return { type: 'menu', menu: menu === 'build' ? null : 'build' };
+  if (k === CATEGORY_KEYS.spells.toLowerCase())
+    return { type: 'menu', menu: menu === 'spells' ? null : 'spells' };
+  if (k === CATEGORY_KEYS.orders.toLowerCase())
+    return { type: 'menu', menu: menu === 'orders' ? null : 'orders' };
+  if (k === 'y') return ctx.rallyActive ? { type: 'cancelRally' } : null;
   switch (k) {
     case 'f':
       return { type: 'tool', tool: { kind: 'reinforce' } };

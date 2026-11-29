@@ -1,8 +1,13 @@
 import type { DataSet, MatchState, TaskKind } from '@dm/shared';
 import { FOG, styleForTile, type TileStyle } from './tileStyle';
 
+const sameRgb = (a: TileStyle['mark'], b: TileStyle['mark']) =>
+  a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]);
+
 const same = (a: TileStyle, b: TileStyle) =>
   a.height === b.height &&
+  a.surface === b.surface &&
+  sameRgb(a.mark, b.mark) &&
   a.color[0] === b.color[0] &&
   a.color[1] === b.color[1] &&
   a.color[2] === b.color[2];

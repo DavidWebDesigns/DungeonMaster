@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMenu } from './menu';
 
 interface Hook {
   fastForward(seconds: number): void;
@@ -59,10 +60,11 @@ test('contra un bot: hay dos jugadores, niebla y el bot juega por su cuenta sin 
   expect(errors).toEqual([]);
 });
 
-test('el HUD muestra los cinco hechizos y se puede elegir uno con W', async ({ page }) => {
+test('el menú E muestra los cinco hechizos y su número elige uno', async ({ page }) => {
   await open(page);
+  await openMenu(page, 'spells');
   await expect(page.locator('.panel.spells .btn')).toHaveCount(5);
-  await page.keyboard.press('t');
+  await page.keyboard.press('5');
   await expect(page.locator('.panel.spells .btn.active')).toContainText('Rayo');
 });
 

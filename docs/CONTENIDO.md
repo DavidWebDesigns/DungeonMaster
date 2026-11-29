@@ -29,8 +29,9 @@ vive en `/data/mvp/*.json`; el código solo lo interpreta. Esta guía dice qué 
    (Es la lista de salas que el juego da por obligatorias.)
 3. **`packages/client/src/render/palette.ts` → `ROOM_COLORS`**: su color. Opcional: accesorios en `render/entitiesView.ts` (`buildProps`).
 4. Si da un efecto (como el Criadero o la Sala de entrenamiento), el efecto es lógica nueva en `packages/shared/src/sim/` con sus pruebas.
-5. Atajos de teclado: las salas construibles toman `1`, `2`, ... en el orden del archivo (1 a 9 y 0 para la décima; la prueba avisa si te pasas de 10) y
-   las trampas las letras `G H J K L N` (`TRAP_KEYS` en `input/keymap.ts`).
+5. Atajos de teclado: salen solos de `menuEntries` (`input/keymap.ts`). En Construir › Salas las salas construibles toman `1`, `2`, ... en el
+   orden del archivo (1 a 9 y 0 para la décima); en Construir › Trampas, las trampas; en Construir › Estructuras, los dos refuerzos de muro y
+   luego las puertas y los muros. La prueba de contenido avisa si un menú pasa de 10 opciones.
 6. Niveles: una sala son tiles conectados del mismo tipo y su nivel es su número de tiles (1 a `maxTiles`); el siguiente tile abre otra sala. Los cupos de una criatura salen de los tiles (`slots.fromRoom` + `tilesPerSlot`) y las superiores piden una sala de nivel 10 (`requires[].minLevel`) y 10 de la base (`unlockEvery`).
 7. Progresión: `requiresRooms` lista las salas que el jugador debe tener antes (el HUD la muestra bloqueada y el aviso nombra lo que falta). Solo
    las salas nuevas deberían llevarlo.
@@ -58,7 +59,7 @@ Casi todo es `data/mvp/terrain.json`: un terreno nuevo (al final de la lista, pa
 
 ## Añadir un hechizo
 
-`data/mvp/spells.json` + un efecto en `schemas/spells.ts` y `sim/spells.ts`. Los atajos `Q Y E R T` (`SPELL_KEYS`; nunca W A S D, que mueven la cámara) siguen el orden del archivo; el texto de ayuda
+`data/mvp/spells.json` + un efecto en `schemas/spells.ts` y `sim/spells.ts`. En el menú E (Hechizos) toman `1` a `5` en el orden del archivo (nunca W A S D, que mueven la cámara); el texto de ayuda
 va en `ui/hudModel.ts` (`SPELL_HINTS`) y la prueba de contenido avisa si falta.
 
 ## Reglas que no cambian

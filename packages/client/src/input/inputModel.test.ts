@@ -3,7 +3,7 @@ import type { Command, CommandResult } from '@dm/shared';
 import { loadGameData } from '../data/loadGameData';
 import { LOCAL_PLAYER, Sandbox } from '../sandbox/sandbox';
 import { InputModel } from './inputModel';
-import { keyAction } from './keymap';
+import { keyAction, menuOfTool, parentMenu } from './keymap';
 import { newCreature, rulesOf } from '@dm/shared';
 import { errorMessage } from './messages';
 
@@ -332,7 +332,25 @@ describe('hechizos con el ratón', () => {
 });
 
 describe('atajos de teclado', () => {
-  it('1 a 9 eligen las salas construibles y G H las trampas, en el orden de los datos', () => {
+  it('Q abre Construir, y 1 2 3 sus grupos (salas, trampas y estructuras); E los hechizos y R las órdenes', () => {
+    expect(keyAction('q', data)).toEqual({ type: 'menu', menu: 'build' });
+    expect(keyAction('E', data)).toEqual({ type: 'menu', menu: 'spells' });
+    expect(keyAction('r', data)).toEqual({ type: 'menu', menu: 'orders' });
+    expect(keyAction('1', data, { menu: 'build' })).toEqual({ type: 'menu', menu: 'rooms' });
+    expect(keyAction('2', data, { menu: 'build' })).toEqual({ type: 'menu', menu: 'traps' });
+    expect(keyAction('3', data, { menu: 'build' })).toEqual({ type: 'menu', menu: 'structures' });
+    expect(keyAction('4', data, { menu: 'build' })).toBeNull();
+    // La tecla de la categoría abierta la cierra; desde un grupo de Construir, Q vuelve a Construir.
+    expect(keyAction('q', data, { menu: 'build' })).toEqual({ type: 'menu', menu: null });
+    expect(keyAction('q', data, { menu: 'rooms' })).toEqual({ type: 'menu', menu: 'build' });
+    expect(keyAction('e', data, { menu: 'spells' })).toEqual({ type: 'menu', menu: null });
+    expect(keyAction('e', data, { menu: 'rooms' })).toEqual({ type: 'menu', menu: 'spells' });
+    expect(keyAction('r', data, { menu: 'orders' })).toEqual({ type: 'menu', menu: null });
+    // Sin menú abierto, los números no hacen nada.
+    expect(keyAction('1', data)).toBeNull();
+  });
+
+  it('dentro de cada menú, las mismas teclas 1 a 9 y 0 eligen la opción, en el orden de los datos', () => {
     const rooms = [
       'lair',
       'hatchery',
@@ -345,31 +363,80 @@ describe('atajos de teclado', () => {
       'temple',
     ];
     rooms.forEach((room, i) => {
-      expect(keyAction(String(i + 1), data)).toEqual({
+      expect(keyAction(String(i + 1), data, { menu: 'rooms' })).toEqual({
         type: 'tool',
         tool: { kind: 'build', room },
       });
     });
-    expect(keyAction('g', data)).toEqual({
+    expect(keyAction('0', data, { menu: 'rooms' })).toEqual({
       type: 'tool',
-      tool: { kind: 'trap', trap: 'spikeTrap' },
+      tool: { kind: 'build', room: 'casino' },
     });
-    expect(keyAction('H', data)).toEqual({
-      type: 'tool',
-      tool: { kind: 'trap', trap: 'boulderTrap' },
-    });
-    // J K L N son las otras cuatro trampas; el 0 es la décima sala (Casino) y las letras libres no hacen nada.
-    ['crushingWalls', 'frostTrap', 'fireTrap', 'lightningTrap'].forEach((trap, n) =>
-      expect(keyAction('jkln'[n]!, data)).toEqual({ type: 'tool', tool: { kind: 'trap', trap } }),
+    ['spikeTrap', 'boulderTrap', 'crushingWalls', 'frostTrap', 'fireTrap', 'lightningTrap'].forEach(
+      (trap, n) =>
+        expect(keyAction(String(n + 1), data, { menu: 'traps' })).toEqual({
+          type: 'tool',
+          tool: { kind: 'trap', trap },
+        }),
     );
-    expect(keyAction('0', data)).toEqual({ type: 'tool', tool: { kind: 'build', room: 'casino' } });
-    // Y es la Llamada a las armas; con una en marcha, la cancela.
-    expect(keyAction('y', data)).toEqual({
+    expect(keyAction('7', data, { menu: 'traps' })).toBeNull();
+    // Estructuras: los dos refuerzos de muro y luego las puertas y los muros.
+    expect(keyAction('1', data, { menu: 'structures' })).toEqual({
       type: 'tool',
-      tool: { kind: 'spell', spell: 'callToArms' },
+      tool: { kind: 'reinforce' },
+    });
+    expect(keyAction('2', data, { menu: 'structures' })).toEqual({
+      type: 'tool',
+      tool: { kind: 'reinforce', level: 2 },
+    });
+    ['basicDoor', 'reinforcedDoor', 'stoneWall', 'obsidianWall', 'spikedWall'].forEach((trap, n) =>
+      expect(keyAction(String(n + 3), data, { menu: 'structures' })).toEqual({
+        type: 'tool',
+        tool: { kind: 'trap', trap },
+      }),
+    );
+    ['createImp', 'callToArms', 'haste', 'heal', 'lightning'].forEach((spell, n) =>
+      expect(keyAction(String(n + 1), data, { menu: 'spells' })).toEqual({
+        type: 'tool',
+        tool: { kind: 'spell', spell },
+      }),
+    );
+    (['dig', 'claim', 'cancelDig', 'sell'] as const).forEach((kind, n) =>
+      expect(keyAction(String(n + 1), data, { menu: 'orders' })).toEqual({
+        type: 'tool',
+        tool: { kind },
+      }),
+    );
+  });
+
+  it('la Llamada a las armas en marcha se cancela con su tecla del menú o con Y', () => {
+    expect(keyAction('2', data, { menu: 'spells', rallyActive: true })).toEqual({
+      type: 'cancelRally',
     });
     expect(keyAction('y', data, { rallyActive: true })).toEqual({ type: 'cancelRally' });
-    expect(keyAction('ñ', data)).toBeNull();
+    expect(keyAction('y', data)).toBeNull();
+    // Los demás hechizos se eligen igual.
+    expect(keyAction('1', data, { menu: 'spells', rallyActive: true })).toEqual({
+      type: 'tool',
+      tool: { kind: 'spell', spell: 'createImp' },
+    });
+  });
+
+  it('las letras de antes (trampas, puertas, hechizos) ya no hacen nada', () => {
+    for (const k of ['g', 'h', 'j', 'k', 'l', 'n', 'o', 'i', ',', '.', '-', 't', 'ñ'])
+      expect(keyAction(k, data), k).toBeNull();
+  });
+
+  it('menuOfTool dice en qué menú está cada herramienta, y Esc vuelve de un grupo a Construir', () => {
+    expect(menuOfTool({ kind: 'build', room: 'lair' }, data)).toBe('rooms');
+    expect(menuOfTool({ kind: 'trap', trap: 'spikeTrap' }, data)).toBe('traps');
+    expect(menuOfTool({ kind: 'trap', trap: 'basicDoor' }, data)).toBe('structures');
+    expect(menuOfTool({ kind: 'reinforce', level: 2 }, data)).toBe('structures');
+    expect(menuOfTool({ kind: 'spell', spell: 'heal' }, data)).toBe('spells');
+    expect(menuOfTool({ kind: 'sell' }, data)).toBe('orders');
+    expect(parentMenu('traps')).toBe('build');
+    expect(parentMenu('build')).toBeNull();
+    expect(parentMenu('spells')).toBeNull();
   });
 
   it('W A S D (y sus mayúsculas) no llevan ningún atajo: mueven la cámara', () => {
@@ -379,10 +446,10 @@ describe('atajos de teclado', () => {
     }
   });
 
-  it('el resto de atajos', () => {
-    expect(keyAction('q', data)).toEqual({
+  it('el resto de atajos (los directos siguen valiendo con cualquier menú)', () => {
+    expect(keyAction('F', data, { menu: 'spells' })).toEqual({
       type: 'tool',
-      tool: { kind: 'spell', spell: 'createImp' },
+      tool: { kind: 'reinforce' },
     });
     expect(keyAction('F', data)).toEqual({ type: 'tool', tool: { kind: 'reinforce' } });
     expect(keyAction('c', data)).toEqual({ type: 'tool', tool: { kind: 'claim' } });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pick } from './menu';
 
 /** Lo que estas pruebas necesitan del juego (gancho de depuración en window.__dm). */
 interface Hook {
@@ -68,7 +69,7 @@ test.beforeEach(async ({ page }) => {
 
 /** Arrastra una Guarida de 3×2 tiles (6 tiles = 3 cupos de Goblin); un clic suelto solo da 1 tile. */
 async function buildLair(page: Page, x = 2, y = 11) {
-  await page.keyboard.press('1');
+  await pick(page, 'rooms', '1');
   const a = await page.evaluate(([tx, ty]) => dm().tileToScreen(tx!, ty!), [x, y] as const);
   const b = await page.evaluate(([tx, ty]) => dm().tileToScreen(tx!, ty!), [x + 2, y + 1] as const);
   await page.mouse.move(a.x, a.y);
@@ -210,7 +211,7 @@ test('hover resalta la criatura, muestra su tarjeta y se recoge aunque esté act
   page,
 }) => {
   await buildLair(page);
-  await page.keyboard.press('1'); // vuelve a modo construir: antes esto impedía recoger
+  await pick(page, 'rooms', '1'); // vuelve a modo construir: antes esto impedía recoger
   await advance(page, 61);
   await page.evaluate(() => {
     const c = dm().sandbox.state.creatures[0]!;
@@ -308,7 +309,7 @@ test('una criatura en combate sale bloqueada en la lista y no se puede coger con
 
 test('el Criadero muestra sus cerditos: chip en el HUD y bolitas en el mapa', async ({ page }) => {
   await buildLair(page);
-  await page.keyboard.press('2'); // Criadero
+  await pick(page, 'rooms', '2'); // Criadero
   const a = await page.evaluate(() => dm().tileToScreen(5, 11));
   const b = await page.evaluate(() => dm().tileToScreen(7, 12));
   await page.mouse.move(a.x, a.y);

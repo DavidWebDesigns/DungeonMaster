@@ -17,7 +17,7 @@ import { AudioEngine } from './feel/sounds';
 import { DomInput } from './input/domInput';
 import { InputModel, type HoverUnit } from './input/inputModel';
 import { localStatsRows, type EndStatsRow } from './ui/endStats';
-import { keyAction } from './input/keymap';
+import { keyAction, parentMenu, type Menu } from './input/keymap';
 import { decay, heartHit, initialScreenFx, shakeOffset } from './feel/screenFx';
 import { FloaterList, floaterPose } from './feel/anim';
 import { speedLabel } from './ui/speedLabel';
@@ -84,6 +84,8 @@ export class Game {
   private hudKey = '';
   /** Pestaña de la lista de la derecha (criaturas o Imps). */
   private listTab: ListTab = 'creatures';
+  /** Menú abierto en la barra de abajo (Q construir, E hechizos, R órdenes), o null. */
+  private barMenu: Menu | null = null;
   private wasFull = false;
   private lastFeelTick = -1;
   /** Tipo de cada criatura por id (para nombrar a las que ya no existen cuando llega su aviso). */
@@ -382,7 +384,7 @@ export class Game {
       live && live.tag.tone !== 'invalid'
         ? { room: live.room, cost: live.cost, tone: live.tag.tone }
         : null;
-    const key = `${speed}|${info}|${liveCost?.cost ?? ''}|${liveCost?.tone ?? ''}|${state.tick}|${JSON.stringify(this.input.tool)}|${this.notices.latest()?.tick ?? ''}|${armed}`;
+    const key = `${speed}|${info}|${liveCost?.cost ?? ''}|${liveCost?.tone ?? ''}|${state.tick}|${JSON.stringify(this.input.tool)}|${this.notices.latest()?.tick ?? ''}|${armed}|${this.barMenu ?? ''}`;
     if (key === this.hudKey) return;
     this.hudKey = key;
     const model = buildHudModel(
@@ -404,6 +406,8 @@ export class Game {
         speedLabel: speed,
         infoLine: info,
         liveCost,
+        menu: this.barMenu,
+        onMenu: (menu) => this.setMenu(menu),
         onSurrender: () => this.surrender(),
         onRestart: () => window.location.reload(),
         // Clic en la lista: la recoge (solo las propias; la simulación también lo exige).
@@ -556,14 +560,17 @@ export class Game {
     this.audio.unlock();
     const me = this.sandbox.state.players.find((p) => p.id === this.me);
     const rallyActive = !!me && me.rallyTile >= 0 && this.sandbox.state.tick < me.rallyUntil;
-    const action = keyAction(key, this.data, { rallyActive });
+    const action = keyAction(key, this.data, { rallyActive, menu: this.barMenu });
     this.camera = applyRotateKey(this.camera, key);
     if (!action) return;
     if (action.type === 'tool') this.input.setTool(action.tool);
+    else if (action.type === 'menu') this.setMenu(action.menu);
     else if (action.type === 'cancel') {
-      // Esc cierra el menú; si no hay nada que cancelar (ya se está excavando), lo abre.
+      // Esc cierra los ajustes; si no, suelta la herramienta (vuelve a excavar), luego retrocede un menú de la barra y,
+      // si no queda nada que cancelar, abre los ajustes.
       if (this.settingsOpen) this.closeSettings();
       else if (this.input.tool.kind !== 'dig') this.input.setTool({ kind: 'dig' });
+      else if (this.barMenu) this.setMenu(parentMenu(this.barMenu));
       else this.openSettings();
     } else if (action.type === 'center')
       this.camera = centerOnAboveHud(this.camera, this.heartTile);
@@ -574,6 +581,12 @@ export class Game {
     else if (action.type === 'cycleCreature') this.cycleCreature(action.step);
     else if (action.type === 'debug') this.debugAction(action.what);
     else if (action.type === 'speed') this.changeSpeed(action.step);
+  }
+
+  /** Abre, cambia o cierra el menú de la barra de abajo. */
+  private setMenu(menu: Menu | null): void {
+    this.barMenu = menu;
+    this.hudKey = '';
   }
 
   /** Tab: la cámara salta a la siguiente criatura propia (por orden de id) y la nombra. */

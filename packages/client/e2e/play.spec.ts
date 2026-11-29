@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMenu, pick } from './menu';
 
 /** Lo que las pruebas necesitan del juego (gancho de depuración en window.__dm). */
 interface DmHook {
@@ -117,7 +118,7 @@ test('las 5 salas se construyen con las teclas 1 a 5', async ({ page }) => {
     ['5', 'library', [8, 15]],
   ];
   for (const [key, room, [x, y]] of spots) {
-    await page.keyboard.press(key);
+    await pick(page, 'rooms', key);
     const p = await page.evaluate(
       ([tx, ty]) => (window as unknown as { __dm: DmHook }).__dm.tileToScreen(tx!, ty!),
       [x, y] as const,
@@ -137,7 +138,7 @@ test('construir sin oro avisa y no cambia nada', async ({ page }) => {
   await page.evaluate(() => {
     (window as unknown as { __dm: DmHook }).__dm.sandbox.state.players[0]!.gold = 0;
   });
-  await page.keyboard.press('1');
+  await pick(page, 'rooms', '1');
   const p = await page.evaluate(() =>
     (window as unknown as { __dm: DmHook }).__dm.tileToScreen(6, 2),
   );
@@ -158,7 +159,7 @@ test('construir sin oro avisa y no cambia nada', async ({ page }) => {
 });
 
 test('Esc y clic derecho vuelven a excavar', async ({ page }) => {
-  await page.keyboard.press('2');
+  await pick(page, 'rooms', '2');
   expect(
     await page.evaluate(() => (window as unknown as { __dm: DmHook }).__dm.input.tool.kind),
   ).toBe('build');
@@ -166,15 +167,15 @@ test('Esc y clic derecho vuelven a excavar', async ({ page }) => {
   expect(
     await page.evaluate(() => (window as unknown as { __dm: DmHook }).__dm.input.tool.kind),
   ).toBe('dig');
-  await page.keyboard.press('3');
+  await pick(page, 'rooms', '3');
   await page.mouse.click(600, 400, { button: 'right' });
   expect(
     await page.evaluate(() => (window as unknown as { __dm: DmHook }).__dm.input.tool.kind),
   ).toBe('dig');
 });
 
-test('Crear Imp con Q y un clic en suelo propio', async ({ page }) => {
-  await page.keyboard.press('q');
+test('Crear Imp con E 1 y un clic en suelo propio', async ({ page }) => {
+  await pick(page, 'spells', '1');
   const p = await page.evaluate(() =>
     (window as unknown as { __dm: DmHook }).__dm.tileToScreen(3, 8),
   );
@@ -223,6 +224,7 @@ test('el HUD muestra oro, maná y salas, y sus botones eligen la herramienta', a
   await expect(page.locator('.bar.gold')).toContainText('Oro 5000 / 9000');
   await expect(page.locator('.bar.mana')).toContainText('Maná');
   await expect(page.locator('.chip').first()).toContainText('Imps 4/12');
+  await openMenu(page, 'rooms');
   await expect(page.locator('.panel.rooms .btn')).toHaveCount(10);
 
   await page.getByRole('button', { name: /Guarida/ }).click();
@@ -234,7 +236,11 @@ test('el HUD muestra oro, maná y salas, y sus botones eligen la herramienta', a
   });
   await expect(page.locator('.panel.rooms .btn.active')).toContainText('Guarida');
 
-  await page.getByRole('button', { name: /^Reforzar\s*F$/ }).click();
+  await openMenu(page, 'structures');
+  await page
+    .locator('.panel.doors .btn', { hasText: /^Reforzar/ })
+    .first()
+    .click();
   expect(
     (await page.evaluate(() => (window as unknown as { __dm: DmHook }).__dm.input.tool)).kind,
   ).toBe('reinforce');
@@ -242,6 +248,7 @@ test('el HUD muestra oro, maná y salas, y sus botones eligen la herramienta', a
 });
 
 test('un clic en el HUD no marca nada en el mapa', async ({ page }) => {
+  await openMenu(page, 'orders');
   await page.getByRole('button', { name: /Quitar marca/ }).click();
   const log = await page.evaluate(
     () =>
@@ -271,7 +278,7 @@ test('arrastrar 12 tiles de Biblioteca da una sala de nivel 10 y otra de nivel 2
       targetZ: 16,
     };
   });
-  await page.keyboard.press('5'); // Biblioteca
+  await pick(page, 'rooms', '5'); // Biblioteca
   const at = (x: number, y: number) =>
     page.evaluate(
       ([tx, ty]) => (window as unknown as { __dm: DmHook }).__dm.tileToScreen(tx!, ty!),
@@ -322,7 +329,10 @@ test('V mejora un muro reforzado a nivel 2 cuando hay un Taller de nivel 10', as
     s.mapVersion++;
   });
   await page.waitForTimeout(300);
-  await expect(page.locator('.tools .btn', { hasText: 'Reforzar II' })).not.toHaveClass(/locked/);
+  await openMenu(page, 'structures');
+  await expect(page.locator('.panel.doors .btn', { hasText: 'Reforzar II' })).not.toHaveClass(
+    /locked/,
+  );
   await page.keyboard.press('v');
   await drag(page, [11, 4], [11, 4]);
   await fastForward(page, 40);
@@ -362,7 +372,7 @@ test('un Imp que holgazanea se anuncia en el HUD y B lo despierta', async ({ pag
   await expect(page.locator('.chip').first()).toContainText('1 holgazanean');
 });
 
-test('O coloca una puerta básica: los Imps la construyen y cierra el paso a los enemigos', async ({
+test('Construir › Estructuras › 3 coloca una puerta básica: los Imps la construyen y cierra el paso a los enemigos', async ({
   page,
 }) => {
   await page.evaluate(() => {
@@ -383,7 +393,7 @@ test('O coloca una puerta básica: los Imps la construyen y cierra el paso a los
     };
   });
   await page.waitForTimeout(300);
-  await page.keyboard.press('o');
+  await pick(page, 'structures', '3');
   const p = await page.evaluate(() =>
     (window as unknown as { __dm: DmHook }).__dm.tileToScreen(5, 15),
   );
@@ -405,7 +415,7 @@ test('O coloca una puerta básica: los Imps la construyen y cierra el paso a los
   await page.screenshot({ path: 'test-results/door.png' });
 });
 
-test('«,» coloca un muro de piedra: los Imps lo construyen y no lo cruza nadie, ni su dueño', async ({
+test('Construir › Estructuras › 5 coloca un muro de piedra: los Imps lo construyen y no lo cruza nadie, ni su dueño', async ({
   page,
 }) => {
   await page.evaluate(() => {
@@ -426,7 +436,7 @@ test('«,» coloca un muro de piedra: los Imps lo construyen y no lo cruza nadie
     };
   });
   await page.waitForTimeout(300);
-  await page.keyboard.press(',');
+  await pick(page, 'structures', '5');
   const p = await page.evaluate(() =>
     (window as unknown as { __dm: DmHook }).__dm.tileToScreen(5, 15),
   );
@@ -455,7 +465,7 @@ test('«,» coloca un muro de piedra: los Imps lo construyen y no lo cruza nadie
   await page.screenshot({ path: 'test-results/wall.png' });
 });
 
-test('0 construye el Casino (décima sala) cuando ya hay una Sala de entrenamiento', async ({
+test('Construir › Salas › 0 construye el Casino (décima sala) cuando ya hay una Sala de entrenamiento', async ({
   page,
 }) => {
   await page.evaluate(() => {
@@ -486,6 +496,7 @@ test('0 construye el Casino (décima sala) cuando ya hay una Sala de entrenamien
     };
   });
   await page.waitForTimeout(300);
+  await openMenu(page, 'rooms');
   await expect(page.locator('.panel.rooms .btn', { hasText: 'Casino' })).not.toHaveClass(/locked/);
   await page.keyboard.press('0');
   expect(
@@ -538,7 +549,7 @@ test('el coste se ve en vivo al pasar el cursor y un tile que conecta dos salas 
     };
   });
   await page.waitForTimeout(300);
-  await page.keyboard.press('5'); // Biblioteca
+  await pick(page, 'rooms', '5'); // Biblioteca
   const at = (x: number, y: number) =>
     page.evaluate(
       ([tx, ty]) => (window as unknown as { __dm: DmHook }).__dm.tileToScreen(tx!, ty!),
@@ -579,7 +590,7 @@ test('la Llamada a las armas se puede cancelar con el botón o con Y', async ({ 
       return p.rallyTile;
     });
   const cast = async () => {
-    await page.keyboard.press('y'); // Llamada a las armas
+    await pick(page, 'spells', '2'); // Llamada a las armas
     // Se espera a que el HUD marque el hechizo antes de hacer clic (con la página cargada, el clic podía llegar antes).
     await expect(page.locator('.panel.spells .btn.active')).toContainText('Llamada a las armas');
     const at = await page.evaluate(() =>

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMenu, pick } from './menu';
 
 interface Hook {
   fastForward(seconds: number): void;
@@ -64,9 +65,10 @@ test('el Taller desbloquea las trampas físicas, que se colocan y construyen los
   page,
 }) => {
   // Antes del Taller, las 6 trampas salen bloqueadas.
+  await openMenu(page, 'traps');
   await expect(page.locator('.panel.traps .btn.locked')).toHaveCount(6);
   // La Sala de entrenamiento (4) y el Taller (7, que la exige) se construyen con el ratón.
-  await page.keyboard.press('4');
+  await pick(page, 'rooms', '4');
   const training = await page.evaluate(() => dm().tileToScreen(3, 15));
   await page.mouse.click(training.x, training.y);
   await advance(page, 1);
@@ -78,9 +80,10 @@ test('el Taller desbloquea las trampas físicas, que se colocan y construyen los
     'workshop',
   );
   // Las físicas ya se pueden usar; las elementales siguen pidiendo Cámara de tortura y Biblioteca.
+  await openMenu(page, 'traps');
   await expect(page.locator('.panel.traps .btn.locked')).toHaveCount(3);
 
-  await page.keyboard.press('g'); // Trampa de pinchos
+  await page.keyboard.press('1'); // Trampa de pinchos
   await expect(page.locator('.panel.traps .btn.active')).toContainText('Trampa de pinchos');
   // La orden se manda directamente (el HUD tapa buena parte del mapa en esta resolución).
   const placed = await page.evaluate(() => {
@@ -113,7 +116,7 @@ test('sin Taller, colocar una trampa avisa de lo que falta', async ({ page }) =>
   // Con la Tesorería llena saldría ese aviso en su lugar.
   await page.evaluate(() => (dm().sandbox.state.players[0]!.gold = 5000));
   await advance(page, 1);
-  await page.keyboard.press('g');
+  await pick(page, 'traps', '1');
   const spot = await page.evaluate(() => dm().tileToScreen(10, 12));
   await page.mouse.click(spot.x, spot.y);
   await advance(page, 1);
@@ -194,6 +197,7 @@ test('las salas con requisitos salen bloqueadas y se desbloquean al construir lo
   page,
 }) => {
   // Taller (7), Cementerio (8), Templo (9) y Casino (0) empiezan bloqueados y dicen qué falta.
+  await openMenu(page, 'rooms');
   await expect(page.locator('.panel.rooms .btn.locked')).toHaveCount(4);
   await expect(page.locator('.panel.rooms .btn.locked').first()).toContainText(
     'Sala de entrenamiento',

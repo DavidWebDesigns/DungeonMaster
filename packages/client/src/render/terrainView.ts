@@ -1,20 +1,63 @@
 /**
- * Dibuja el terreno: un solo cubo con una instancia por tile (thin instances), con altura y color por tile.
- * Solo reescribe los tiles que cambian.
+ * Dibuja el terreno: un cubo por tipo de superficie (roca, losas, tierra, liso) con una instancia por tile (thin
+ * instances), con altura y color por tile y su textura. Encima del suelo reclamado, una lámina con las marcas del
+ * dueño en su color. Solo reescribe los tiles que cambian.
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 // Efectos laterales: añaden los métodos de instancias ligeras (thinInstance*) a Mesh.
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
-import type { TileStyle } from './tileStyle';
+import {
+  claimMarkPixels,
+  dirtPixels,
+  roughStonePixels,
+  stoneBrickPixels,
+  TEXTURE_SIZE,
+} from './floorTextures';
+import { InstanceSlots } from './instanceSlots';
+import type { Surface, TileStyle } from './tileStyle';
+
+const SURFACES: readonly Surface[] = ['rough', 'brick', 'dirt', 'plain'];
+
+/** Altura de la lámina de marcas sobre el suelo (evita que parpadee con él). */
+const MARK_LIFT = 0.004;
+
+interface Layer {
+  mesh: Mesh;
+  slots: InstanceSlots;
+}
+
+function texture(scene: Scene, name: string, pixels: Uint8Array): RawTexture {
+  const tex = RawTexture.CreateRGBATexture(
+    pixels,
+    TEXTURE_SIZE,
+    TEXTURE_SIZE,
+    scene,
+    true,
+    false,
+    Texture.TRILINEAR_SAMPLINGMODE,
+  );
+  tex.name = name;
+  tex.wrapU = Texture.WRAP_ADDRESSMODE;
+  tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  // La cámara mira el suelo en diagonal: el filtrado anisótropo evita que las losas se emborronen a lo lejos.
+  tex.anisotropicFilteringLevel = 8;
+  return tex;
+}
 
 export class TerrainView {
-  readonly mesh: Mesh;
-  private readonly matrices: Float32Array;
-  private readonly colors: Float32Array;
+  /** El cubo de cada superficie (el de la roca primero). */
+  readonly meshes: Mesh[];
+  /** Lámina con las marcas del dueño sobre el suelo reclamado. */
+  readonly marks: Mesh;
+  private readonly layers: Record<Surface, Layer>;
+  private readonly markLayer: Layer;
 
   constructor(
     scene: Scene,
@@ -22,18 +65,48 @@ export class TerrainView {
     height: number,
   ) {
     const total = width * height;
-    this.matrices = new Float32Array(total * 16);
-    this.colors = new Float32Array(total * 4);
-    const box = CreateBox('terrain', { size: 1 }, scene);
-    const mat = new StandardMaterial('terrainMat', scene);
-    mat.diffuseColor = new Color3(1, 1, 1);
-    mat.specularColor = new Color3(0, 0, 0);
-    box.material = mat;
-    box.thinInstanceSetBuffer('matrix', this.matrices, 16, false);
-    box.thinInstanceSetBuffer('color', this.colors, 4, false);
-    box.alwaysSelectAsActiveMesh = true;
-    box.isPickable = false;
-    this.mesh = box;
+    const pixels: Record<Surface, Uint8Array | null> = {
+      rough: roughStonePixels(),
+      brick: stoneBrickPixels(),
+      dirt: dirtPixels(),
+      plain: null,
+    };
+    const make = (mesh: Mesh, mat: StandardMaterial): Layer => {
+      const layer: Layer = { mesh, slots: new InstanceSlots(total) };
+      mesh.material = mat;
+      mesh.thinInstanceSetBuffer('matrix', layer.slots.matrices, 16, false);
+      mesh.thinInstanceSetBuffer('color', layer.slots.colors, 4, false);
+      // Nunca a 0: si valiera 0 al compilar el material, quedaría sin colores por instancia (el hueco 0 vacío
+      // tiene matriz a cero y no se ve).
+      mesh.thinInstanceCount = 1;
+      mesh.alwaysSelectAsActiveMesh = true;
+      mesh.isPickable = false;
+      return layer;
+    };
+    const entries = SURFACES.map((surface) => {
+      const mat = new StandardMaterial(`terrainMat-${surface}`, scene);
+      mat.diffuseColor = new Color3(1, 1, 1);
+      mat.specularColor = new Color3(0, 0, 0);
+      const px = pixels[surface];
+      if (px) mat.diffuseTexture = texture(scene, `terrainTex-${surface}`, px);
+      return [surface, make(CreateBox(`terrain-${surface}`, { size: 1 }, scene), mat)] as const;
+    });
+    this.layers = Object.fromEntries(entries) as Record<Surface, Layer>;
+    this.meshes = entries.map(([, l]) => l.mesh);
+
+    const markMat = new StandardMaterial('claimMarkMat', scene);
+    markMat.diffuseColor = new Color3(1, 1, 1);
+    markMat.specularColor = new Color3(0, 0, 0);
+    // Un poco de brillo propio: las marcas se leen aunque la sala esté en penumbra.
+    markMat.emissiveColor = new Color3(0.25, 0.25, 0.25);
+    const markTex = texture(scene, 'claimMarkTex', claimMarkPixels());
+    markTex.hasAlpha = true;
+    markMat.diffuseTexture = markTex;
+    markMat.useAlphaFromDiffuseTexture = true;
+    // Con el sistema de mano derecha de la escena, la cara del plano queda del otro lado: se dibujan las dos.
+    markMat.backFaceCulling = false;
+    this.markLayer = make(CreateGround('claimMarks', { width: 1, height: 1 }, scene), markMat);
+    this.marks = this.markLayer.mesh;
   }
 
   /** Aplica el aspecto de los tiles que cambiaron. */
@@ -44,23 +117,19 @@ export class TerrainView {
       if (!s) continue;
       const x = i % this.width;
       const z = Math.floor(i / this.width);
-      const m = i * 16;
-      const a = this.matrices;
-      a.fill(0, m, m + 16);
-      a[m] = 1;
-      a[m + 5] = s.height;
-      a[m + 10] = 1;
-      a[m + 12] = x + 0.5;
-      a[m + 13] = s.height / 2;
-      a[m + 14] = z + 0.5;
-      a[m + 15] = 1;
-      const c = i * 4;
-      this.colors[c] = s.color[0];
-      this.colors[c + 1] = s.color[1];
-      this.colors[c + 2] = s.color[2];
-      this.colors[c + 3] = 1;
+      // Si cambió de superficie (muro excavado, suelo reclamado), sale de la capa anterior.
+      for (const surface of SURFACES)
+        if (surface !== s.surface) this.layers[surface].slots.remove(i);
+      this.layers[s.surface].slots.set(i, x, z, s.height, s.height / 2, s.color);
+      if (s.mark) this.markLayer.slots.set(i, x, z, 1, s.height + MARK_LIFT, s.mark);
+      else this.markLayer.slots.remove(i);
     }
-    this.mesh.thinInstanceBufferUpdated('matrix');
-    this.mesh.thinInstanceBufferUpdated('color');
+    for (const layer of [...Object.values(this.layers), this.markLayer]) {
+      if (!layer.slots.dirty) continue;
+      layer.mesh.thinInstanceCount = Math.max(1, layer.slots.count);
+      layer.mesh.thinInstanceBufferUpdated('matrix');
+      layer.mesh.thinInstanceBufferUpdated('color');
+      layer.slots.dirty = false;
+    }
   }
 }

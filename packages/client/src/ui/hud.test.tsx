@@ -3,6 +3,7 @@ import { render } from 'preact-render-to-string';
 import { applyCommand, newCreature, rulesOf, step } from '@dm/shared';
 import { loadGameData } from '../data/loadGameData';
 import { LOCAL_PLAYER, Sandbox } from '../sandbox/sandbox';
+import type { Menu } from '../input/keymap';
 import { Hud } from './Hud';
 import { buildHudModel, formatClock } from './hudModel';
 
@@ -40,9 +41,9 @@ describe('buildHudModel', () => {
   it('Reforzar II sale bloqueado hasta tener un Taller de nivel 10 y dice qué pide y cuánto tarda', () => {
     const sb = fresh();
     const find = () =>
-      buildHudModel(sb.state, data, 1, dig, []).tools.find((t) => t.id === 'reinforce2')!;
+      buildHudModel(sb.state, data, 1, dig, []).walls.find((t) => t.id === 'reinforce2')!;
     expect(find()).toMatchObject({
-      hotkey: 'V',
+      hotkey: '2',
       locked: true,
       tool: { kind: 'reinforce', level: 2 },
     });
@@ -131,7 +132,12 @@ describe('buildHudModel', () => {
     const plain = render(<Hud model={model} onTool={() => {}} />);
     expect(plain).not.toContain('▸');
     const live = render(
-      <Hud model={model} onTool={() => {}} liveCost={{ room: 'library', cost: 896, tone: 'ok' }} />,
+      <Hud
+        model={model}
+        onTool={() => {}}
+        menu="rooms"
+        liveCost={{ room: 'library', cost: 896, tone: 'ok' }}
+      />,
     );
     expect(live).toContain('cost live ok');
     expect(live).toContain('▸ 896');
@@ -141,6 +147,7 @@ describe('buildHudModel', () => {
       <Hud
         model={model}
         onTool={() => {}}
+        menu="rooms"
         liveCost={{ room: 'library', cost: 9999, tone: 'poor' }}
       />,
     );
@@ -333,21 +340,53 @@ describe('buildHudModel', () => {
 });
 
 describe('Hud', () => {
-  const html = (over: (m: ReturnType<typeof buildHudModel>) => void = () => {}) => {
+  const html = (
+    over: (m: ReturnType<typeof buildHudModel>) => void = () => {},
+    menu: Menu | null = null,
+  ) => {
     const sb = fresh();
     const model = buildHudModel(sb.state, data, 1, dig, []);
     over(model);
-    return render(<Hud model={model} onTool={() => {}} />);
+    return render(<Hud model={model} onTool={() => {}} menu={menu} />);
   };
 
-  it('pinta oro, maná, Imps y las 5 salas con sus atajos', () => {
+  it('pinta oro, maná, Imps y, con su menú abierto, las salas y los hechizos', () => {
     const out = html();
     expect(out).toContain('Oro 5000 / 9000');
     expect(out).toContain('Maná 2000');
     expect(out).toContain('Imps 4/12');
+    const rooms = html(undefined, 'rooms');
     for (const name of ['Guarida', 'Criadero', 'Tesorería', 'Sala de entrenamiento', 'Biblioteca'])
-      expect(out).toContain(name);
-    expect(out).toContain('Crear Imp');
+      expect(rooms).toContain(name);
+    expect(html(undefined, 'spells')).toContain('Crear Imp');
+  });
+
+  it('con el menú cerrado solo salen las tres categorías con su tecla, y la herramienta elegida en la suya', () => {
+    const out = html();
+    expect(out.match(/btn category/g)?.length).toBe(3);
+    for (const label of ['Construir', 'Hechizos', 'Órdenes']) expect(out).toContain(label);
+    expect(out).not.toContain('>Guarida<');
+    expect(out).not.toContain('>Crear Imp<');
+    expect(out).not.toContain('Trampa de pinchos');
+    // Excavar es la herramienta de partida: Órdenes la nombra.
+    expect(out).toContain('>Excavar<');
+    const sb = fresh();
+    const lair = buildHudModel(sb.state, data, 1, { kind: 'build', room: 'lair' }, []);
+    expect(render(<Hud model={lair} onTool={() => {}} />)).toContain('>Guarida<');
+  });
+
+  it('Construir se abre en tres grupos y cada grupo enseña lo suyo con las teclas 1 a 9 y 0', () => {
+    const build = html(undefined, 'build');
+    for (const g of ['Salas', 'Trampas', 'Estructuras']) expect(build).toContain(g);
+    expect(build).not.toContain('>Guarida<');
+    const structures = html(undefined, 'structures');
+    for (const name of ['Reforzar', 'Reforzar II', 'Puerta básica', 'Muro de pinchos'])
+      expect(structures).toContain(name);
+    expect(structures).toContain('Construir › Estructuras');
+    expect(structures).not.toContain('Trampa de pinchos');
+    const orders = html(undefined, 'orders');
+    for (const name of ['Excavar', 'Reclamar', 'Quitar marca', 'Vender'])
+      expect(orders).toContain(name);
   });
 
   it('muestra el aviso cuando lo hay y no cuando no', () => {
@@ -359,7 +398,7 @@ describe('Hud', () => {
 
   it('marca la Tesorería llena y las salas que no se pueden pagar', () => {
     expect(html((m) => (m.goldFull = true))).toContain('LLENA');
-    const poor = html((m) => m.rooms.forEach((r) => (r.affordable = false)));
+    const poor = html((m) => m.rooms.forEach((r) => (r.affordable = false)), 'rooms');
     expect(poor.match(/btn poor/g)?.length).toBe(6);
   });
 
@@ -440,14 +479,14 @@ describe('filas de Imps', () => {
 });
 
 describe('hechizos y fin de partida en el HUD', () => {
-  it('lista los cinco hechizos con su tecla Q Y E R T, su coste y a qué se apunta', () => {
+  it('lista los cinco hechizos con su tecla (1 a 5 en el menú E), su coste y a qué se apunta', () => {
     const m = buildHudModel(fresh().state, data, 1, dig, []);
     expect(m.spells.map((x) => [x.hotkey, x.id, x.cost, x.target])).toEqual([
-      ['Q', 'createImp', 300, 'tile'],
-      ['Y', 'callToArms', 600, 'tile'],
-      ['E', 'haste', 300, 'creature'],
-      ['R', 'heal', 400, 'creature'],
-      ['T', 'lightning', 500, 'tile'],
+      ['1', 'createImp', 300, 'tile'],
+      ['2', 'callToArms', 600, 'tile'],
+      ['3', 'haste', 300, 'creature'],
+      ['4', 'heal', 400, 'creature'],
+      ['5', 'lightning', 500, 'tile'],
     ]);
     expect(m.spells.every((x) => x.affordable && x.cooldownLeft === 0)).toBe(true);
   });
@@ -492,7 +531,7 @@ describe('hechizos y fin de partida en el HUD', () => {
   it('el HUD pinta los cinco hechizos, el botón de rendirse con su confirmación y la pantalla final', () => {
     const sb = new Sandbox(data, 1, { opponent: true });
     const model = buildHudModel(sb.state, data, 1, dig, []);
-    const out = render(<Hud model={model} onTool={() => {}} />);
+    const out = render(<Hud model={model} onTool={() => {}} menu="spells" />);
     for (const n of ['Crear Imp', 'Llamada a las armas', 'Acelerar', 'Curar', 'Rayo'])
       expect(out).toContain(n);
     expect(out).toContain('Rendirse');
@@ -511,28 +550,32 @@ describe('hechizos y fin de partida en el HUD', () => {
 });
 
 describe('trampas en el HUD', () => {
-  it('lista las trampas con su tecla (letras G H J K L N), coste y sala que piden', () => {
+  it('lista las trampas con su tecla (1 a 6 en Construir › Trampas), coste y sala que piden', () => {
     const sb = fresh();
     const m = buildHudModel(sb.state, data, 1, dig, []);
     expect(m.traps.map((t) => [t.hotkey, t.id, t.cost, t.requires, t.available])).toEqual([
-      ['G', 'spikeTrap', 300, 'Taller', false],
-      ['H', 'boulderTrap', 600, 'Taller', false],
-      ['J', 'crushingWalls', 800, 'Taller', false],
-      ['K', 'frostTrap', 450, 'Taller, Cámara de tortura y Biblioteca', false],
-      ['L', 'fireTrap', 500, 'Taller, Cámara de tortura y Biblioteca', false],
-      ['N', 'lightningTrap', 650, 'Taller, Cámara de tortura y Biblioteca', false],
+      ['1', 'spikeTrap', 300, 'Taller', false],
+      ['2', 'boulderTrap', 600, 'Taller', false],
+      ['3', 'crushingWalls', 800, 'Taller', false],
+      ['4', 'frostTrap', 450, 'Taller, Cámara de tortura y Biblioteca', false],
+      ['5', 'fireTrap', 500, 'Taller, Cámara de tortura y Biblioteca', false],
+      ['6', 'lightningTrap', 650, 'Taller, Cámara de tortura y Biblioteca', false],
     ]);
   });
 
-  it('las puertas y muros van aparte, con sus teclas O, I, «,», «.» y «-»: los que piden Taller, bloqueados', () => {
+  it('las puertas y muros van en Estructuras, tras los dos refuerzos (3 a 7): los que piden Taller, bloqueados', () => {
     const sb = fresh();
     const m = buildHudModel(sb.state, data, 1, dig, []);
+    expect(m.walls.map((t) => [t.hotkey, t.id])).toEqual([
+      ['1', 'reinforce'],
+      ['2', 'reinforce2'],
+    ]);
     expect(m.doors.map((t) => [t.hotkey, t.id, t.cost, t.requires, t.available])).toEqual([
-      ['O', 'basicDoor', 250, '', true],
-      ['I', 'reinforcedDoor', 600, 'Taller', false],
-      [',', 'stoneWall', 500, '', true],
-      ['.', 'obsidianWall', 4000, 'Taller', false],
-      ['-', 'spikedWall', 1000, 'Taller', false],
+      ['3', 'basicDoor', 250, '', true],
+      ['4', 'reinforcedDoor', 600, 'Taller', false],
+      ['5', 'stoneWall', 500, '', true],
+      ['6', 'obsidianWall', 4000, 'Taller', false],
+      ['7', 'spikedWall', 1000, 'Taller', false],
     ]);
     // Y no se mezclan con las trampas.
     expect(m.traps.map((t) => t.id)).not.toContain('basicDoor');
@@ -563,7 +606,9 @@ describe('trampas en el HUD', () => {
 
   it('el HUD pinta las trampas y marca como bloqueadas las que aún no se pueden usar', () => {
     const sb = fresh();
-    const out = render(<Hud model={buildHudModel(sb.state, data, 1, dig, [])} onTool={() => {}} />);
+    const out = render(
+      <Hud model={buildHudModel(sb.state, data, 1, dig, [])} onTool={() => {}} menu="traps" />,
+    );
     expect(out).toContain('Trampa de pinchos');
     expect(out).toContain('Trampa de fuego');
     expect(out).toContain('btn locked');

@@ -204,15 +204,7 @@ test('el minimapa no tapa ningún otro panel de la interfaz', async ({ page }) =
     b.x + b.width > mini.x &&
     b.y < mini.y + mini.height &&
     b.y + b.height > mini.y;
-  for (const sel of [
-    '.surrender',
-    '.creatures',
-    '.top',
-    '.tools',
-    '.rooms',
-    '.spells',
-    '.notices',
-  ]) {
+  for (const sel of ['.surrender', '.creatures', '.top', '.bottom', '.notices']) {
     for (const el of await page.locator(sel).all()) {
       const b = await el.boundingBox();
       if (b && b.width > 0 && b.height > 0)

@@ -4,6 +4,7 @@
  * el objetivo de 60 fps se confirma en un portátil real durante el playtest.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { pick } from './menu';
 
 interface Hook {
   fps: number;
@@ -83,7 +84,7 @@ test('sesión completa: excavar, minar, construir las 5 salas y mantener el rend
     ['5', [8, 15]],
   ];
   for (const [key, [x, y]] of spots) {
-    await page.keyboard.press(key);
+    await pick(page, 'rooms', key);
     const p = await page.evaluate(([tx, ty]) => dm().tileToScreen(tx!, ty!), [x, y] as const);
     await page.mouse.click(p.x, p.y);
     await page.evaluate(() => dm().sandbox.advance(1000));

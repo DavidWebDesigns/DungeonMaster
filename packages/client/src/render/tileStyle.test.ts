@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMatch, tileIndex, step, applyCommand } from '@dm/shared';
 import { loadGameData } from '../data/loadGameData';
 import { styleForTile } from './tileStyle';
+import { playerColor } from './palette';
 import { TerrainStyles } from './terrainStyles';
 
 const data = loadGameData();
@@ -44,6 +45,27 @@ describe('styleForTile', () => {
     expect(dig.color).not.toEqual(reinforce.color);
   });
 
+  it('el suelo reclamado son losas con las marcas del color de su dueño; el resto no lleva marcas', () => {
+    const s = fresh();
+    const tile = at(s, 11, 4);
+    s.terrain[tile] = data.terrain.findIndex((t) => t.id === 'neutralFloor');
+    expect(styleForTile(s, data, tile, undefined)).toMatchObject({ surface: 'dirt', mark: null });
+    s.terrain[tile] = data.terrain.findIndex((t) => t.id === 'claimedFloor');
+    s.owner[tile] = 1;
+    const mine = styleForTile(s, data, tile, undefined);
+    expect(mine.surface).toBe('brick');
+    expect(mine.mark).toEqual(playerColor(1));
+    s.owner[tile] = 2;
+    expect(styleForTile(s, data, tile, undefined).mark).toEqual(playerColor(2));
+    // En la niebla, las marcas se oscurecen igual que el suelo.
+    const dim = styleForTile(s, data, tile, undefined, 0.5).mark!;
+    expect(dim[0]).toBeCloseTo(playerColor(2)[0] * 0.5);
+    // Las salas son losas sin marcas (llevan su color); los muros, roca; el agua y la lava, lisas.
+    const heart = styleForTile(s, data, at(s, 4, 4), undefined);
+    expect(heart).toMatchObject({ surface: 'brick', mark: null });
+    expect(styleForTile(s, data, at(s, 12, 4), undefined).surface).toBe('rough');
+  });
+
   it('un terreno desconocido sale en magenta para notarlo', () => {
     const s = fresh();
     s.terrain[0] = 999;
@@ -81,6 +103,18 @@ describe('TerrainStyles', () => {
     const changed = ts.sync(s, data, 1);
     expect(changed).toContain(at(s, 11, 4));
     expect(ts.styles[at(s, 11, 4)]!.height).toBeLessThan(before);
+  });
+
+  it('reclamar un tile cambia su superficie y sus marcas', () => {
+    const s = fresh();
+    const tile = at(s, 11, 4);
+    s.terrain[tile] = data.terrain.findIndex((t) => t.id === 'neutralFloor');
+    const ts = new TerrainStyles();
+    ts.sync(s, data, 1);
+    s.terrain[tile] = data.terrain.findIndex((t) => t.id === 'claimedFloor');
+    s.owner[tile] = 1;
+    expect(ts.sync(s, data, 1)).toEqual([tile]);
+    expect(ts.styles[tile]).toMatchObject({ surface: 'brick', mark: playerColor(1) });
   });
 
   it('las marcas de otro jugador no se dibujan', () => {

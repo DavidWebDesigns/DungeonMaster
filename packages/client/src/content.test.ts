@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from './data/loadGameData';
 import { CREATURE_LOOKS, TRAP_LOOKS } from './render/creatureStyle';
 import { ROOM_COLORS } from './render/palette';
-import { DOOR_KEYS, keyAction, TRAP_KEYS } from './input/keymap';
+import { keyAction, menuEntries, SLOT_KEYS } from './input/keymap';
 import { advisorKnowsCreatures } from './ui/advisor';
 
 const data = loadGameData();
@@ -36,35 +36,26 @@ describe('todo el contenido de /data tiene su parte en el cliente', () => {
     ).toEqual([]);
   });
 
-  it('cada sala construible tiene su atajo (1 a 9 y 0) y cada trampa (G H J K L N) y cada puerta o muro (O I , .) el suyo', () => {
-    const buildable = data.rooms.filter((r) => r.buildable);
-    expect(
-      buildable.length,
-      'hay más de 10 salas construibles: hace falta otro sistema de atajos (1 a 9 y 0)',
-    ).toBeLessThanOrEqual(10);
-    for (let n = 1; n <= buildable.length; n++)
-      expect(keyAction(String(n % 10), data)).not.toBeNull();
-    const armed = data.traps.filter((t) => t.family !== 'door');
-    const doors = data.traps.filter((t) => t.family === 'door');
-    expect(
-      armed.length,
-      `hay más de ${TRAP_KEYS.length} trampas: añade teclas en TRAP_KEYS (input/keymap.ts)`,
-    ).toBeLessThanOrEqual(TRAP_KEYS.length);
-    armed.forEach((t, i) =>
-      expect(keyAction(TRAP_KEYS[i]!, data)).toEqual({
-        type: 'tool',
-        tool: { kind: 'trap', trap: t.id },
-      }),
+  it('cada menú de la barra cabe en las teclas 1 a 9 y 0, y cada tecla elige su opción', () => {
+    for (const menu of ['rooms', 'traps', 'structures', 'spells', 'orders'] as const) {
+      const entries = menuEntries(menu, data);
+      expect(
+        entries.length,
+        `el menú ${menu} tiene más de ${SLOT_KEYS.length} opciones: hace falta partirlo en grupos (input/keymap.ts)`,
+      ).toBeLessThanOrEqual(SLOT_KEYS.length);
+      entries.forEach((entry, i) =>
+        expect(keyAction(SLOT_KEYS[i]!, data, { menu }), `${menu} ${SLOT_KEYS[i]}`).toEqual({
+          type: 'tool',
+          tool: entry,
+        }),
+      );
+    }
+    // Todas las salas construibles, trampas, puertas y hechizos están en algún menú.
+    const all = (['rooms', 'traps', 'structures', 'spells'] as const).flatMap((m) =>
+      menuEntries(m, data),
     );
-    expect(
-      doors.length,
-      `hay más de ${DOOR_KEYS.length} puertas: añade teclas en DOOR_KEYS (input/keymap.ts)`,
-    ).toBeLessThanOrEqual(DOOR_KEYS.length);
-    doors.forEach((t, i) =>
-      expect(keyAction(DOOR_KEYS[i]!, data)).toEqual({
-        type: 'tool',
-        tool: { kind: 'trap', trap: t.id },
-      }),
+    expect(all.length).toBe(
+      data.rooms.filter((r) => r.buildable).length + data.traps.length + data.spells.length + 2,
     );
   });
 

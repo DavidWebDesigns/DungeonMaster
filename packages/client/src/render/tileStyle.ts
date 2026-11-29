@@ -5,28 +5,37 @@
 import type { DataSet, MatchState, TaskKind } from '@dm/shared';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 
+/** Qué textura lleva el tile: roca en bruto, losas de piedra, tierra suelta o liso (agua, lava). */
+export type Surface = 'rough' | 'brick' | 'dirt' | 'plain';
+
 export interface TileStyle {
   height: number;
   color: RGB;
+  surface: Surface;
+  /** Color de las marcas del dueño grabadas en el suelo reclamado (ya oscurecido por la niebla), o null. */
+  mark: RGB | null;
 }
 
 const WALL = 1;
 
-const BASE: Readonly<Record<string, TileStyle>> = {
-  solidRock: { height: 1.6, color: [0.16, 0.15, 0.19] },
-  earth: { height: WALL, color: [0.42, 0.28, 0.17] },
-  reinforcedWall: { height: WALL, color: [0.36, 0.38, 0.46] },
+type BaseStyle = Omit<TileStyle, 'mark'>;
+
+// Los colores de los tiles con textura van algo más claros: la textura (gris, media ~0,75) los oscurece.
+const BASE: Readonly<Record<string, BaseStyle>> = {
+  solidRock: { height: 1.6, color: [0.21, 0.2, 0.25], surface: 'rough' },
+  earth: { height: WALL, color: [0.56, 0.38, 0.23], surface: 'rough' },
+  reinforcedWall: { height: WALL, color: [0.46, 0.48, 0.57], surface: 'brick' },
   // Nivel 2: más oscuro y un poco más alto, para distinguirlo a simple vista.
-  reinforcedWall2: { height: 1.15, color: [0.22, 0.24, 0.34] },
-  goldVein: { height: WALL, color: [0.82, 0.64, 0.12] },
-  diamondVein: { height: WALL, color: [0.45, 0.92, 0.98] },
-  neutralFloor: { height: 0.08, color: [0.3, 0.26, 0.23] },
-  claimedFloor: { height: 0.1, color: [0.24, 0.2, 0.2] },
-  water: { height: 0.05, color: [0.15, 0.35, 0.7] },
-  lava: { height: 0.05, color: [0.95, 0.38, 0.1] },
+  reinforcedWall2: { height: 1.15, color: [0.29, 0.31, 0.43], surface: 'brick' },
+  goldVein: { height: WALL, color: [1, 0.8, 0.16], surface: 'rough' },
+  diamondVein: { height: WALL, color: [0.55, 1, 1], surface: 'rough' },
+  neutralFloor: { height: 0.08, color: [0.4, 0.34, 0.3], surface: 'dirt' },
+  claimedFloor: { height: 0.1, color: [0.4, 0.37, 0.36], surface: 'brick' },
+  water: { height: 0.05, color: [0.15, 0.35, 0.7], surface: 'plain' },
+  lava: { height: 0.05, color: [0.95, 0.38, 0.1], surface: 'plain' },
 };
 
-const FALLBACK: TileStyle = { height: 0.1, color: [1, 0, 1] };
+const FALLBACK: BaseStyle = { height: 0.1, color: [1, 0, 1], surface: 'plain' };
 const ROOM_HEIGHT = 0.16;
 
 /** Tinte de las marcas del jugador sobre un tile con tarea pendiente. */
@@ -56,6 +65,8 @@ export function styleForTile(
   const base = (def && BASE[def.id]) || FALLBACK;
   let height = base.height;
   let color = base.color;
+  let surface = base.surface;
+  let mark: RGB | null = null;
 
   const owner = state.owner[tile] as number;
   const roomId = state.roomAt[tile] as number;
@@ -63,15 +74,20 @@ export function styleForTile(
     const room = state.rooms.find((r) => r.id === roomId);
     if (room) {
       height = ROOM_HEIGHT;
+      surface = 'brick';
       color = mix(ROOM_COLORS[room.type] ?? FALLBACK.color, playerColor(room.owner), 0.25);
       // Dos salas del mismo tipo pegadas no tienen borde: se distinguen por un ligero cambio de tono según su id.
       if (room.id % 2 === 0) color = mix(color, [1, 1, 1], 0.12);
     }
   } else if (owner !== 0) {
-    // Suelo reclamado (o muro reforzado): lleva el color de su dueño.
-    color = mix(color, playerColor(owner), def?.walkable ? 0.42 : 0.2);
+    // Suelo reclamado: losas con un leve tinte y las marcas grabadas del color del dueño. Muro reforzado: tinte.
+    color = mix(color, playerColor(owner), def?.walkable ? 0.14 : 0.2);
+    if (def?.walkable) mark = playerColor(owner);
   }
   if (marked) color = mix(color, MARK[marked].color, MARK[marked].amount);
-  if (fog < 1) color = [color[0] * fog, color[1] * fog, color[2] * fog];
-  return { height, color };
+  if (fog < 1) {
+    color = [color[0] * fog, color[1] * fog, color[2] * fog];
+    if (mark) mark = [mark[0] * fog, mark[1] * fog, mark[2] * fog];
+  }
+  return { height, color, surface, mark };
 }

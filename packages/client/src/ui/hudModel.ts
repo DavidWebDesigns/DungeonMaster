@@ -21,7 +21,7 @@ import {
   type MatchState,
 } from '@dm/shared';
 import type { Tool } from '../input/inputModel';
-import { doorHotkey, roomHotkey, SPELL_KEYS, trapHotkey } from '../input/keymap';
+import { slotKey } from '../input/keymap';
 import {
   activityLabel,
   hpFraction,
@@ -149,7 +149,10 @@ export interface HudModel {
   /** Cerditos de los Criaderos (`null` si no tienes Criadero). */
   piglets: { count: number; cap: number; hint: string } | null;
   clock: string;
+  /** Órdenes a los Imps (menú R): excavar, reclamar, quitar marcas, vender. */
   tools: ToolButton[];
+  /** Refuerzos de muro (nivel 1 y 2), al principio del grupo Estructuras. */
+  walls: ToolButton[];
   rooms: RoomButton[];
   traps: TrapButton[];
   /** Puertas (se construyen como trampas pero no se disparan). */
@@ -299,47 +302,47 @@ export function buildHudModel(
     {
       id: 'dig',
       label: 'Excavar',
-      hotkey: 'Clic',
+      hotkey: slotKey(0),
       tool: { kind: 'dig' },
       hint: 'Arrastra sobre la tierra o las vetas de oro',
     },
     {
       id: 'claim',
       label: 'Reclamar',
-      hotkey: 'C',
+      hotkey: slotKey(1),
       tool: { kind: 'claim' },
-      hint: 'Convierte el suelo en tuyo',
+      hint: 'Convierte el suelo en tuyo (atajo directo: C)',
     },
     {
       id: 'reinforce',
       label: 'Reforzar',
-      hotkey: 'F',
+      hotkey: slotKey(0),
       tool: { kind: 'reinforce' },
-      hint: `Muro reforzado I: un rival tarda ${wall1.digSeconds ?? 0} s por Imp en derribarlo`,
+      hint: `Muro reforzado I: un rival tarda ${wall1.digSeconds ?? 0} s por Imp en derribarlo (atajo directo: F)`,
     },
     {
       id: 'reinforce2',
       label: 'Reforzar II',
-      hotkey: 'V',
+      hotkey: slotKey(1),
       tool: { kind: 'reinforce', level: 2 },
       hint: wall2Locked
-        ? `Mejora un muro reforzado a nivel 2 (${wall2?.digSeconds ?? 0} s por Imp para derribarlo). Pide ${wall2Req}.`
-        : `Mejora un muro reforzado a nivel 2: un rival tarda ${wall2?.digSeconds ?? 0} s por Imp en derribarlo`,
+        ? `Mejora un muro reforzado a nivel 2 (${wall2?.digSeconds ?? 0} s por Imp para derribarlo). Pide ${wall2Req}. Atajo directo: V.`
+        : `Mejora un muro reforzado a nivel 2: un rival tarda ${wall2?.digSeconds ?? 0} s por Imp en derribarlo (atajo directo: V)`,
       locked: wall2Locked,
     },
     {
       id: 'cancelDig',
       label: 'Quitar marca',
-      hotkey: 'U',
+      hotkey: slotKey(2),
       tool: { kind: 'cancelDig' },
-      hint: 'Cancela las excavaciones marcadas',
+      hint: 'Cancela las excavaciones marcadas (atajo directo: U)',
     },
     {
       id: 'sell',
       label: 'Vender',
-      hotkey: 'Supr',
+      hotkey: slotKey(3),
       tool: { kind: 'sell' },
-      hint: 'Devuelve el 50 % del coste',
+      hint: 'Devuelve el 50 % del coste (atajo directo: Supr)',
     },
   ];
 
@@ -350,7 +353,7 @@ export function buildHudModel(
     return {
       id: r.id,
       name: r.name,
-      hotkey: roomHotkey(i),
+      hotkey: slotKey(i),
       costPerTile: r.goldPerTile,
       growthPercent: Math.round((data.economy.roomCostGrowthPerTile - 1) * 100),
       minCost: r.goldPerTile * minTiles,
@@ -379,13 +382,14 @@ export function buildHudModel(
   });
   const armed = data.traps.filter((t) => t.family !== 'door');
   const doorDefs = data.traps.filter((t) => t.family === 'door');
-  const traps: TrapButton[] = armed.map((t, i) => trapButton(t, trapHotkey(i)));
-  const doors: TrapButton[] = doorDefs.map((t, i) => trapButton(t, doorHotkey(i)));
+  const traps: TrapButton[] = armed.map((t, i) => trapButton(t, slotKey(i)));
+  // En Estructuras van primero los dos refuerzos de muro (1 y 2) y luego las puertas y los muros.
+  const doors: TrapButton[] = doorDefs.map((t, i) => trapButton(t, slotKey(i + 2)));
 
   const SPELL_HINTS: Record<string, string> = {
     createImp: 'Crea un Imp en suelo propio. Cada Imp extra cuesta 50 más.',
     callToArms:
-      'Todas tus criaturas disponibles acuden al punto marcado durante 20 s. Se puede cancelar (Y) para que sigan con lo suyo.',
+      'Todas tus criaturas disponibles acuden al punto marcado durante 20 s. Se puede cancelar (Y, o su tecla otra vez) para que sigan con lo suyo.',
     haste: 'Una criatura propia se mueve y ataca un 50 % más rápido durante 20 s.',
     heal: 'Cura el 40 % de la vida máxima de una criatura propia en 3 s.',
     lightning: 'Daña con 600 a los enemigos en 1,5 tiles. No toca salas ni el Corazón.',
@@ -396,7 +400,7 @@ export function buildHudModel(
     return {
       id: sp.id,
       name: sp.name,
-      hotkey: SPELL_KEYS[i] ?? '',
+      hotkey: slotKey(i),
       target: sp.target === 'ownCreature' ? 'creature' : 'tile',
       hint: SPELL_HINTS[sp.id] ?? sp.name,
       cost,
@@ -446,7 +450,12 @@ export function buildHudModel(
     population: populationModel(state, rules, playerId),
     piglets: pigletsModel(state, rules, playerId),
     clock: formatClock(state.tick, data.global.tickRate),
-    tools: toolDefs.map((t) => ({ ...t, active: sameTool(t.tool, tool) })),
+    tools: toolDefs
+      .filter((t) => t.tool.kind !== 'reinforce')
+      .map((t) => ({ ...t, active: sameTool(t.tool, tool) })),
+    walls: toolDefs
+      .filter((t) => t.tool.kind === 'reinforce')
+      .map((t) => ({ ...t, active: sameTool(t.tool, tool) })),
     rooms,
     traps,
     doors,

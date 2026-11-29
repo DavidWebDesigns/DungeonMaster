@@ -64,7 +64,8 @@
 }
 .notices {
   position: absolute;
-  bottom: 210px;
+  /* Por encima de la barra con un menú de dos filas abierto (las salas en pantallas estrechas). */
+  bottom: 250px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -144,6 +145,78 @@
   font-size: 10px;
   opacity: 0.6;
   font-family: inherit;
+}
+/* Barra de abajo: tres categorías y, encima, el menú abierto (uno solo a la vez). */
+.bottom {
+  flex-direction: column;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.panel.categories .btn.category {
+  min-width: 112px;
+}
+.btn.category .current {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #cbbbd8;
+}
+.btn.category.active .current {
+  color: #f0c84a;
+}
+.btn.category.open {
+  border-color: #8a6aa6;
+  background: #3a2d47;
+}
+/* La categoría con la herramienta elegida se marca más suave que el botón de la herramienta. */
+.btn.category.active {
+  box-shadow: none;
+  background: #2b2234;
+}
+.btn.category.active.open {
+  background: #3a2d47;
+}
+.panel.menu {
+  flex-direction: column;
+  gap: 4px;
+  max-width: 96vw;
+}
+.menu-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.menu-back {
+  padding: 0 7px;
+  color: inherit;
+  background: #241c2c;
+  border: 1px solid #44364f;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.menu-title {
+  font-weight: 700;
+}
+.menu-keys {
+  margin-left: auto;
+  opacity: 0.55;
+}
+.menu-items {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.btn.group {
+  min-width: 110px;
+}
+/* Que el número de la tecla no pise los nombres largos. */
+.menu-items .btn {
+  padding: 5px 13px 7px;
 }
 .help {
   position: absolute;
