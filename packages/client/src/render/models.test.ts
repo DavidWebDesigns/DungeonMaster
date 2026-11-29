@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { loadGameData } from '../data/loadGameData';
 import { lookOf } from './creatureStyle';
 import {
@@ -6,6 +7,8 @@ import {
   hasCreatureModel,
   hasTrapModel,
   impParts,
+  segment,
+  shadeByHeight,
   trapModelOf,
   type ModelPart,
 } from './models';
@@ -21,12 +24,61 @@ const valid = (p: ModelPart) =>
   (p.rot ?? [0, 0, 0]).every(Number.isFinite) &&
   (typeof p.color === 'string' || p.color.every((c) => c >= 0 && c <= 1));
 
+describe('piezas de un punto a otro y sombra por altura', () => {
+  it('segment pone la pieza entre los dos puntos, con su eje y hacia el segundo (como la gira Babylon)', () => {
+    const cases: Array<[[number, number, number], [number, number, number]]> = [
+      [
+        [0, 0, 0],
+        [0, 1, 0],
+      ],
+      [
+        [0, 0, 0],
+        [0, -1, 0],
+      ],
+      [
+        [0.1, 0.2, 0.3],
+        [0.4, 0.1, -0.2],
+      ],
+      [
+        [0, 0, 0],
+        [1, 0, 0],
+      ],
+      [
+        [0, 0, 0],
+        [0, 0, -1],
+      ],
+    ];
+    for (const [a, b] of cases) {
+      const p = segment('cylinder', a, b, 0.1, 'body');
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      expect(p.size[1]).toBeCloseTo(len);
+      expect(p.at).toEqual([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]);
+      const [rx, ry, rz] = p.rot!;
+      const up = Vector3.TransformNormal(Vector3.Up(), Matrix.RotationYawPitchRoll(ry, rx, rz));
+      expect(up.x).toBeCloseTo((b[0] - a[0]) / len);
+      expect(up.y).toBeCloseTo((b[1] - a[1]) / len);
+      expect(up.z).toBeCloseTo((b[2] - a[2]) / len);
+    }
+  });
+
+  it('shadeByHeight oscurece lo de abajo, aclara un poco lo de arriba y nunca pasa de 1', () => {
+    const positions = [0, 0, 0, 0, 0.5, 0, 0, 1, 0];
+    const colors = Float32Array.from([0.5, 0.5, 0.5, 1, 0.5, 0.5, 0.5, 1, 0.98, 0.98, 0.98, 1]);
+    shadeByHeight(positions, colors);
+    expect(colors[0]).toBeLessThan(0.4);
+    expect(colors[4]).toBeGreaterThan(colors[0]!);
+    expect(colors[8]).toBe(1);
+    expect(colors[3]).toBe(1);
+  });
+});
+
 describe('modelos de las criaturas', () => {
   it('cada criatura de los datos tiene su modelo de piezas, con ojos y rasgos propios', () => {
     for (const type of creatureTypes) {
       expect(hasCreatureModel(type), type).toBe(true);
       const parts = creatureParts(type);
-      expect(parts.length, type).toBeGreaterThanOrEqual(5);
+      // Cara, brazos con codo y mano, ropa o armadura y arma: bastante más que una cápsula con ojos.
+      expect(parts.length, type).toBeGreaterThanOrEqual(25);
       expect(parts.every(valid), type).toBe(true);
     }
   });
@@ -62,7 +114,7 @@ describe('modelos de las criaturas', () => {
 
   it('el Imp lleva cuernos, ojos que brillan, cola y pico, sin salirse de su tamaño', () => {
     const parts = impParts();
-    expect(parts.length).toBeGreaterThanOrEqual(8);
+    expect(parts.length).toBeGreaterThanOrEqual(25);
     expect(parts.every(valid)).toBe(true);
     expect(glows(parts)).toBe(true);
     expect(parts.some((p) => p.color === 'owner')).toBe(true);

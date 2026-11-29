@@ -32,7 +32,7 @@ import {
   trapLookOf,
 } from './creatureStyle';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
-import { creatureParts, impParts, trapModelOf, type ModelPart } from './models';
+import { creatureParts, impParts, shadeByHeight, trapModelOf, type ModelPart } from './models';
 
 function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
   const m = new StandardMaterial(`m${color.join('')}${emissive}`, scene);
@@ -115,20 +115,26 @@ export class EntitiesView {
   /** Malla de una pieza en su sitio (sin padre): figura de tamaño 1 escalada, o el aro con sus medidas. */
   private partMesh(name: string, p: ModelPart): Mesh {
     let mesh: Mesh;
+    // Las piezas pequeñas (pupilas, remaches, garras) con menos caras: no se nota y ahorra vértices.
+    const small = Math.max(p.size[0], p.size[1], p.size[2]) < 0.06;
     switch (p.shape) {
       case 'sphere':
-        mesh = CreateSphere(name, { diameter: 1, segments: 8 }, this.scene);
+        mesh = CreateSphere(name, { diameter: 1, segments: small ? 4 : 10 }, this.scene);
         break;
       case 'box':
         mesh = CreateBox(name, { size: 1 }, this.scene);
         break;
       case 'cylinder':
-        mesh = CreateCylinder(name, { diameter: 1, height: 1, tessellation: 12 }, this.scene);
+        mesh = CreateCylinder(
+          name,
+          { diameter: 1, height: 1, tessellation: small ? 6 : 14 },
+          this.scene,
+        );
         break;
       case 'cone':
         mesh = CreateCylinder(
           name,
-          { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 10 },
+          { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: small ? 5 : 10 },
           this.scene,
         );
         break;
@@ -176,9 +182,18 @@ export class EntitiesView {
     });
     const body = BabylonMesh.MergeMeshes(plain, true, true) as Mesh;
     body.name = name;
+    // Sombra por altura en los colores: más oscuro a ras de suelo, algo más claro arriba.
+    const positions = body.getVerticesData(VertexBuffer.PositionKind);
+    const colors = body.getVerticesData(VertexBuffer.ColorKind);
+    if (positions && colors) {
+      const shaded = Float32Array.from(colors);
+      shadeByHeight(positions, shaded);
+      body.setVerticesData(VertexBuffer.ColorKind, shaded);
+    }
     const mat = new StandardMaterial(`${name}Mat`, this.scene);
     mat.diffuseColor = new Color3(1, 1, 1);
-    mat.specularColor = new Color3(0.06, 0.06, 0.06);
+    mat.specularColor = new Color3(0.14, 0.14, 0.14);
+    mat.specularPower = 24;
     body.material = mat;
     body.isPickable = false;
     let glowMat: StandardMaterial | null = null;
