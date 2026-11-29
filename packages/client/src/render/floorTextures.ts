@@ -55,12 +55,8 @@ function put(out: Uint8Array, i: number, r: number, g: number, b: number, a = 1)
   out[i * 4 + 3] = Math.round(clamp01(a) * 255);
 }
 
-/**
- * Filas de ladrillos por tile y ladrillos por fila. Aparejo a soga: las filas pares van desplazadas medio ladrillo, así
- * que la primera y la última fila (las dos pares) tienen un ladrillo partido justo en las esquinas del tile. Junto con
- * los de los tiles vecinos forman un bloque de ladrillos alrededor de cada esquina: esos se pintan del color del dueño.
- */
-export const BRICK_ROWS = 5;
+/** Filas de ladrillos por tile y ladrillos por fila (aparejo a soga: cada fila impar desplazada medio ladrillo). */
+export const BRICK_ROWS = 4;
 export const BRICKS_PER_ROW = 2;
 
 /** Dónde cae un píxel en el aparejo: fila, ladrillo y distancia (en píxeles) al borde de su ladrillo. */
@@ -68,7 +64,7 @@ function brickAt(x: number, y: number, size: number) {
   const rowH = size / BRICK_ROWS;
   const brickW = size / BRICKS_PER_ROW;
   const row = Math.min(BRICK_ROWS - 1, Math.floor(y / rowH));
-  const offset = row % 2 === 0 ? brickW / 2 : 0;
+  const offset = row % 2 === 1 ? brickW / 2 : 0;
   const bx = (x + offset) % size;
   const col = Math.floor(bx / brickW);
   const lx = bx - col * brickW;
@@ -76,10 +72,22 @@ function brickAt(x: number, y: number, size: number) {
   return { row, col, lx, ly, rowH, brickW };
 }
 
-/** ¿Es este píxel parte de un ladrillo de esquina (los que llevan el color del dueño)? */
-export function isCornerBrick(x: number, y: number, size = TEXTURE_SIZE): boolean {
+/**
+ * Ladrillos (fila, ladrillo) que llevan el color del dueño: uno que otro, enteros (ninguno partido por el borde del
+ * tile) y en diagonal, para que de un tile al siguiente no formen líneas.
+ */
+const OWNER_BRICKS: ReadonlyArray<readonly [number, number]> = [
+  [0, 1],
+  [2, 0],
+];
+
+/** ¿Es este píxel parte de uno de los ladrillos del color del dueño? */
+export function isOwnerBrick(x: number, y: number, size = TEXTURE_SIZE): boolean {
   const b = brickAt(x, y, size);
-  return (b.row === 0 || b.row === BRICK_ROWS - 1) && b.col === 0;
+  // Solo la cara del ladrillo: el mortero alrededor sigue siendo gris.
+  const mortar = Math.max(2, Math.round(size / 48));
+  const edge = Math.min(b.lx, b.brickW - b.lx, b.ly, b.rowH - b.ly);
+  return edge >= mortar && OWNER_BRICKS.some(([row, col]) => b.row === row && b.col === col);
 }
 
 /**
@@ -121,8 +129,8 @@ export function stoneBrickPixels(size = TEXTURE_SIZE): Uint8Array {
 }
 
 /**
- * Ladrillos del dueño sobre el suelo reclamado: solo los ladrillos de las esquinas, con el mismo relieve que las losas
- * (algo más claros) y opacos; el resto, transparente. El color del jugador lo pone cada tile.
+ * Ladrillos del dueño sobre el suelo reclamado: uno que otro ladrillo, con el mismo relieve que las losas (algo más
+ * claro) y opaco; el resto, transparente. El color del jugador lo pone cada tile.
  */
 export function claimMarkPixels(size = TEXTURE_SIZE): Uint8Array {
   const bricks = stoneBrickPixels(size);
@@ -130,7 +138,7 @@ export function claimMarkPixels(size = TEXTURE_SIZE): Uint8Array {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const i = y * size + x;
-      if (!isCornerBrick(x, y, size)) continue;
+      if (!isOwnerBrick(x, y, size)) continue;
       const v = Math.min(1, ((bricks[i * 4] as number) / 255) * 1.12);
       put(out, i, v, v, v, 1);
     }

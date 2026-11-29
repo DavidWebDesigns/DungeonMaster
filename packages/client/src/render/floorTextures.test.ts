@@ -4,7 +4,7 @@ import {
   claimMarkPixels,
   dirtPixels,
   earthPixels,
-  isCornerBrick,
+  isOwnerBrick,
   meanLevel,
   roughStonePixels,
   stoneBrickPixels,
@@ -63,39 +63,31 @@ describe('texturas del terreno', () => {
     expect(joint / S).toBeLessThan((face / S) * 0.6);
   });
 
-  it('los ladrillos del dueño son solo los de las cuatro esquinas, opacos y con relieve; el resto, transparente', () => {
+  it('los ladrillos del dueño son uno que otro, enteros, opacos y con relieve; el resto, transparente', () => {
     const px = claimMarkPixels();
-    // Dentro de los ladrillos de esquina (lejos del mortero).
-    for (const [x, y] of [
-      [8, 8],
-      [S - 9, 8],
-      [8, S - 9],
-      [S - 9, S - 9],
-    ] as const) {
-      expect(isCornerBrick(x, y), `${x},${y}`).toBe(true);
-      expect(alpha(px, x, y), `${x},${y}`).toBe(255);
+    const rowH = S / BRICK_ROWS;
+    const half = S / 2;
+    // Fila 0, segundo ladrillo; fila 2, primero (lejos del mortero).
+    expect(alpha(px, half + 20, Math.floor(rowH / 2))).toBe(255);
+    expect(alpha(px, 20, Math.floor(rowH * 2.5))).toBe(255);
+    // Los demás ladrillos, nada.
+    expect(alpha(px, 20, Math.floor(rowH / 2))).toBe(0);
+    expect(alpha(px, half, Math.floor(rowH * 1.5))).toBe(0);
+    expect(alpha(px, half, Math.floor(rowH * 3.5))).toBe(0);
+    // Solo 2 de los 8 ladrillos del tile: menos de un tercio del tile lleva color.
+    let opaque = 0;
+    for (let i = 3; i < px.length; i += 4) if (px[i] === 255) opaque++;
+    expect(opaque / (S * S)).toBeLessThan(1 / 3);
+    expect(opaque / (S * S)).toBeGreaterThan(0.15);
+    // El borde del tile es mortero gris (no hay medios ladrillos de color).
+    for (let k = 0; k < S; k++) {
+      expect(isOwnerBrick(0, k)).toBe(false);
+      expect(isOwnerBrick(S - 1, k)).toBe(false);
     }
-    // El centro y los ladrillos de en medio, nada.
-    expect(alpha(px, S / 2, S / 2)).toBe(0);
-    expect(alpha(px, S / 2, 8)).toBe(0);
-    expect(alpha(px, 8, S / 2)).toBe(0);
     // Con relieve: no todos los píxeles opacos son iguales.
     const values = new Set<number>();
     for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 255) values.add(px[i] as number);
     expect(values.size).toBeGreaterThan(10);
-  });
-
-  it('los ladrillos de esquina casan con los del tile vecino: el de la izquierda sigue en el de la derecha', () => {
-    // El ladrillo de esquina partido por el borde vertical: misma fila a ambos lados del borde.
-    for (const y of [4, 10, S - 10, S - 4]) {
-      expect(isCornerBrick(S - 2, y)).toBe(true);
-      expect(isCornerBrick(1, y)).toBe(true);
-    }
-    // Y por el borde horizontal: arriba y abajo del borde también es esquina (bloque de dos filas).
-    for (const x of [4, S - 4]) {
-      expect(isCornerBrick(x, 1)).toBe(true);
-      expect(isCornerBrick(x, S - 2)).toBe(true);
-    }
   });
 
   it('la tierra tiene terrones y grietas: más contraste que una textura lisa y tonos cálidos', () => {
