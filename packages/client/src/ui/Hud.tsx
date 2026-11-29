@@ -9,6 +9,14 @@ export interface HudProps {
   onPickCreature?(id: number): void;
   /** Botón de mira de una criatura de la lista: centra la cámara en ella. */
   onLocateCreature?(id: number): void;
+  /** Pestaña visible de la lista de la derecha: criaturas o Imps. */
+  listTab?: ListTab;
+  /** Cambió de pestaña en la lista. */
+  onListTab?(tab: ListTab): void;
+  /** Clic en un Imp de la lista: lo recoge (se suelta con clic derecho en suelo propio). */
+  onPickImp?(id: number): void;
+  /** Botón de mira de un Imp de la lista: centra la cámara en él. */
+  onLocateImp?(id: number): void;
   /** Pulsó "Cancelar llamada": las criaturas dejan de acudir y siguen con lo que hacían. */
   onCancelRally?(): void;
   /** Pulsó el botón de rendirse (el juego pide confirmación). */
@@ -26,6 +34,9 @@ export interface HudProps {
   /** Coste en vivo de lo que se va a construir bajo el cursor: el botón de esa sala lo enseña en vez del precio base. */
   liveCost?: { room: string; cost: number; tone: 'ok' | 'poor' } | null;
 }
+
+/** Pestañas de la lista de la derecha. */
+export type ListTab = 'creatures' | 'imps';
 
 const fmt = (n: number) => n.toLocaleString('es');
 
@@ -50,6 +61,10 @@ export function Hud({
   onTool,
   onPickCreature,
   onLocateCreature,
+  listTab = 'creatures',
+  onListTab,
+  onPickImp,
+  onLocateImp,
   onCancelRally,
   onSurrender,
   onRestart,
@@ -162,46 +177,87 @@ export function Hud({
         ))}
       </div>
 
-      {model.creatures.length > 0 && (
+      {(model.creatures.length > 0 || model.impList.length > 0) && (
         <div class="creatures panel">
-          <div class="creatures-title">Criaturas ({model.creatures.length})</div>
-          {model.creatures.map((c) => (
-            <div class="creature-row" key={c.id}>
-              <button
-                class={`creature ${c.band}${c.held || c.inCombat || c.downedSeconds !== null ? ' held' : ''}`}
-                disabled={c.held || c.inCombat || c.downedSeconds !== null}
-                onClick={() => onPickCreature?.(c.id)}
-                title={
-                  c.held
-                    ? 'Ya la llevas en la mano'
-                    : c.downedSeconds !== null
-                      ? `Derrotada: un Imp puede llevarla a la Guarida (${Math.ceil(c.downedSeconds)} s antes de morir)`
-                      : c.inCombat
-                        ? 'Está en combate: no se puede retirar del mapa'
-                        : `${c.bandName} · ánimo ${c.mood} · clic: recogerla (clic derecho en tu territorio: soltarla)`
-                }
-              >
-                <span class="glyph">{c.glyph}</span>
-                <span class="cname">
-                  {c.name} <small>nv {c.level}</small>
-                </span>
-                <span class="cact">
-                  {c.activity}
-                  {c.downedSeconds !== null && ` · ${Math.ceil(c.downedSeconds)} s`}
-                </span>
-                <span class="hpbar">
-                  <span class="hpfill" style={{ width: `${Math.round(c.hpFraction * 100)}%` }} />
-                </span>
-              </button>
-              <button
-                class="locate"
-                title="Ver en el mapa"
-                onClick={() => onLocateCreature?.(c.id)}
-              >
-                ⌖
-              </button>
-            </div>
-          ))}
+          <div class="list-tabs">
+            <button
+              class={`list-tab${listTab === 'creatures' ? ' active' : ''}`}
+              onClick={() => onListTab?.('creatures')}
+            >
+              Criaturas ({model.creatures.length})
+            </button>
+            <button
+              class={`list-tab${listTab === 'imps' ? ' active' : ''}`}
+              onClick={() => onListTab?.('imps')}
+            >
+              Imps ({model.impList.length})
+            </button>
+          </div>
+          {listTab === 'imps' &&
+            model.impList.map((i) => (
+              <div class="creature-row imp-row" key={`imp${i.id}`}>
+                <button
+                  class={`creature imp${i.held ? ' held' : ''}${i.loafing ? ' loafing' : ''}`}
+                  disabled={i.held}
+                  onClick={() => onPickImp?.(i.id)}
+                  title={
+                    i.held
+                      ? 'Ya lo llevas en la mano'
+                      : 'Clic: recogerlo (clic derecho en tu territorio: soltarlo; irá a la tarea marcada más cercana)'
+                  }
+                >
+                  <span class="glyph">{i.loafing ? '💤' : '⛏'}</span>
+                  <span class="cname">
+                    Imp <small>{i.carry > 0 ? `${fmt(i.carry)} de oro` : ''}</small>
+                  </span>
+                  <span class="cact">{i.activity}</span>
+                  <span class="hpbar">
+                    <span class="hpfill" style={{ width: `${Math.round(i.hpFraction * 100)}%` }} />
+                  </span>
+                </button>
+                <button class="locate" title="Ver en el mapa" onClick={() => onLocateImp?.(i.id)}>
+                  ⌖
+                </button>
+              </div>
+            ))}
+          {listTab === 'creatures' &&
+            model.creatures.map((c) => (
+              <div class="creature-row" key={c.id}>
+                <button
+                  class={`creature ${c.band}${c.held || c.inCombat || c.downedSeconds !== null ? ' held' : ''}`}
+                  disabled={c.held || c.inCombat || c.downedSeconds !== null}
+                  onClick={() => onPickCreature?.(c.id)}
+                  title={
+                    c.held
+                      ? 'Ya la llevas en la mano'
+                      : c.downedSeconds !== null
+                        ? `Derrotada: un Imp puede llevarla a la Guarida (${Math.ceil(c.downedSeconds)} s antes de morir)`
+                        : c.inCombat
+                          ? 'Está en combate: no se puede retirar del mapa'
+                          : `${c.bandName} · ánimo ${c.mood} · clic: recogerla (clic derecho en tu territorio: soltarla)`
+                  }
+                >
+                  <span class="glyph">{c.glyph}</span>
+                  <span class="cname">
+                    {c.name} <small>nv {c.level}</small>
+                  </span>
+                  <span class="cact">
+                    {c.activity}
+                    {c.downedSeconds !== null && ` · ${Math.ceil(c.downedSeconds)} s`}
+                  </span>
+                  <span class="hpbar">
+                    <span class="hpfill" style={{ width: `${Math.round(c.hpFraction * 100)}%` }} />
+                  </span>
+                </button>
+                <button
+                  class="locate"
+                  title="Ver en el mapa"
+                  onClick={() => onLocateCreature?.(c.id)}
+                >
+                  ⌖
+                </button>
+              </div>
+            ))}
         </div>
       )}
 

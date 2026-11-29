@@ -691,6 +691,22 @@ describe('cancelar la Llamada a las armas', () => {
   });
 });
 
+describe('recoger Imps desde la lista', () => {
+  it('un Imp propio se recoge y pasa a la mano; uno rival o ya cogido, no', () => {
+    const { input, sent, sandbox } = setup();
+    const mine = sandbox.state.imps.find((i) => i.owner === LOCAL_PLAYER)!;
+    const theirs = sandbox.state.imps.find((i) => i.owner !== LOCAL_PLAYER);
+    if (theirs) expect(input.pickUpImp(theirs.id)).toBe(false);
+    expect(sent).toEqual([]);
+    expect(input.pickUpImp(mine.id)).toBe(true);
+    expect(sent.map((s) => s.cmd)).toEqual([{ type: 'pickUp', id: mine.id, kind: 'imp' }]);
+    sandbox.advance(100);
+    expect(mine.held).toBe(true);
+    expect(input.pickUpImp(mine.id)).toBe(false);
+    expect(input.handSize).toBe(1);
+  });
+});
+
 describe('recoger criaturas desde la lista', () => {
   const addCreature = (sandbox: ReturnType<typeof setup>['sandbox'], owner: number) => {
     const c = newCreature(sandbox.state, rulesOf(data), owner, 'goblin', 6 * 64 + 6);

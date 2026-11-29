@@ -376,10 +376,66 @@ describe('Hud', () => {
     expect(out).toContain('Mano 1/10');
   });
 
-  it('sin criaturas no hay panel de criaturas ni contador de mano', () => {
+  it('sin criaturas la lista sale igual (con los Imps), pero sin contador de mano', () => {
     const out = html();
-    expect(out).not.toContain('Criaturas (');
+    expect(out).toContain('Criaturas (0)');
+    expect(out).toContain('Imps (4)');
     expect(out).not.toContain('Mano ');
+  });
+
+  it('la lista tiene dos pestañas: Criaturas (por defecto) e Imps, con su estado, vida y tarea', () => {
+    const sb = fresh();
+    const c = newCreature(sb.state, rulesOf(data), 1, 'troll', 9 * 64 + 9);
+    sb.state.creatures.push(c);
+    const ownImp = sb.state.imps.find((i) => i.owner === 1)!;
+    ownImp.loafUntil = sb.state.tick + 50;
+    const model = buildHudModel(sb.state, data, 1, dig, []);
+    const creaturesTab = render(<Hud model={model} onTool={() => {}} />);
+    expect(creaturesTab).toContain('Criaturas (1)');
+    expect(creaturesTab).toContain('Troll');
+    expect(creaturesTab).not.toContain('Holgazaneando');
+    const impsTab = render(<Hud model={model} onTool={() => {}} listTab="imps" />);
+    expect(impsTab).toContain('Imps (4)');
+    expect(impsTab).not.toContain('Troll');
+    expect(impsTab).toContain('Holgazaneando');
+    expect(impsTab.match(/class="creature imp/g)?.length).toBe(4);
+    expect(impsTab.match(/class="hpfill"/g)?.length).toBe(4);
+    expect(impsTab).toContain('list-tab active');
+  });
+});
+
+describe('filas de Imps', () => {
+  it('dicen qué tarea hacen (excavar, minar oro), si holgazanean, el oro que llevan y su vida', () => {
+    const sb = fresh();
+    const { state } = sb;
+    const rules = rulesOf(data);
+    const mine = state.imps.filter((i) => i.owner === 1);
+    const [a, b, c] = mine as [(typeof mine)[0], (typeof mine)[0], (typeof mine)[0]];
+    const gold = data.terrain.findIndex((t) => t.goldPerTile !== undefined);
+    const earth = data.terrain.findIndex((t) => t.id === 'earth');
+    state.terrain[3 * 64 + 3] = gold;
+    state.terrain[3 * 64 + 4] = earth;
+    const task = (id: number, tile: number) => ({
+      id,
+      owner: 1,
+      kind: 'dig' as const,
+      tile,
+      reservedBy: 0,
+      blockedVersion: -1,
+      auto: false,
+    });
+    state.tasks.push(task(900, 3 * 64 + 3), task(901, 3 * 64 + 4));
+    Object.assign(a, { goal: 'task', mode: 'working', taskId: 900 });
+    Object.assign(b, { goal: 'task', mode: 'moving', taskId: 901 });
+    Object.assign(c, { goal: 'haul', carry: 120, hp: rules.imp.base.hp / 2 });
+    const rows = buildHudModel(state, data, 1, dig, []).impList;
+    expect(rows.map((r) => r.id)).toEqual(mine.map((i) => i.id));
+    expect(rows[0]!.activity).toBe('Minando oro');
+    expect(rows[1]!.activity).toBe('Va a excavar');
+    expect(rows[2]).toMatchObject({ activity: 'Lleva oro a la Tesorería', carry: 120 });
+    expect(rows[2]!.hpFraction).toBeCloseTo(0.5);
+    // Los Imps rivales no salen.
+    expect(rows.every((r) => mine.some((i) => i.id === r.id))).toBe(true);
   });
 });
 

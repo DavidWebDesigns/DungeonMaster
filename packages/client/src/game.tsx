@@ -41,7 +41,7 @@ import type { GameSource } from './sandbox/source';
 import { ghostPreview } from './net/ghosts';
 import type { Command, EndedMsg } from '@dm/shared';
 import { adviceFor } from './ui/advisor';
-import { Hud } from './ui/Hud';
+import { Hud, type ListTab } from './ui/Hud';
 import { SettingsMenu } from './ui/SettingsMenu';
 import { buildHudModel, NOTICE_SECONDS, NOTICES_VISIBLE } from './ui/hudModel';
 import { NoticeLog } from './ui/notices';
@@ -82,6 +82,8 @@ export class Game {
   /** Etiqueta con el coste en vivo de lo que se va a construir (sigue al cursor). */
   private readonly buildTag: HTMLElement;
   private hudKey = '';
+  /** Pestaña de la lista de la derecha (criaturas o Imps). */
+  private listTab: ListTab = 'creatures';
   private wasFull = false;
   private lastFeelTick = -1;
   /** Tipo de cada criatura por id (para nombrar a las que ya no existen cuando llega su aviso). */
@@ -410,6 +412,16 @@ export class Game {
         onLocateCreature: (id) => {
           const c = state.creatures.find((k) => k.id === id && k.owner === this.me);
           if (c) this.camera = centerOn(this.camera, { x: Math.floor(c.x), y: Math.floor(c.y) });
+        },
+        listTab: this.listTab,
+        onListTab: (tab) => {
+          this.listTab = tab;
+          this.hudKey = '';
+        },
+        onPickImp: (id) => this.input.pickUpImp(id),
+        onLocateImp: (id) => {
+          const i = state.imps.find((k) => k.id === id && k.owner === this.me);
+          if (i) this.camera = centerOn(this.camera, { x: Math.floor(i.x), y: Math.floor(i.y) });
         },
       }),
       this.hudHost,

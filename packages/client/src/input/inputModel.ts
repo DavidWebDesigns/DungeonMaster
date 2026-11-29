@@ -167,6 +167,14 @@ export class InputModel {
     return true;
   }
 
+  /** Recoge un Imp propio desde la lista del HUD (igual que hacerlo con el ratón sobre él). */
+  pickUpImp(id: number): boolean {
+    const imp = this.host.state.imps.find((k) => k.id === id);
+    if (!imp || imp.owner !== this.host.player || imp.held) return false;
+    this.dispatch({ type: 'pickUp', id, kind: 'imp' });
+    return true;
+  }
+
   pointerUp(tile: Point | null): void {
     const drag = this.drag;
     if (!drag) return;

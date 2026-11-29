@@ -22,7 +22,13 @@ import {
 } from '@dm/shared';
 import type { Tool } from '../input/inputModel';
 import { doorHotkey, roomHotkey, SPELL_KEYS, trapHotkey } from '../input/keymap';
-import { activityLabel, hpFraction, moodIconOf } from '../render/creatureStyle';
+import {
+  activityLabel,
+  hpFraction,
+  impActivityLabel,
+  moodIconOf,
+  type ImpTaskKind,
+} from '../render/creatureStyle';
 import type { Notice } from './notices';
 
 export interface ToolButton {
@@ -106,6 +112,19 @@ export interface CreatureRow {
   downedSeconds: number | null;
 }
 
+/** Un Imp propio en la lista del HUD (pestaña Imps). */
+export interface ImpRow {
+  id: number;
+  /** Qué hace: su tarea, si holgazanea, si lleva oro... */
+  activity: string;
+  hp: number;
+  hpFraction: number;
+  held: boolean;
+  loafing: boolean;
+  /** Oro que lleva encima (0 si nada). */
+  carry: number;
+}
+
 export interface GameOverInfo {
   outcome: 'victory' | 'defeat' | 'draw';
   title: string;
@@ -137,6 +156,8 @@ export interface HudModel {
   doors: TrapButton[];
   spells: SpellButton[];
   creatures: CreatureRow[];
+  /** Imps propios con su estado y su tarea (pestaña Imps de la lista). */
+  impList: ImpRow[];
   /** Resultado de la partida si ya terminó, desde el punto de vista del jugador local. */
   gameOver: GameOverInfo | null;
   /** Se puede mostrar el botón de rendirse (hay rival y la partida sigue). */
@@ -431,6 +452,7 @@ export function buildHudModel(
     doors,
     spells,
     creatures: rows,
+    impList: impRows(state, rules, playerId),
     gameOver: gameOverInfo(state, playerId, data.global.tickRate),
     canSurrender: state.players.length > 1 && state.status === 'playing' && !player.eliminated,
     hand: { count: player.hand.length, capacity: data.global.hand.capacity },
@@ -441,4 +463,39 @@ export function buildHudModel(
         : null,
     notices: notices.map((n) => n.text),
   };
+}
+
+/** Tarea que tiene reservada un Imp, como la dice la lista (excavar una veta de oro es «minar»). */
+function impTaskOf(
+  state: MatchState,
+  rules: ReturnType<typeof rulesOf>,
+  taskId: number,
+): ImpTaskKind | undefined {
+  const task = taskId > 0 ? state.tasks.find((t) => t.id === taskId) : undefined;
+  if (!task) return undefined;
+  if (task.kind === 'dig') {
+    const terrain = rules.data.terrain[state.terrain[task.tile] as number];
+    if (terrain?.goldPerTile !== undefined) return 'mine';
+  }
+  return task.kind;
+}
+
+/** Filas de la pestaña Imps: los Imps propios por orden de id, con su vida y lo que hacen. */
+export function impRows(
+  state: MatchState,
+  rules: ReturnType<typeof rulesOf>,
+  playerId: number,
+): ImpRow[] {
+  const maxHp = rules.imp.base.hp;
+  return state.imps
+    .filter((i) => i.owner === playerId)
+    .map((i) => ({
+      id: i.id,
+      activity: impActivityLabel(i, state.tick, impTaskOf(state, rules, i.taskId)),
+      hp: Math.round(i.hp),
+      hpFraction: hpFraction(i, maxHp),
+      held: i.held,
+      loafing: i.loafUntil > state.tick,
+      carry: Math.floor(i.carry),
+    }));
 }

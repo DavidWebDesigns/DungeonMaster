@@ -165,6 +165,32 @@
   flex-direction: column;
   gap: 4px;
 }
+/* Pestañas de la lista de la derecha: Criaturas e Imps. */
+.list-tabs {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 2px;
+}
+.list-tab {
+  flex: 1;
+  padding: 3px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: inherit;
+  background: #241c2c;
+  border: 1px solid #44364f;
+  border-radius: 6px;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.list-tab.active {
+  background: #3a2d47;
+  border-color: #8a6aa6;
+  opacity: 1;
+}
+.creature.imp.loafing .cact {
+  color: #ffcf7a;
+}
 .creatures-title {
   font-size: 12px;
   font-weight: 700;

@@ -100,6 +100,25 @@ describe('impActivityLabel', () => {
     expect(impActivityLabel({ ...base, goal: 'task', mode: 'working' }, 10)).toBe('Trabajando');
     expect(impActivityLabel({ ...base, goal: 'task', mode: 'moving' }, 10)).toBe('Va a trabajar');
   });
+
+  it('con la tarea dice cuál es, trabajándola o yendo hacia ella', () => {
+    const working = { ...base, goal: 'task', mode: 'working' } as const;
+    const moving = { ...base, goal: 'task', mode: 'moving' } as const;
+    expect(impActivityLabel(working, 10, 'dig')).toBe('Excavando');
+    expect(impActivityLabel(moving, 10, 'mine')).toBe('Va a minar oro');
+    expect(impActivityLabel(working, 10, 'claim')).toBe('Reclamando suelo');
+    expect(impActivityLabel(working, 10, 'reinforce')).toBe('Reforzando un muro');
+    expect(impActivityLabel(moving, 10, 'buildTrap')).toBe('Va a construir');
+    expect(impActivityLabel(working, 10, 'repairTrap')).toBe('Reparando');
+    expect(impActivityLabel(moving, 10, 'rescue')).toBe('Va a por una criatura derrotada');
+    expect(impActivityLabel(moving, 10, 'bury')).toBe('Va a por un cadáver');
+    expect(impActivityLabel({ ...base, goal: 'carry', carryKind: 'corpse' }, 10)).toBe(
+      'Lleva un cadáver',
+    );
+    expect(impActivityLabel({ ...base, goal: 'carry', carryKind: 'creature' }, 10)).toBe(
+      'Lleva una criatura',
+    );
+  });
 });
 
 describe('showsMoodOverHead', () => {

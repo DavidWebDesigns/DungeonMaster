@@ -2,7 +2,7 @@
  * Aspecto de cada criatura (placeholders por rol, sin modelos 3D todavía): color, tamaño, icono de ánimo
  * y barra de vida. Puro y probado.
  */
-import type { Creature, Imp } from '@dm/shared';
+import type { Creature, Imp, TaskKind } from '@dm/shared';
 import { playerColor, type RGB } from './palette';
 import { UNIT_SCALE } from './scale';
 
@@ -129,15 +129,41 @@ export function activityLabel(
   }
 }
 
-/** Lo que hace un Imp, en palabras para la tarjeta al pasar el cursor. */
+/** Tarea de un Imp para la lista: el tipo de tarea, o `mine` si excava una veta de oro. */
+export type ImpTaskKind = TaskKind | 'mine';
+
+/** Qué hace un Imp con cada tarea: trabajándola y yendo hacia ella. */
+const IMP_TASK_LABELS: Readonly<Record<ImpTaskKind, readonly [string, string]>> = {
+  dig: ['Excavando', 'Va a excavar'],
+  mine: ['Minando oro', 'Va a minar oro'],
+  claim: ['Reclamando suelo', 'Va a reclamar suelo'],
+  reinforce: ['Reforzando un muro', 'Va a reforzar un muro'],
+  buildTrap: ['Construyendo', 'Va a construir'],
+  repairTrap: ['Reparando', 'Va a reparar'],
+  rescue: ['Recoge a una criatura derrotada', 'Va a por una criatura derrotada'],
+  bury: ['Recoge un cadáver', 'Va a por un cadáver'],
+};
+
+/**
+ * Lo que hace un Imp, en palabras para la lista y la tarjeta al pasar el cursor. Con `task` (la tarea que tiene
+ * reservada) dice cuál es; sin ella, solo si trabaja.
+ */
 export function impActivityLabel(
-  imp: Pick<Imp, 'held' | 'goal' | 'mode' | 'loafUntil' | 'carry'>,
+  imp: Pick<Imp, 'held' | 'goal' | 'mode' | 'loafUntil' | 'carry'> &
+    Partial<Pick<Imp, 'carryKind'>>,
   tick: number,
+  task?: ImpTaskKind,
 ): string {
   if (imp.held) return 'En tu mano';
   if (imp.loafUntil > tick) return 'Holgazaneando';
   if (imp.goal === 'haul') return 'Lleva oro a la Tesorería';
-  if (imp.goal === 'task') return imp.mode === 'working' ? 'Trabajando' : 'Va a trabajar';
+  if (imp.goal === 'carry')
+    return imp.carryKind === 'corpse' ? 'Lleva un cadáver' : 'Lleva una criatura';
+  if (imp.goal === 'task') {
+    const working = imp.mode === 'working';
+    if (task) return IMP_TASK_LABELS[task][working ? 0 : 1];
+    return working ? 'Trabajando' : 'Va a trabajar';
+  }
   return 'Libre';
 }
 

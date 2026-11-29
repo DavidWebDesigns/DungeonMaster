@@ -524,3 +524,54 @@ test('una criatura enemiga en la mano de su dueño no cuelga de tu cursor ni se 
   );
   expect(res).toEqual({ ok: false, error: 'NOT_OWNER' });
 });
+
+test('la pestaña Imps lista los Imps con su tarea; un clic recoge uno y el clic derecho lo suelta en otro sitio', async ({
+  page,
+}) => {
+  await expect(page.locator('.list-tab', { hasText: 'Imps (' })).toBeVisible();
+  await page.locator('.list-tab', { hasText: 'Imps (' }).click();
+  await expect(page.locator('.list-tab.active')).toContainText('Imps');
+  const rows = page.locator('.creature.imp');
+  await expect(rows).toHaveCount(
+    await page.evaluate(
+      () =>
+        (dm().sandbox.state as unknown as { imps: Array<{ owner: number }> }).imps.filter(
+          (i) => i.owner === 1,
+        ).length,
+    ),
+  );
+  await expect(rows.first().locator('.cact')).not.toBeEmpty();
+  const firstId = await page.evaluate(
+    () =>
+      (dm().sandbox.state as unknown as { imps: Array<{ id: number; owner: number }> }).imps.find(
+        (i) => i.owner === 1,
+      )!.id,
+  );
+  await rows.first().click();
+  await expect
+    .poll(() => page.evaluate(() => dm().sandbox.state.players[0]!.hand))
+    .toMatchObject([{ kind: 'imp', id: firstId }]);
+  await expect(rows.first()).toBeDisabled(); // ya va en la mano
+  await expect(rows.first().locator('.cact')).toHaveText('En tu mano');
+  // Se suelta en un tile propio reclamado.
+  const own = await page.evaluate(() => dm().tileToScreen(7, 7));
+  await page.mouse.move(own.x, own.y);
+  await page.mouse.click(own.x, own.y, { button: 'right' });
+  await advance(page, 1);
+  expect(await page.evaluate(() => dm().sandbox.state.players[0]!.hand.length)).toBe(0);
+  const imp = await page.evaluate(
+    (id) =>
+      (
+        dm().sandbox.state as unknown as {
+          imps: Array<{ id: number; held: boolean; x: number; y: number }>;
+        }
+      ).imps.find((i) => i.id === id)!,
+    firstId,
+  );
+  expect(imp.held).toBe(false);
+  // Cae en (7, 7) y enseguida echa a andar hacia su tarea: tiene que seguir cerca.
+  expect(Math.hypot(imp.x - 7.5, imp.y - 7.5)).toBeLessThan(2);
+  // Volver a la pestaña de criaturas.
+  await page.locator('.list-tab', { hasText: 'Criaturas (' }).click();
+  await expect(page.locator('.creature.imp')).toHaveCount(0);
+});
