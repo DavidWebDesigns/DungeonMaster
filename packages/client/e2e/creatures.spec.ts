@@ -460,3 +460,67 @@ test('un cadáver se entierra en el Cementerio y a los 60 s se levanta un Esquel
   expect(skeletons).toBeGreaterThanOrEqual(1);
   expect(await page.evaluate(() => dm().sandbox.state.corpses.length)).toBe(0);
 });
+
+test('una criatura enemiga en la mano de su dueño no cuelga de tu cursor ni se puede coger', async ({
+  page,
+}) => {
+  await buildLair(page);
+  await advance(page, 61);
+  // Se convierte el Goblin en uno del jugador 2 que lo tiene en su mano (como hace un bot rival).
+  const id = await page.evaluate(() => {
+    const s = dm().sandbox.state;
+    const c = s.creatures[0]!;
+    c.owner = 2;
+    c.held = true;
+    const p2 = s.players[1] as { hand: Array<{ kind: string; id: number }> } | undefined;
+    p2?.hand.push({ kind: 'creature', id: c.id });
+    return c.id;
+  });
+  // Con algo en tu propia mano (un Imp) es cuando se dibujaba la enemiga junto al cursor.
+  const imp = await page.evaluate(() => {
+    const s = dm().sandbox.state as unknown as { imps: Array<{ id: number; owner: number }> };
+    const i = s.imps.find((k) => k.owner === 1)!;
+    return (dm().sandbox as unknown as { send(c: unknown): { ok: boolean } }).send({
+      type: 'pickUp',
+      id: i.id,
+      kind: 'imp',
+    });
+  });
+  expect(imp).toMatchObject({ ok: true });
+  await advance(page, 0.2);
+  // El cursor sobre el mapa (arriba en el centro: el HUD tapa la parte baja).
+  const vp = page.viewportSize()!;
+  await page.mouse.move(vp.width / 2, vp.height / 3);
+  await page.mouse.move(vp.width / 2 + 5, vp.height / 3 + 5);
+  await page.waitForTimeout(400);
+  const drawn = await page.evaluate(
+    (i) =>
+      (
+        dm() as unknown as {
+          renderer: { scene: { getMeshByName(n: string): { isEnabled(): boolean } | null } };
+        }
+      ).renderer.scene
+        .getMeshByName(`creature${i}`)
+        ?.isEnabled() ?? false,
+    id,
+  );
+  expect(drawn).toBe(false);
+  expect(await page.evaluate(() => dm().sandbox.state.players[0]!.hand)).toMatchObject([
+    { kind: 'imp' },
+  ]);
+  // Y la simulación tampoco deja coger una criatura ajena.
+  await page.evaluate((i) => {
+    const s = dm().sandbox.state;
+    const c = s.creatures.find((k) => k.id === i)!;
+    c.held = false;
+  }, id);
+  const res = await page.evaluate(
+    (i) =>
+      (dm().sandbox as unknown as { send(c: unknown): { ok: boolean; error?: string } }).send({
+        type: 'pickUp',
+        id: i,
+      }),
+    id,
+  );
+  expect(res).toEqual({ ok: false, error: 'NOT_OWNER' });
+});

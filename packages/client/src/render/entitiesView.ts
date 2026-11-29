@@ -278,12 +278,18 @@ export class EntitiesView {
       const prev = sandbox.previous.get(imp.id) ?? imp;
       const a = sandbox.alpha;
       if (imp.held) {
-        // En la mano: cuelga junto al cursor y se balancea.
-        const n = handIndex.get(`imp:${imp.id}`) ?? 0;
+        // En la mano: cuelga junto al cursor y se balancea. Solo los de la mano del jugador local: los que tiene otro
+        // jugador en la suya no están en el mapa y no se dibujan (antes colgaban del cursor propio como si fueran tuyos).
+        const n = handIndex.get(`imp:${imp.id}`);
+        const inMyHand = n !== undefined && handAt !== null;
         const at = handAt ?? { x: imp.x, y: imp.y };
-        m.body.position.set(at.x + n * 0.25, 1.5 + 0.1 * Math.sin(timeSeconds * 6 + n), at.y);
-        m.body.setEnabled(handAt !== null);
-        m.gold.setEnabled(imp.carry > 0 && handAt !== null);
+        m.body.position.set(
+          at.x + (n ?? 0) * 0.25,
+          1.5 + 0.1 * Math.sin(timeSeconds * 6 + (n ?? 0)),
+          at.y,
+        );
+        m.body.setEnabled(inMyHand);
+        m.gold.setEnabled(imp.carry > 0 && inMyHand);
       } else {
         // Mira hacia donde camina y da saltitos al andar.
         const moving = Math.hypot(imp.x - prev.x, imp.y - prev.y) > 1e-4;
@@ -505,10 +511,12 @@ export class EntitiesView {
       const a = sandbox.alpha;
       const prev = sandbox.previousCreatures.get(c.id) ?? c;
       if (c.held) {
-        // En la mano: cuelga junto al cursor y se balancea.
+        // En la mano: cuelga junto al cursor y se balancea. Solo las de la mano del jugador local: las que tiene otro
+        // jugador (un bot rival, por ejemplo) no están en el mapa y no se dibujan, ni junto al cursor propio.
         const at = handAt ?? { x: c.x, y: c.y };
-        m.body.setEnabled(handAt !== null);
-        const held = handIndex.get(`creature:${c.id}`) ?? 0;
+        const slot = handIndex.get(`creature:${c.id}`);
+        m.body.setEnabled(handAt !== null && slot !== undefined);
+        const held = slot ?? 0;
         m.body.position.set(at.x + held * 0.25, 1.5 + 0.1 * Math.sin(timeSeconds * 6 + held), at.y);
       } else {
         m.body.setEnabled(true);
