@@ -324,3 +324,57 @@ describe('muros: nadie los cruza', () => {
     expect(stoodOnWall).toBe(false);
   });
 });
+
+describe('muro de pinchos', () => {
+  it('es un muro que pide Taller, con algo menos de vida que el de piedra y espinas leves', () => {
+    const { data } = duel();
+    const stone = data.traps.find((t) => t.id === 'stoneWall')!;
+    const spiked = data.traps.find((t) => t.id === 'spikedWall')!;
+    expect(spiked).toMatchObject({ family: 'door', sealed: true, requiresRooms: ['workshop'] });
+    expect(spiked.hp).toBeLessThan(stone.hp);
+    expect(spiked.hp).toBeGreaterThanOrEqual(0.75 * stone.hp);
+    const thorns = spiked.family === 'door' ? spiked.thornsFraction : undefined;
+    expect(thorns).toBeGreaterThan(0);
+    expect(thorns).toBeLessThanOrEqual(0.25);
+  });
+
+  it('quien lo golpea recibe de vuelta una parte del daño que hace', () => {
+    const { state, data, door, lair, Y } = arena();
+    const wall = addDoor(state, data, 'spikedWall', door);
+    const attacker = spawn(state, data, 2, 'troll', 13.5, Y + 0.5, {
+      assaultKind: 'structure',
+      assaultId: lair,
+    });
+    const fraction = 0.15;
+    let dealt = 0;
+    let back = 0;
+    for (let n = 0; n < 600; n++)
+      for (const e of step(state, data))
+        if (e.type !== 'hit') continue;
+        else if (e.targetKind === 'trap') dealt += e.damage;
+        else if (e.targetKind === 'creature' && e.targetOwner === 2) back += e.damage;
+    expect(dealt).toBeGreaterThan(0);
+    expect(back).toBeCloseTo(dealt * fraction, 6);
+    expect(wall.hp).toBeCloseTo(data.traps.find((t) => t.id === 'spikedWall')!.hp - dealt, 6);
+    expect(attacker.hp).toBeLessThan(data.creatures.find((c) => c.id === 'troll')!.base.hp);
+  });
+
+  it('el muro de piedra no tiene espinas: el atacante no pierde vida al golpearlo', () => {
+    const { state, data, door, lair, Y } = arena();
+    addDoor(state, data, 'stoneWall', door);
+    spawn(state, data, 2, 'troll', 13.5, Y + 0.5, { assaultKind: 'structure', assaultId: lair });
+    const hits = run(state, data, 600).filter((e) => e.type === 'hit');
+    expect(hits.some((e) => e.type === 'hit' && e.targetKind === 'trap')).toBe(true);
+    expect(hits.some((e) => e.type === 'hit' && e.targetKind === 'creature')).toBe(false);
+  });
+
+  it('los Imps rivales no lo dañan aunque estén al lado', () => {
+    const { state, data, door, Y } = arena();
+    const wall = addDoor(state, data, 'spikedWall', door, { hp: 5000 });
+    const rival = state.imps.find((i) => i.owner === 2)!;
+    rival.x = 16.5;
+    rival.y = Y + 0.5;
+    run(state, data, 600);
+    expect(wall.hp).toBeGreaterThanOrEqual(5000);
+  });
+});

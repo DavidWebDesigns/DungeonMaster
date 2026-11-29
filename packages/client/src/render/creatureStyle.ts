@@ -158,6 +158,7 @@ export const TRAP_LOOKS: Readonly<Record<string, TrapLook>> = {
   reinforcedDoor: { color: [0.42, 0.45, 0.55], shape: 'slab' },
   stoneWall: { color: [0.52, 0.5, 0.47], shape: 'block' },
   obsidianWall: { color: [0.16, 0.1, 0.22], shape: 'block' },
+  spikedWall: { color: [0.3, 0.26, 0.24], shape: 'block' },
 };
 
 export const trapLookOf = (id: string): TrapLook =>

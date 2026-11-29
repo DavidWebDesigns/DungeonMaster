@@ -49,7 +49,7 @@ vive en `/data/mvp/*.json`; el código solo lo interpreta. Esta guía dice qué 
 
 ## Añadir una puerta
 
-Es una entrada de `data/mvp/traps.json` con `family: "door"` (solo `id`, `name`, `modelId`, `goldCost`, `buildSeconds`, `requiresRooms` —puede ir vacío—, `hp` y `sellRefund`; no lleva disparo ni efecto). Se construye, se vende y se repara como una trampa, pero cierra el paso a los demás jugadores (ver `sim/doors.ts`). Añade su forma en `TRAP_LOOKS` (`shape: 'slab'`) y su tecla en `DOOR_KEYS` (`input/keymap.ts`; hoy O e I).
+Es una entrada de `data/mvp/traps.json` con `family: "door"` (solo `id`, `name`, `modelId`, `goldCost`, `buildSeconds`, `requiresRooms` —puede ir vacío—, `hp` y `sellRefund`; no lleva disparo ni efecto). Se construye, se vende y se repara como una trampa, pero cierra el paso a los demás jugadores (ver `sim/doors.ts`). Añade su forma en `TRAP_LOOKS` (`shape: 'slab'`) y su tecla en `DOOR_KEYS` (`input/keymap.ts`; hoy O, I, «,», «.» y «-»). Un muro lleva `sealed: true` y puede llevar `thornsFraction` (parte del daño que recibe quien lo golpea).
 
 ## Añadir un nivel de muro reforzado
 

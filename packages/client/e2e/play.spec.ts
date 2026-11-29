@@ -449,6 +449,9 @@ test('«,» coloca un muro de piedra: los Imps lo construyen y no lo cruza nadie
   await expect(page.locator('.panel.doors .btn', { hasText: 'Muro de obsidiana' })).toContainText(
     'Taller',
   );
+  await expect(page.locator('.panel.doors .btn', { hasText: 'Muro de pinchos' })).toContainText(
+    'Taller',
+  );
   await page.screenshot({ path: 'test-results/wall.png' });
 });
 

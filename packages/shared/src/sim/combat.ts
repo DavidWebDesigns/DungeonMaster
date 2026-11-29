@@ -405,6 +405,21 @@ function hitStructure(
       x: (tile % state.width) + 0.5,
       y: Math.floor(tile / state.width) + 0.5,
     });
+    // Muro de pinchos: el atacante se lleva una parte del daño (puede quedar derrotado como en cualquier combate).
+    const thorns = rules.data.traps.find((d) => d.id === trap.type);
+    if (thorns?.family === 'door' && thorns.thornsFraction !== undefined) {
+      const back = dmg * thorns.thornsFraction;
+      attacker.hp -= back;
+      events.push({
+        type: 'hit',
+        attackerOwner: trap.owner,
+        targetOwner: attacker.owner,
+        targetKind: 'creature',
+        damage: back,
+        x: attacker.x,
+        y: attacker.y,
+      });
+    }
     if (trap.hp <= 0) destroyTrap(state, rules, trap, events);
     return;
   }

@@ -57,6 +57,7 @@ describe('datos reales de /data/mvp', () => {
       'reinforcedDoor',
       'stoneWall',
       'obsidianWall',
+      'spikedWall',
     ]);
   });
 
@@ -92,6 +93,20 @@ describe('errores de esquema', () => {
     const i = (raw.traps as any[]).findIndex((t) => t.id === 'stoneWall');
     (raw.traps as any)[i].sealed = 'sí';
     expectError(parseDataSet(raw), 'traps.json', `[${i}].sealed`);
+  });
+
+  it('rechaza pinchos (`thornsFraction`) en una puerta que no es muro', () => {
+    const raw = realRawData();
+    const i = (raw.traps as any[]).findIndex((t) => t.id === 'basicDoor');
+    (raw.traps as any)[i].thornsFraction = 0.1;
+    expectError(parseDataSet(raw), 'traps.json', `[${i}].thornsFraction`);
+  });
+
+  it('rechaza unos pinchos fuera de 0 a 1', () => {
+    const raw = realRawData();
+    const i = (raw.traps as any[]).findIndex((t) => t.id === 'spikedWall');
+    (raw.traps as any)[i].thornsFraction = 1.5;
+    expectError(parseDataSet(raw), 'traps.json', `[${i}].thornsFraction`);
   });
   it('rechaza un efecto de hechizo inexistente', () => {
     const raw = realRawData();

@@ -166,5 +166,18 @@
     "sealed": true,
     "hp": 150000,
     "sellRefund": 0.5
+  },
+  {
+    "id": "spikedWall",
+    "name": "Muro de pinchos",
+    "modelId": "wall_spiked",
+    "goldCost": 1000,
+    "buildSeconds": 40,
+    "requiresRooms": ["workshop"],
+    "family": "door",
+    "sealed": true,
+    "hp": 12000,
+    "sellRefund": 0.5,
+    "thornsFraction": 0.15
   }
 ]

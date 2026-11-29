@@ -468,7 +468,7 @@ describe('trampas en el HUD', () => {
     ]);
   });
 
-  it('las puertas y muros van aparte, con sus teclas O, I, «,» y «.»: los que piden Taller, bloqueados', () => {
+  it('las puertas y muros van aparte, con sus teclas O, I, «,», «.» y «-»: los que piden Taller, bloqueados', () => {
     const sb = fresh();
     const m = buildHudModel(sb.state, data, 1, dig, []);
     expect(m.doors.map((t) => [t.hotkey, t.id, t.cost, t.requires, t.available])).toEqual([
@@ -476,6 +476,7 @@ describe('trampas en el HUD', () => {
       ['I', 'reinforcedDoor', 600, 'Taller', false],
       [',', 'stoneWall', 500, '', true],
       ['.', 'obsidianWall', 4000, 'Taller', false],
+      ['-', 'spikedWall', 1000, 'Taller', false],
     ]);
     // Y no se mezclan con las trampas.
     expect(m.traps.map((t) => t.id)).not.toContain('basicDoor');
