@@ -635,3 +635,176 @@
   opacity: 0.75;
   text-align: center;
 }
+
+/* ---- Panel de la criatura (o Imp) seleccionada: retrato, barras y estadísticas, bajo el minimapa. ---- */
+.unit-panel {
+  position: absolute;
+  /* Como el minimapa, lejos del borde para no mover la cámara al pasar el ratón. */
+  left: 34px;
+  top: 240px;
+  width: 260px;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+.unit-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.unit-portrait {
+  width: 96px;
+  height: 96px;
+  border: 1px solid #8a6aa6;
+  border-radius: 8px;
+  background: #171220;
+  flex: none;
+}
+.unit-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.unit-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+.unit-level {
+  color: #f0c84a;
+  font-weight: 700;
+}
+.unit-level small {
+  opacity: 0.6;
+  font-weight: 400;
+}
+.unit-activity {
+  opacity: 0.85;
+}
+.unit-close {
+  padding: 0 7px;
+  color: inherit;
+  background: #241c2c;
+  border: 1px solid #44364f;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.unit-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.unit-bar-label {
+  width: 40px;
+  opacity: 0.75;
+}
+.unit-bar-track {
+  position: relative;
+  flex: 1;
+  height: 15px;
+  background: #241c2c;
+  border: 1px solid #44364f;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.unit-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.unit-bar.hp .unit-bar-fill {
+  background: #b33a3a;
+}
+.unit-bar.xp .unit-bar-fill {
+  background: #3a6ab3;
+}
+.unit-bar.mood .unit-bar-fill {
+  background: #b38a3a;
+}
+.unit-bar-text {
+  position: relative;
+  display: block;
+  text-align: center;
+  font-size: 11px;
+  line-height: 15px;
+  text-shadow: 0 1px 2px #000;
+}
+.unit-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.unit-tag {
+  padding: 1px 6px;
+  background: #3a2d47;
+  border: 1px solid #8a6aa6;
+  border-radius: 10px;
+  font-size: 11px;
+}
+.unit-stats {
+  width: 100%;
+  border-collapse: collapse;
+}
+.unit-stats td {
+  padding: 1px 2px;
+}
+.unit-stats td:last-child {
+  text-align: right;
+  color: #e8bf3a;
+}
+
+/* ---- Tarjeta de la sala al pasar el cursor por su botón (mismos colores que los paneles). ---- */
+.btn.has-card .room-card {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 250px;
+  padding: 8px 10px;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  background: rgba(20, 14, 26, 0.97);
+  border: 1px solid #8a6aa6;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  z-index: 5;
+  font-weight: 400;
+}
+.btn.has-card:hover .room-card {
+  display: flex;
+}
+.room-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f0c84a;
+}
+.room-card-cost {
+  font-size: 11px;
+  color: #e8bf3a;
+}
+.room-card-lock {
+  font-size: 11px;
+  color: #ff8a7a;
+}
+.room-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.room-card-item {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.room-card-item::before {
+  content: '• ';
+  color: #8a6aa6;
+}
+/* Una sala bloqueada se ve apagada, pero al pasar el cursor su tarjeta se lee entera. */
+.btn.has-card.locked:hover {
+  opacity: 1;
+}

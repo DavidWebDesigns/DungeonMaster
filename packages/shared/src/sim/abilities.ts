@@ -4,7 +4,7 @@
  * sola en combate (ver `updateAbilities`, más abajo).
  */
 import type { AbilityDef, AbilityEffect, ImmunityKind, StatusKind } from '../schemas';
-import { creatureMaxHp } from './creatureStats';
+import { creatureMaxHp, impMaxHp } from './creatureStats';
 import { doorBlocks } from './doors';
 import type { Rules } from './rules';
 import type { Creature, Imp, MatchState, Status } from './types';
@@ -78,7 +78,7 @@ export const isStunned = (state: MatchState, c: Creature): boolean => !!statusOf
 
 /** Vida máxima de cualquier unidad (criatura o Imp). */
 function maxHpOf(rules: Rules, u: Creature | Imp): number {
-  return 'level' in u ? creatureMaxHp(rules, u) : rules.imp.base.hp;
+  return 'type' in u ? creatureMaxHp(rules, u) : impMaxHp(rules, u);
 }
 
 /**
@@ -112,7 +112,7 @@ export function adjustDamage(
   if (exec && victim.hp / maxHpOf(rules, victim) < exec.effect.belowHpFraction)
     dmg *= 1 + exec.effect.damageBonus;
 
-  if ('level' in victim) {
+  if ('type' in victim) {
     const guard = passive(rules, victim, 'stillGuard');
     const needed = guard ? guard.effect.stillSeconds * rules.data.global.tickRate : Infinity;
     if (guard && victim.stillTicks >= needed) dmg *= 1 + guard.effect.damageTakenMod;

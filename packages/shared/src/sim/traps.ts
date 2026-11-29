@@ -191,7 +191,7 @@ function hurt(
     type: 'hit',
     attackerOwner: trapOwner,
     targetOwner: u.owner,
-    targetKind: 'level' in u ? 'creature' : 'imp',
+    targetKind: 'type' in u ? 'creature' : 'imp',
     damage,
     x: u.x,
     y: u.y,
@@ -261,7 +261,7 @@ function fire(
     case 'freezeArea': {
       areaDamage(state, rules, trap.owner, x, y, fx.radius, fx.damage, events);
       for (const e of enemiesOf(state, trap, x, y))
-        if (e.d <= fx.radius && 'level' in e.u && e.u.hp > 0)
+        if (e.d <= fx.radius && 'type' in e.u && e.u.hp > 0)
           applyStatus(state, rules, e.u, 'root', 0, fx.freezeSeconds);
       break;
     }
@@ -304,12 +304,12 @@ function fire(
     case 'glue':
       // Pegamento donde está quien la disparó: ralentiza a las criaturas enemigas de alrededor.
       for (const e of enemiesOf(state, trap, who.x, who.y))
-        if (e.d <= fx.radius && 'level' in e.u && e.u.hp > 0)
+        if (e.d <= fx.radius && 'type' in e.u && e.u.hp > 0)
           applyStatus(state, rules, e.u, 'slow', -fx.slow, fx.seconds);
       break;
     case 'poisonCloud':
       for (const e of enemiesOf(state, trap, x, y))
-        if (e.d <= fx.radius && 'level' in e.u && e.u.hp > 0)
+        if (e.d <= fx.radius && 'type' in e.u && e.u.hp > 0)
           poisonCreature(state, rules, e.u, events);
       break;
     case 'chainLightning': {

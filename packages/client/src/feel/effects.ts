@@ -212,6 +212,40 @@ export function deriveEffects(
       }
       continue;
     }
+    if (e.type === 'creatureImprisoned') {
+      if (e.playerId !== localPlayer && e.victimOwner !== localPlayer) continue;
+      burst(e.x, 0.6, e.y, PURPLE, 10, 1.3, 2, 0.12);
+      out.push({
+        type: 'floater',
+        x: e.x,
+        y: e.y,
+        text: `Prisionera (${Math.round(e.seconds)} s)`,
+        color: '#d9a6ff',
+      });
+      continue;
+    }
+    if (e.type === 'creatureSummoned') {
+      if (e.playerId !== localPlayer && !seesAt(e.x, e.y)) continue;
+      burst(e.x, 0.8, e.y, [0.75, 0.15, 0.25], 30, 2.6, 3.4, 0.17);
+      const name = data.creatures.find(
+        (c) => c.id === state.creatures.find((k) => k.id === e.creatureId)?.type,
+      )?.name;
+      out.push({
+        type: 'floater',
+        x: e.x,
+        y: e.y,
+        text: `¡${name ?? 'Invocación'}!`,
+        color: '#ff8a9a',
+      });
+      out.push({ type: 'sound', sound: 'horn', volume: 0.9 });
+      continue;
+    }
+    if (e.type === 'impLevelUp') {
+      if (e.playerId !== localPlayer) continue;
+      burst(e.x, 0.6, e.y, GOLD, 8, 1.2, 2.4, 0.1);
+      out.push({ type: 'floater', x: e.x, y: e.y, text: `Imp nivel ${e.level}`, color: '#ffd86a' });
+      continue;
+    }
     if (e.type === 'poisoned') {
       if (!seesAt(e.x, e.y) && e.playerId !== localPlayer) continue;
       burst(e.x, 0.8, e.y, POISON, 14, 1.4, 2, 0.13);

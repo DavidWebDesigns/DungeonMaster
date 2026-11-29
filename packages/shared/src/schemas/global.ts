@@ -49,6 +49,16 @@ export const GlobalConfig = z.strictObject({
       /** Fracción de la velocidad normal con la que pasea mientras holgazanea. */
       speedFactor: PositiveNumber,
     }),
+    /**
+     * Niveles de los Imps: ganan `xpPerWorkSecond` de experiencia por segundo de trabajo; para pasar del nivel N al
+     * N+1 necesitan `xpPerLevel` × N. Cada nivel por encima del 1 les da `hpPerLevel` más de vida máxima.
+     */
+    leveling: z.strictObject({
+      maxLevel: PositiveInt,
+      hpPerLevel: NonNegativeNumber,
+      xpPerWorkSecond: PositiveNumber,
+      xpPerLevel: PositiveNumber,
+    }),
   }),
   maxCreaturesPerPlayer: PositiveInt,
   heart: z.strictObject({ hp: PositiveInt, size: PositiveInt }),

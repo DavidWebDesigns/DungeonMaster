@@ -31,6 +31,8 @@ export interface PlayerState {
   rallyUntil: number;
   /** Tiles que ha llegado a ver alguna vez (1) o no (0): el terreno visto queda recordado. */
   seen: number[];
+  /** Esqueletos que se le han levantado en sus Cementerios (cada cierto número, un Vampiro). */
+  skeletonsRaised: number;
 }
 
 export type TaskKind =
@@ -100,6 +102,9 @@ export interface Imp {
   /** Criatura que lo atacó la última vez (0 = nadie) y cuándo. */
   attackedBy: number;
   attackedTick: number;
+  /** Nivel (1 a `imps.leveling.maxLevel`) y experiencia dentro del nivel: suben trabajando. */
+  level: number;
+  xp: number;
 }
 
 /** El cuerpo sin vida de una criatura (suyo o ajeno): los Imps lo llevan al Cementerio y, enterrado, se levanta Esqueleto. */
@@ -267,6 +272,11 @@ export interface Creature {
    * Ángel caído se lo quita.
    */
   poisonedSince: number;
+  /**
+   * Prisionera en la Cámara de tortura de este jugador (0 = no lo está). Sigue derrotada hasta `downedUntil`; entonces se
+   * convierte en aliada o muere (sim/bodies.ts).
+   */
+  prisonerOf: PlayerId;
 }
 
 export interface MatchResult {
@@ -457,6 +467,19 @@ export type SimEvent =
       gold: number;
     }
   | { type: 'corpseBuried'; playerId: PlayerId; corpseId: number; x: number; y: number }
+  /** Una criatura enemiga derrotada queda prisionera en la Cámara de tortura (`playerId` es el captor). */
+  | {
+      type: 'creatureImprisoned';
+      playerId: PlayerId;
+      victimOwner: PlayerId;
+      creatureId: number;
+      x: number;
+      y: number;
+      seconds: number;
+    }
+  /** Tras cierto número de Esqueletos, el Cementerio invoca una criatura (el Vampiro). */
+  | { type: 'creatureSummoned'; playerId: PlayerId; creatureId: number; x: number; y: number }
+  | { type: 'impLevelUp'; playerId: PlayerId; impId: number; level: number; x: number; y: number }
   | { type: 'skeletonRose'; playerId: PlayerId; creatureId: number; x: number; y: number }
   /** Una criatura con Huesos frágiles cae y estalla: no queda derrotada ni deja cadáver. */
   | { type: 'creatureShattered'; playerId: PlayerId; creatureId: number; x: number; y: number }

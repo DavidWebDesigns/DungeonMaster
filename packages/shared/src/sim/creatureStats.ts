@@ -48,3 +48,9 @@ export function workSpeedFactor(state: MatchState, rules: Rules, c: Creature): n
 export function xpFactor(rules: Rules, c: Creature): number {
   return Math.max(0, 1 + moodBandOf(rules, c.mood).xpMod);
 }
+
+/** Vida máxima de un Imp: la base, más `imps.leveling.hpPerLevel` por cada nivel por encima del 1. */
+export function impMaxHp(rules: Rules, imp: { level?: number }): number {
+  const per = rules.data.global.imps.leveling.hpPerLevel;
+  return rules.imp.base.hp * (1 + per * Math.max(0, (imp.level ?? 1) - 1));
+}

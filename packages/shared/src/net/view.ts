@@ -72,6 +72,8 @@ function creatureRec(c: MatchState['creatures'][number], own: boolean): EntityRe
     dn: c.downedUntil,
     // Envenenada (todos lo ven: se nota en su color).
     pz: c.poisonedSince >= 0 ? 1 : 0,
+    // Prisionera en una Cámara de tortura (de qué jugador; 0 = no).
+    pr: c.prisonerOf,
   };
   if (own) {
     r['hd'] = c.held ? 1 : 0;
@@ -96,13 +98,14 @@ function creatureRec(c: MatchState['creatures'][number], own: boolean): EntityRe
 }
 
 function impRec(i: MatchState['imps'][number], own: boolean): EntityRec {
-  const r: EntityRec = { o: i.owner, x: q2(i.x), y: q2(i.y), h: Math.round(i.hp) };
+  const r: EntityRec = { o: i.owner, x: q2(i.x), y: q2(i.y), h: Math.round(i.hp), lv: i.level };
   if (own) {
     r['c'] = Math.round(i.carry);
     r['hd'] = i.held ? 1 : 0;
     r['su'] = i.slapUntil;
     // Solo su dueño sabe que holgazanea (hasta qué tick).
     r['lu'] = i.loafUntil;
+    r['xp'] = Math.round(i.xp);
   }
   return r;
 }

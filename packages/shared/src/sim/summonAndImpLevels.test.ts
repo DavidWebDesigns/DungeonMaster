@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { applyCommand } from './applyCommand';
+import { impMaxHp } from './creatureStats';
+import { gainImpXp } from './imps';
+import { rulesOf } from './rules';
+import { step } from './step';
+import { buildRooms, matchAtCorner0, run } from './testUtils';
+import type { MatchState, SimEvent } from './types';
+
+/** Un cadáver ya enterrado en el Cementerio del jugador 1, a punto de levantarse. */
+function buriedCorpse(state: MatchState) {
+  const room = state.rooms.find((r) => r.type === 'graveyard' && r.owner === 1)!;
+  const tile = room.tiles[0]!;
+  state.corpses.push({
+    id: state.nextCorpseId++,
+    type: 'goblin',
+    level: 1,
+    origin: 2,
+    x: (tile % state.width) + 0.5,
+    y: Math.floor(tile / state.width) + 0.5,
+    carriedBy: 0,
+    buriedIn: room.id,
+    riseAt: state.tick,
+    born: state.tick,
+  });
+}
+
+describe('Cementerio: cada 10 Esqueletos, un Vampiro', () => {
+  it('el décimo Esqueleto levantado trae además un Vampiro; el noveno, no', () => {
+    const { state, data } = matchAtCorner0();
+    buildRooms(state, data, ['library', 'graveyard']);
+    const me = state.players[0]!;
+    me.skeletonsRaised = 8;
+    buriedCorpse(state);
+    step(state, data);
+    expect(me.skeletonsRaised).toBe(9);
+    expect(state.creatures.some((c) => c.type === 'vampire')).toBe(false);
+    buriedCorpse(state);
+    const events = step(state, data);
+    expect(me.skeletonsRaised).toBe(10);
+    const vampire = state.creatures.find((c) => c.type === 'vampire');
+    expect(vampire?.owner).toBe(1);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'creatureSummoned', playerId: 1, creatureId: vampire!.id }),
+    );
+  });
+
+  it('un cadáver sin enterrar se pudre a los 2 minutos', () => {
+    const { state, data } = matchAtCorner0();
+    expect(data.global.downed.corpseDecaySeconds).toBe(120);
+    state.corpses.push({
+      id: state.nextCorpseId++,
+      type: 'goblin',
+      level: 1,
+      origin: 2,
+      x: 30.5,
+      y: 30.5,
+      carriedBy: 0,
+      buriedIn: 0,
+      riseAt: 0,
+      born: state.tick,
+    });
+    run(state, data, 1190);
+    expect(state.corpses).toHaveLength(1);
+    run(state, data, 20);
+    expect(state.corpses).toHaveLength(0);
+  });
+});
+
+describe('niveles de los Imps', () => {
+  it('suben trabajando: 15 × nivel de experiencia por nivel, +15 % de vida por nivel, hasta el 15', () => {
+    const { state, data } = matchAtCorner0();
+    const rules = rulesOf(data);
+    const imp = state.imps.find((i) => i.owner === 1)!;
+    expect(imp).toMatchObject({ level: 1, xp: 0 });
+    const base = impMaxHp(rules, imp);
+    const events: SimEvent[] = [];
+    gainImpXp(state, rules, imp, 14, events);
+    expect(imp.level).toBe(1);
+    gainImpXp(state, rules, imp, 1, events);
+    expect(imp.level).toBe(2);
+    expect(impMaxHp(rules, imp)).toBeCloseTo(base * 1.15, 5);
+    expect(imp.hp).toBeCloseTo(base * 1.15, 5);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'impLevelUp', level: 2 }));
+    gainImpXp(state, rules, imp, 100000, events);
+    expect(imp.level).toBe(15);
+    expect(imp.xp).toBe(0);
+    expect(impMaxHp(rules, imp)).toBeCloseTo(base * (1 + 0.15 * 14), 5);
+  });
+
+  it('ganan experiencia de verdad al excavar', () => {
+    const { state, data } = matchAtCorner0();
+    data.global.imps.loaf.chance = 0;
+    state.players[0]!.rateCount = 0;
+    const imps = state.imps.filter((i) => i.owner === 1);
+    applyCommand(state, data, 1, {
+      type: 'dig',
+      tiles: Array.from({ length: 7 }, (_, k) => ({ x: 11, y: 3 + k })),
+    });
+    run(state, data, 300);
+    expect(imps.some((i) => i.level > 1 || i.xp > 0)).toBe(true);
+  });
+});

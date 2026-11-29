@@ -9,7 +9,6 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -40,7 +39,8 @@ import {
   trapLookOf,
 } from './creatureStyle';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
-import { creatureParts, impParts, shadeByHeight, trapModelOf, type ModelPart } from './models';
+import { creatureParts, impParts, trapModelOf, type ModelPart } from './models';
+import { buildModelMesh } from './modelMesh';
 
 function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
   const m = new StandardMaterial(`m${color.join('')}${emissive}`, scene);
@@ -85,14 +85,6 @@ interface CreatureMesh {
   heading: number;
 }
 
-/** Pinta toda una malla de un color con colores por vértice (para juntar piezas de colores en una sola malla). */
-function paint(mesh: Mesh, c: RGB): void {
-  const n = mesh.getTotalVertices();
-  const colors = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) colors.set([c[0], c[1], c[2], 1], i * 4);
-  mesh.setVerticesData(VertexBuffer.ColorKind, colors);
-}
-
 /** Ángulo hacia el que mira algo que se movió (dx, dz); si no se movió, el que llevaba. Se acerca poco a poco. */
 function turnToward(current: number, dx: number, dz: number): number {
   if (dx * dx + dz * dz < 1e-8) return current;
@@ -120,52 +112,7 @@ export class EntitiesView {
     this.goldMat = material(scene, [0.95, 0.8, 0.2], 0.4);
   }
 
-  /** Malla de una pieza en su sitio (sin padre): figura de tamaño 1 escalada, o el aro con sus medidas. */
-  private partMesh(name: string, p: ModelPart): Mesh {
-    let mesh: Mesh;
-    // Las piezas pequeñas (pupilas, remaches, garras) con menos caras: no se nota y ahorra vértices.
-    const small = Math.max(p.size[0], p.size[1], p.size[2]) < 0.06;
-    switch (p.shape) {
-      case 'sphere':
-        mesh = CreateSphere(name, { diameter: 1, segments: small ? 4 : 10 }, this.scene);
-        break;
-      case 'box':
-        mesh = CreateBox(name, { size: 1 }, this.scene);
-        break;
-      case 'cylinder':
-        mesh = CreateCylinder(
-          name,
-          { diameter: 1, height: 1, tessellation: small ? 6 : 14 },
-          this.scene,
-        );
-        break;
-      case 'cone':
-        mesh = CreateCylinder(
-          name,
-          { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: small ? 5 : 10 },
-          this.scene,
-        );
-        break;
-      case 'torus':
-        mesh = CreateTorus(
-          name,
-          { diameter: p.size[0], thickness: p.size[1], tessellation: 16 },
-          this.scene,
-        );
-        break;
-    }
-    if (p.shape !== 'torus') mesh.scaling.set(p.size[0], p.size[1], p.size[2]);
-    mesh.position.set(p.at[0], p.at[1], p.at[2]);
-    if (p.rot) mesh.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
-    mesh.computeWorldMatrix(true);
-    return mesh;
-  }
-
-  /**
-   * Junta el cuerpo (`core`, si lo hay, ya en el origen) y las piezas de un modelo en **una sola malla** con colores por
-   * vértice: una llamada de dibujo por personaje en vez de una por pieza. Las piezas que brillan van en otra malla, hija
-   * de la primera. Cada malla lleva su material, propio de este modelo (el del cuerpo brilla al pasar el cursor).
-   */
+  /** Junta el cuerpo y las piezas de un modelo en una sola malla (ver buildModelMesh). */
   private buildModel(
     name: string,
     core: Mesh | null,
@@ -173,51 +120,7 @@ export class EntitiesView {
     parts: readonly ModelPart[],
     owner: number,
   ): { body: Mesh; mat: StandardMaterial; glowMat: StandardMaterial | null } {
-    const plain: Mesh[] = [];
-    const glowing: Mesh[] = [];
-    if (core) {
-      core.computeWorldMatrix(true);
-      paint(core, coreColor);
-      plain.push(core);
-    }
-    parts.forEach((p, i) => {
-      const mesh = this.partMesh(`${name}p${i}`, p);
-      paint(
-        mesh,
-        p.color === 'body' ? coreColor : p.color === 'owner' ? playerColor(owner) : p.color,
-      );
-      ((p.glow ?? 0) > 0 ? glowing : plain).push(mesh);
-    });
-    const body = BabylonMesh.MergeMeshes(plain, true, true) as Mesh;
-    body.name = name;
-    // Sombra por altura en los colores: más oscuro a ras de suelo, algo más claro arriba.
-    const positions = body.getVerticesData(VertexBuffer.PositionKind);
-    const colors = body.getVerticesData(VertexBuffer.ColorKind);
-    if (positions && colors) {
-      const shaded = Float32Array.from(colors);
-      shadeByHeight(positions, shaded);
-      body.setVerticesData(VertexBuffer.ColorKind, shaded);
-    }
-    const mat = new StandardMaterial(`${name}Mat`, this.scene);
-    mat.diffuseColor = new Color3(1, 1, 1);
-    mat.specularColor = new Color3(0.14, 0.14, 0.14);
-    mat.specularPower = 24;
-    body.material = mat;
-    body.isPickable = false;
-    let glowMat: StandardMaterial | null = null;
-    if (glowing.length > 0) {
-      const glow = BabylonMesh.MergeMeshes(glowing, true, true) as Mesh;
-      glow.name = `${name}Glow`;
-      glowMat = new StandardMaterial(`${name}GlowMat`, this.scene);
-      glowMat.diffuseColor = new Color3(1, 1, 1);
-      glowMat.specularColor = new Color3(0, 0, 0);
-      // El brillo se multiplica por el color de cada vértice: cada pieza brilla con su color.
-      glowMat.emissiveColor = new Color3(0.85, 0.85, 0.85);
-      glow.material = glowMat;
-      glow.parent = body;
-      glow.isPickable = false;
-    }
-    return { body, mat, glowMat };
+    return buildModelMesh(this.scene, name, core, coreColor, parts, owner);
   }
 
   /** Quita una criatura con sus materiales (son propios de ella). */

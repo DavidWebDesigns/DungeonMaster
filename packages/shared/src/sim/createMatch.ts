@@ -34,6 +34,8 @@ export function makeImp(id: number, owner: number, tileX: number, tileY: number,
     restUntil: 0,
     attackedBy: 0,
     attackedTick: -1000000,
+    level: 1,
+    xp: 0,
   };
 }
 
@@ -145,6 +147,7 @@ export function createMatch(config: MatchConfig, data: DataSet, seed: number): M
       rateCount: 0,
       hand: [],
       slapReadyTick: 0,
+      skeletonsRaised: 0,
       rallyTile: -1,
       rallyUntil: 0,
       seen: new Array<number>(map.width * map.height).fill(0),

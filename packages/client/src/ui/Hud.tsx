@@ -2,6 +2,7 @@ import type { Tool } from '../input/inputModel';
 import { CATEGORY_KEYS, parentMenu, type Menu } from '../input/keymap';
 import type { EndStatsRow } from './endStats';
 import type { HudModel } from './hudModel';
+import type { UnitPanelModel } from './unitPanel';
 
 export interface HudProps {
   model: HudModel;
@@ -38,6 +39,95 @@ export interface HudProps {
   menu?: Menu | null;
   /** Abrió, cambió o cerró un menú (clic en una categoría, en un grupo o en volver). */
   onMenu?(menu: Menu | null): void;
+  /** Panel de la criatura o el Imp seleccionado (con la cámara siguiéndolo), o null. */
+  unit?: UnitPanelModel | null;
+  /** Cerró el panel (deja de seguirlo). */
+  onCloseUnit?(): void;
+  /** Lienzo del retrato: el juego dibuja en él (se llama al montarlo y con null al quitarlo). */
+  portraitRef?(el: HTMLCanvasElement | null): void;
+}
+
+/** Barra fina con texto encima (vida, experiencia, ánimo) del panel de unidad. */
+function StatBar(props: { label: string; value: number; max: number; kind: string; text: string }) {
+  const pct = props.max > 0 ? Math.max(0, Math.min(100, (props.value / props.max) * 100)) : 100;
+  return (
+    <div class={`unit-bar ${props.kind}`}>
+      <span class="unit-bar-label">{props.label}</span>
+      <span class="unit-bar-track">
+        <span class="unit-bar-fill" style={{ width: `${pct}%` }} />
+        <span class="unit-bar-text">{props.text}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Panel de la unidad seleccionada: retrato animado, nivel, vida, experiencia, ánimo, acción y estadísticas. */
+function UnitPanel(props: {
+  unit: UnitPanelModel;
+  onClose?: () => void;
+  portraitRef?: (el: HTMLCanvasElement | null) => void;
+}) {
+  const u = props.unit;
+  return (
+    <div class="unit-panel panel">
+      <div class="unit-head">
+        <canvas class="unit-portrait" width={128} height={128} ref={props.portraitRef} />
+        <div class="unit-title">
+          <div class="unit-name">{u.name}</div>
+          <div class="unit-level">
+            Nivel {u.level}
+            <small> / {u.maxLevel}</small>
+          </div>
+          <div class="unit-activity">{u.activity}</div>
+        </div>
+        <button class="unit-close" title="Cerrar (Esc)" onClick={() => props.onClose?.()}>
+          ×
+        </button>
+      </div>
+      <StatBar
+        label="Vida"
+        kind="hp"
+        value={u.hp}
+        max={u.maxHp}
+        text={`${fmt(u.hp)} / ${fmt(u.maxHp)}`}
+      />
+      <StatBar
+        label="Exp."
+        kind="xp"
+        value={u.xpNext === null ? 1 : u.xp}
+        max={u.xpNext ?? 1}
+        text={u.xpNext === null ? 'Nivel máximo' : `${fmt(u.xp)} / ${fmt(u.xpNext)}`}
+      />
+      {u.mood && (
+        <StatBar
+          label="Ánimo"
+          kind="mood"
+          value={u.mood.value}
+          max={100}
+          text={`${u.mood.glyph} ${u.mood.band} (${u.mood.value})`}
+        />
+      )}
+      {u.tags.length > 0 && (
+        <div class="unit-tags">
+          {u.tags.map((t) => (
+            <span key={t} class="unit-tag">
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
+      <table class="unit-stats">
+        <tbody>
+          {u.stats.map(([k, v]) => (
+            <tr key={k}>
+              <td>{k}</td>
+              <td>{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 /** Título de cada menú, con su ruta. */
@@ -130,6 +220,9 @@ export function Hud({
   liveCost,
   menu = null,
   onMenu,
+  unit = null,
+  onCloseUnit,
+  portraitRef,
 }: HudProps) {
   return (
     <div class="hud">
@@ -225,6 +318,8 @@ export function Hud({
         </div>
       )}
 
+      {unit && <UnitPanel unit={unit} onClose={onCloseUnit} portraitRef={portraitRef} />}
+
       {infoLine && <div class="infoline">{infoLine}</div>}
       <div class="notices">
         {model.notices.map((text, i) => (
@@ -265,14 +360,19 @@ export function Hud({
                 >
                   <span class="glyph">{i.loafing ? '💤' : '⛏'}</span>
                   <span class="cname">
-                    Imp <small>{i.carry > 0 ? `${fmt(i.carry)} de oro` : ''}</small>
+                    Imp <small>nv {i.level}</small>{' '}
+                    <small>{i.carry > 0 ? `· ${fmt(i.carry)} de oro` : ''}</small>
                   </span>
                   <span class="cact">{i.activity}</span>
                   <span class="hpbar">
                     <span class="hpfill" style={{ width: `${Math.round(i.hpFraction * 100)}%` }} />
                   </span>
                 </button>
-                <button class="locate" title="Ver en el mapa" onClick={() => onLocateImp?.(i.id)}>
+                <button
+                  class="locate"
+                  title="Ver su ficha y seguirlo con la cámara"
+                  onClick={() => onLocateImp?.(i.id)}
+                >
                   ⌖
                 </button>
               </div>
@@ -308,7 +408,7 @@ export function Hud({
                 </button>
                 <button
                   class="locate"
-                  title="Ver en el mapa"
+                  title="Ver su ficha y seguirla con la cámara"
                   onClick={() => onLocateCreature?.(c.id)}
                 >
                   ⌖
@@ -374,14 +474,26 @@ export function Hud({
                 model.rooms.map((r) => (
                   <button
                     key={r.id}
-                    class={`btn${r.active ? ' active' : ''}${r.available ? '' : ' locked'}${r.affordable ? '' : ' poor'}`}
-                    title={
-                      r.available
-                        ? `${r.name}: ${fmt(r.costPerTile)} de oro el primer tile, +${r.growthPercent} % por cada tile más de la misma sala. Hasta ${r.maxTiles} tiles conectados por sala (nivel ${r.maxTiles}); el siguiente abre otra sala.`
-                        : `Requiere: ${r.requires}`
-                    }
+                    class={`btn has-card${r.active ? ' active' : ''}${r.available ? '' : ' locked'}${r.affordable ? '' : ' poor'}`}
                     onClick={() => onTool({ kind: 'build', room: r.id })}
                   >
+                    <span class="room-card">
+                      <span class="room-card-title">{r.name}</span>
+                      <span class="room-card-cost">
+                        {fmt(r.costPerTile)} de oro el primer tile, +{r.growthPercent} % cada tile
+                        más
+                      </span>
+                      {!r.available && (
+                        <span class="room-card-lock">🔒 Requiere: {r.requires}</span>
+                      )}
+                      <span class="room-card-list">
+                        {r.benefits.map((b) => (
+                          <span key={b} class="room-card-item">
+                            {b}
+                          </span>
+                        ))}
+                      </span>
+                    </span>
                     <span class="name">{r.name}</span>
                     {r.available && liveCost?.room === r.id ? (
                       <span

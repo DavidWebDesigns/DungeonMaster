@@ -1,4 +1,5 @@
 import { trapMaxHp } from './trapStats';
+import { impMaxHp } from './creatureStats';
 import { doorBlocks } from './doors';
 import {
   carryDestination,
@@ -359,9 +360,41 @@ function move(state: MatchState, rules: Rules, imp: Imp): void {
   }
 }
 
+/**
+ * Experiencia del Imp por trabajar `seconds`: al llenar la de su nivel sube (hasta el máximo) y gana vida máxima; la vida
+ * que tenía sube lo mismo.
+ */
+export function gainImpXp(
+  state: MatchState,
+  rules: Rules,
+  imp: Imp,
+  seconds: number,
+  events: SimEvent[],
+): void {
+  const lv = rules.data.global.imps.leveling;
+  if (imp.level >= lv.maxLevel) return;
+  imp.xp += lv.xpPerWorkSecond * seconds;
+  while (imp.level < lv.maxLevel && imp.xp >= lv.xpPerLevel * imp.level - EPS) {
+    imp.xp -= lv.xpPerLevel * imp.level;
+    const before = impMaxHp(rules, imp);
+    imp.level++;
+    imp.hp += impMaxHp(rules, imp) - before;
+    events.push({
+      type: 'impLevelUp',
+      playerId: imp.owner,
+      impId: imp.id,
+      level: imp.level,
+      x: imp.x,
+      y: imp.y,
+    });
+  }
+  if (imp.level >= lv.maxLevel) imp.xp = 0;
+}
+
 function work(state: MatchState, rules: Rules, imp: Imp, task: Task, events: SimEvent[]): void {
   const player = getPlayer(state, imp.owner);
   if (!player) return;
+  gainImpXp(state, rules, imp, rules.dt, events);
   // Tras una bofetada trabaja y mina más rápido (el mismo bono que las criaturas).
   const speed = state.tick < imp.slapUntil ? 1 + rules.data.global.slap.workSpeedBonus : 1;
 

@@ -57,6 +57,8 @@ export const AbilityEffect = z.discriminatedUnion('type', [
     type: z.literal('regen'),
     hpFractionPerSecond: Fraction,
     roomBonus: z.strictObject({ room: Id, multiplier: PositiveNumber }).optional(),
+    /** Solo se cura sobre una sala propia de `roomBonus.room` (y, herida, va a pasear por ella). */
+    roomOnly: z.boolean().optional(),
   }),
   /** Al caer no queda derrotada ni deja cadáver: estalla en huesos y desaparece (Huesos frágiles del Esqueleto). */
   z.strictObject({ type: z.literal('shatter') }),

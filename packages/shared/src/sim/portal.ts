@@ -150,6 +150,7 @@ export function newCreature(
     stillTicks: 0,
     reassembled: false,
     poisonedSince: -1,
+    prisonerOf: 0,
   };
   c.hp = creatureMaxHp(rules, c);
   c.band = rules.bands.find((b) => c.mood >= b.min)?.id ?? '';

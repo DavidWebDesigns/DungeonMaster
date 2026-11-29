@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FOLLOW_ZOOM,
   ISO,
+  followCamera,
   cameraBasis,
   centerOn,
   centerOnAboveHud,
@@ -216,5 +218,28 @@ describe('centrar por encima de la botonera', () => {
         expect(s.nx).toBeCloseTo(0, 6); // sigue centrado en horizontal
         expect(s.ny).toBeCloseTo(ISO.hudShift, 6); // y subido el 30 % de la semialtura
       }
+  });
+});
+
+describe('seguir a la criatura seleccionada', () => {
+  it('el centro y el zoom se acercan poco a poco a los de destino y acaban en ellos', () => {
+    let cam: CameraState = {
+      ...defaultCamera({ x: 0, y: 0 }),
+      targetX: 10,
+      targetZ: 10,
+      zoom: ISO.defaultZoom,
+    };
+    const one = followCamera(cam, 20, 30, FOLLOW_ZOOM, 0.1);
+    expect(one.targetX).toBeGreaterThan(10);
+    expect(one.targetX).toBeLessThan(20);
+    expect(one.zoom).toBeLessThan(ISO.defaultZoom);
+    expect(one.zoom).toBeGreaterThan(FOLLOW_ZOOM);
+    for (let i = 0; i < 100; i++) cam = followCamera(cam, 20, 30, FOLLOW_ZOOM, 0.1);
+    expect(cam.targetX).toBeCloseTo(20, 3);
+    expect(cam.targetZ).toBeCloseTo(30, 3);
+    expect(cam.zoom).toBeCloseTo(FOLLOW_ZOOM, 3);
+    // Sin tiempo no se mueve; un zoom fuera de los límites se recorta.
+    expect(followCamera(cam, 0, 0, FOLLOW_ZOOM, 0)).toEqual(cam);
+    expect(followCamera(cam, 20, 30, 0.01, 100).zoom).toBeCloseTo(ISO.minZoom, 5);
   });
 });

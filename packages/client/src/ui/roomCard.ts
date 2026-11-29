@@ -1,0 +1,109 @@
+/**
+ * Tarjeta de cada sala en el menú Construir › Salas: qué hace, qué criaturas atrae y qué da su nivel. Todo sale de los
+ * datos (rooms.json, creatures.json, economy.json y global.json); aquí solo se redacta.
+ */
+import type { DataSet } from '@dm/shared';
+
+const fmt = (n: number) => n.toLocaleString('es', { maximumFractionDigits: 1 });
+const pct = (f: number) => `${fmt(Math.round(f * 1000) / 10)} %`;
+
+/** Beneficios de la sala, en frases cortas. */
+export function roomBenefits(data: DataSet, roomId: string): string[] {
+  const r = data.rooms.find((x) => x.id === roomId);
+  if (!r) return [];
+  const out: string[] = [];
+  const { economy, global } = data;
+  switch (r.id) {
+    case 'lair': {
+      const s = economy.sleep;
+      out.push('Cada criatura necesita su cama aquí para quedarse (y para dormir).');
+      out.push(
+        `Dormir cura un ${pct(s.lairHealFraction)} de la vida cada ${fmt(s.lairHealIntervalSeconds)} s y quita el veneno.`,
+      );
+      break;
+    }
+    case 'hatchery':
+      if (r.chickenIntervalSeconds)
+        out.push(
+          `Cría un pollo cada ${fmt(r.chickenIntervalSeconds)} s por cada ${r.tilesPerProducer ?? 1} tiles: comida para tus criaturas.`,
+        );
+      if (r.pigletIntervalSeconds)
+        out.push(
+          `Cada tile cría un cerdito cada ${fmt(r.pigletIntervalSeconds)} s: una criatura herida se lo come y recupera el ${pct(r.pigletHealFraction ?? 0)} de su vida.`,
+        );
+      break;
+    case 'treasury':
+      out.push(`Guarda ${fmt(r.goldCapacityPerTile ?? 0)} de oro por tile.`);
+      break;
+    case 'trainingRoom':
+      out.push(
+        `Tus criaturas ganan ${fmt(r.trainingXpPerSecond ?? 0)} de experiencia por segundo, hasta el nivel ${r.trainingMaxLevel ?? 0}.`,
+      );
+      out.push(
+        `Cuesta ${fmt(r.trainingGoldPerSecond ?? 0)} de oro por segundo y criatura; cabe una por cada ${r.tilesPerTrainee ?? 1} tiles.`,
+      );
+      break;
+    case 'tortureChamber':
+      out.push(
+        `Los Imps traen aquí a los enemigos derrotados: tras ${fmt(r.prisonSeconds ?? 0)} s, un ${pct(r.convertChance ?? 0)} se unen a ti.`,
+      );
+      out.push(
+        `Los demás mueren: ganas ${fmt(r.deathGoldWages ?? 0)} veces su sueldo en oro y dejan un cadáver para el Cementerio.`,
+      );
+      break;
+    case 'workshop': {
+      const up = global.trapUpgrade;
+      out.push('Permite construir trampas, puertas reforzadas y muros especiales.');
+      out.push(
+        `Con nivel ${up.requires.minLevel}: mejorar trampas a nivel 2 (+${Math.round((up.hpMultiplier - 1) * 100)} % de vida) y cuatro trampas nuevas.`,
+      );
+      break;
+    }
+    case 'graveyard': {
+      const b = r.manaMaxBonus;
+      out.push(
+        `Los cadáveres enterrados se levantan como Esqueleto a los ${fmt(r.skeletonRiseSeconds ?? 0)} s (si llegan antes de ${fmt(global.downed.corpseDecaySeconds)} s).`,
+      );
+      if (r.summonEveryRisen && r.summonCreature) {
+        const who = data.creatures.find((c) => c.id === r.summonCreature)?.name ?? r.summonCreature;
+        out.push(`Cada ${r.summonEveryRisen} Esqueletos, se invoca un ${who}.`);
+      }
+      if (b) out.push(`+${fmt(b.perTile)} de maná máximo por tile; con nivel 10, +${fmt(b.max)}.`);
+      break;
+    }
+    case 'library': {
+      const b = r.spellCooldownBonus;
+      if (b)
+        out.push(
+          `Los hechizos se recargan un ${pct(b.perTile)} más rápido por tile (hasta un ${pct(b.max)}).`,
+        );
+      break;
+    }
+    case 'temple': {
+      const b = r.manaRegenBonus;
+      if (b)
+        out.push(
+          `El maná se regenera un ${pct(b.perTile)} más rápido por tile (hasta un ${pct(b.max)} con nivel 10).`,
+        );
+      break;
+    }
+    case 'casino':
+      out.push(
+        `Tus criaturas gastan aquí parte de su sueldo; la casa se queda el ${pct(r.casinoHouseShare ?? 0)} para tu Tesorería.`,
+      );
+      out.push(
+        `Al salir entrenan ${fmt(r.casinoBonusSeconds ?? 0)} s con un ${pct(r.casinoTrainingBonus ?? 0)} más de experiencia.`,
+      );
+      break;
+    default:
+      break;
+  }
+  // Criaturas que atrae (las que la piden para llegar por el Portal).
+  const attracts = data.creatures.filter((c) =>
+    c.attraction?.requires.some((q) => q.room === r.id),
+  );
+  if (attracts.length > 0) out.push(`Atrae: ${attracts.map((c) => c.name).join(', ')}.`);
+  if (r.maxTiles)
+    out.push(`Nivel = tiles conectados (hasta ${r.maxTiles}); a más nivel, más efecto.`);
+  return out;
+}

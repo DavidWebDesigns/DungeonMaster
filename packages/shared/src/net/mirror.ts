@@ -99,6 +99,7 @@ export class Mirror {
         rateCount: 0,
         hand: [],
         slapReadyTick: 0,
+        skeletonsRaised: 0,
         rallyTile: -1,
         rallyUntil: 0,
         seen: new Array<number>(this.state.width * this.state.height).fill(0),
@@ -201,6 +202,7 @@ export class Mirror {
         if ('hd' in rec) c.held = rec['hd'] === 1;
         if ('dn' in rec) c.downedUntil = num(rec['dn']);
         if ('pz' in rec) c.poisonedSince = rec['pz'] === 1 ? 0 : -1;
+        if ('pr' in rec) c.prisonerOf = num(rec['pr']);
         if ('m' in rec) c.mood = num(rec['m']);
         if ('b' in rec) c.band = str(rec['b']);
         if ('g' in rec) c.goal = str(rec['g']) as Creature['goal'];
@@ -235,6 +237,8 @@ export class Mirror {
         if ('x' in rec) imp.x = num(rec['x']);
         if ('y' in rec) imp.y = num(rec['y']);
         if ('h' in rec) imp.hp = num(rec['h']);
+        if ('lv' in rec) imp.level = num(rec['lv']);
+        if ('xp' in rec) imp.xp = num(rec['xp']);
         if ('c' in rec) imp.carry = num(rec['c']);
         if ('hd' in rec) imp.held = rec['hd'] === 1;
         if ('su' in rec) imp.slapUntil = num(rec['su']);

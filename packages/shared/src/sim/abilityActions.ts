@@ -140,7 +140,7 @@ function cast(
       type: 'hit',
       attackerOwner: c.owner,
       targetOwner: v.owner,
-      targetKind: 'level' in v ? 'creature' : 'imp',
+      targetKind: 'type' in v ? 'creature' : 'imp',
       damage: dmg,
       x: v.x,
       y: v.y,

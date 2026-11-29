@@ -44,24 +44,40 @@ function runAt(
 }
 
 describe('el Esqueleto se regenera fuera de combate', () => {
-  it('los datos: 1 % de la vida máxima por segundo, ×3 en el Cementerio', () => {
+  it('los datos: 1 % de la vida máxima por segundo, ×3 y solo en el Cementerio', () => {
     const { data } = world();
     const a = data.abilities.find((x) => x.id === 'skeletonRegen')!;
     expect(a.effect).toEqual({
       type: 'regen',
       hpFractionPerSecond: 0.01,
       roomBonus: { room: 'graveyard', multiplier: 3 },
+      roomOnly: true,
     });
     expect(data.creatures.find((c) => c.id === 'skeleton')!.abilities).toContain('skeletonRegen');
   });
 
-  it('fuera de una sala recupera el 1 % por segundo, sin cama', () => {
+  it('fuera del Cementerio no se cura (no descansa ni tiene cama)', () => {
     const { state, data } = world();
     const { c, max } = spawn(state, data, 'skeleton', PLAIN);
     c.hp = max * 0.5;
     runAt(state, data, c, PLAIN, 10);
-    expect(c.hp).toBeCloseTo(max * 0.51, 3);
+    expect(c.hp).toBe(max * 0.5);
     expect(c.beds).toEqual([]);
+  });
+
+  it('herido, se va a pasear por su Cementerio y allí se cura', () => {
+    const { state, data } = world();
+    const { c, max } = spawn(state, data, 'skeleton', PLAIN);
+    c.hp = max * 0.5;
+    const grave = state.rooms.find((r) => r.type === 'graveyard')!;
+    let onGrave = false;
+    for (let i = 0; i < 300 && !onGrave; i++) {
+      run(state, data, 1);
+      onGrave = grave.tiles.includes(Math.floor(c.y) * state.width + Math.floor(c.x));
+    }
+    expect(onGrave).toBe(true);
+    run(state, data, 100);
+    expect(c.hp).toBeGreaterThan(max * 0.5);
   });
 
   it('sobre su Cementerio, tres veces más rápido', () => {
@@ -79,7 +95,7 @@ describe('el Esqueleto se regenera fuera de combate', () => {
     const { c, max } = spawn(state, data, 'skeleton', GRAVE);
     c.hp = max * 0.5;
     runAt(state, data, c, GRAVE, 10);
-    expect(c.hp).toBeCloseTo(max * 0.51, 3);
+    expect(c.hp).toBe(max * 0.5);
   });
 
   it('en combate no se regenera', () => {

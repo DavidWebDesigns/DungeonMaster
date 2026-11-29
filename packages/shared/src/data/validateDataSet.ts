@@ -24,9 +24,9 @@ const REQUIRED_ROOM_FIELDS: Record<string, readonly string[]> = {
     'tilesPerTrainee',
   ],
   library: ['spellCooldownBonus'],
-  tortureChamber: ['convertChance', 'deathGoldWages'],
+  tortureChamber: ['convertChance', 'deathGoldWages', 'prisonSeconds'],
   workshop: [],
-  graveyard: ['skeletonRiseSeconds', 'manaMaxBonus'],
+  graveyard: ['skeletonRiseSeconds', 'manaMaxBonus', 'summonEveryRisen', 'summonCreature'],
   temple: ['manaRegenBonus'],
   casino: [
     'casinoTilesPerSeat',
@@ -515,6 +515,10 @@ export function validateDataSet(d: DataSet): DataError[] {
       err(F.traps, `[${i}].triggerRadius`, 'debe ser al menos 0,5 tiles (la mitad de un tile)');
   });
 
+  d.rooms.forEach((r, i) => {
+    if (r.summonCreature !== undefined && !creatureIds.has(r.summonCreature))
+      err(F.rooms, `[${i}].summonCreature`, `la criatura "${r.summonCreature}" no existe`);
+  });
   const up = g.trapUpgrade.requires;
   const upRoom = d.rooms.find((r) => r.id === up.room);
   if (!upRoom?.buildable)

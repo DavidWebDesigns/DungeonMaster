@@ -51,6 +51,12 @@
       "minSeconds": 5,
       "maxSeconds": 15,
       "speedFactor": 0.4
+    },
+    "leveling": {
+      "maxLevel": 15,
+      "hpPerLevel": 0.15,
+      "xpPerWorkSecond": 1,
+      "xpPerLevel": 15
     }
   },
   "maxCreaturesPerPlayer": 99,
@@ -127,7 +133,7 @@
   "downed": {
     "seconds": 60,
     "reviveHpFraction": 0.3,
-    "corpseDecaySeconds": 300
+    "corpseDecaySeconds": 120
   },
   "tiebreak": ["heartHpFraction", "creaturePower", "gold"]
 }

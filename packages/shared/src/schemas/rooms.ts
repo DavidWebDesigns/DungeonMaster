@@ -57,6 +57,14 @@ export const RoomDef = z.strictObject({
    */
   convertChance: Fraction.optional(),
   deathGoldWages: PositiveNumber.optional(),
+  /** Cámara de tortura: segundos que pasa allí la prisionera antes de convertirse o morir. */
+  prisonSeconds: PositiveNumber.optional(),
+  /**
+   * Cementerio: cada `summonEveryRisen` Esqueletos levantados por el jugador se invoca además una criatura
+   * `summonCreature` (el Vampiro) en el Cementerio.
+   */
+  summonEveryRisen: PositiveInt.optional(),
+  summonCreature: Id.optional(),
   /** Biblioteca: reduce el enfriamiento de los hechizos (fracción, por tile; ver LevelBonus). */
   spellCooldownBonus: LevelBonus.optional(),
   /** Templo: acelera la regeneración de maná (fracción, por tile). */

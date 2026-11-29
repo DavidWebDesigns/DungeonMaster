@@ -534,6 +534,18 @@ describe('errores de referencias cruzadas', () => {
     expect(parseDataSet(bad).ok).toBe(false);
   });
 
+  it('exige el tiempo de prisión de la Cámara de tortura y una criatura invocada que exista', () => {
+    const raw = realRawData();
+    delete (raw.rooms as any).find((r: any) => r.id === 'tortureChamber').prisonSeconds;
+    expectError(parseDataSet(raw), 'rooms.json', 'prisonSeconds');
+    const raw2 = realRawData();
+    (raw2.rooms as any).find((r: any) => r.id === 'graveyard').summonCreature = 'inventada';
+    expectError(parseDataSet(raw2), 'rooms.json', 'summonCreature');
+    const raw3 = realRawData();
+    (raw3.global as any).imps.leveling.maxLevel = 0;
+    expect(parseDataSet(raw3).ok).toBe(false);
+  });
+
   it('rechaza un veneno sin intervalo positivo y un temblor que quite más que toda la vida', () => {
     const raw = realRawData();
     (raw.global as any).poison.intervalSeconds = 0;

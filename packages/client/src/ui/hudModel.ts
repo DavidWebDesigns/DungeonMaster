@@ -6,6 +6,7 @@ import {
   createImpCost,
   creatureMaxHp,
   impCount,
+  impMaxHp,
   isInCombat,
   pigletCap,
   pigletCount,
@@ -33,6 +34,7 @@ import {
   type ImpTaskKind,
 } from '../render/creatureStyle';
 import type { Notice } from './notices';
+import { roomBenefits } from './roomCard';
 
 export interface ToolButton {
   id: string;
@@ -68,6 +70,8 @@ export interface RoomButton {
   /** Ya se cumplen sus requisitos de salas. */
   available: boolean;
   active: boolean;
+  /** Lo que hace la sala, para su tarjeta al pasar el cursor. */
+  benefits: string[];
 }
 
 export interface TrapButton {
@@ -126,6 +130,8 @@ export interface ImpRow {
   loafing: boolean;
   /** Oro que lleva encima (0 si nada). */
   carry: number;
+  /** Nivel (sube trabajando). */
+  level: number;
 }
 
 export interface GameOverInfo {
@@ -387,6 +393,7 @@ export function buildHudModel(
       requires: joinNames(missing.map((id) => data.rooms.find((x) => x.id === id)?.name ?? id)),
       available: missing.length === 0,
       active: tool.kind === 'build' && tool.room === r.id,
+      benefits: roomBenefits(data, r.id),
     };
   });
 
@@ -532,14 +539,14 @@ export function impRows(
   rules: ReturnType<typeof rulesOf>,
   playerId: number,
 ): ImpRow[] {
-  const maxHp = rules.imp.base.hp;
   return state.imps
     .filter((i) => i.owner === playerId)
     .map((i) => ({
       id: i.id,
+      level: i.level,
       activity: impActivityLabel(i, state.tick, impTaskOf(state, rules, i.taskId)),
       hp: Math.round(i.hp),
-      hpFraction: hpFraction(i, maxHp),
+      hpFraction: hpFraction(i, impMaxHp(rules, i)),
       held: i.held,
       loafing: i.loafUntil > state.tick,
       carry: Math.floor(i.carry),

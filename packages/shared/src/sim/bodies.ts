@@ -3,8 +3,10 @@
  *
  * Una criatura que se queda sin vida no muere al instante: queda **derrotada y aturdida** durante `downed.seconds`. En ese
  * tiempo un Imp puede llevársela en brazos: a la Guarida si es de su dueño (se recupera) o a la Cámara de tortura si es
- * enemiga (se convierte en aliada con `convertChance`, y si no, muere y da oro). Si nadie la salva muere y deja un
- * cadáver, que los Imps llevan al Cementerio; un minuto después de enterrado se levanta como Esqueleto.
+ * enemiga. Allí queda prisionera `prisonSeconds`; después se convierte en aliada con `convertChance` (con su cama en la
+ * Guarida) o, si no, muere dando oro y deja un cadáver. Si nadie la salva muere y deja un cadáver, que los Imps llevan
+ * al Cementerio antes de que se pudra; un minuto después de enterrado se levanta como Esqueleto, y cada cierto número de
+ * Esqueletos el Cementerio invoca además un Vampiro.
  */
 import { passive } from './abilities';
 import { creatureMaxHp, creatureWage } from './creatureStats';
@@ -159,7 +161,7 @@ export function dieDowned(
 export function isBodyTaskValid(state: MatchState, task: Task): boolean {
   if (task.kind === 'rescue') {
     const c = state.creatures.find((k) => k.id === task.bodyId);
-    if (!c || c.downedUntil <= 0 || state.tick >= c.downedUntil) return false;
+    if (!c || c.downedUntil <= 0 || state.tick >= c.downedUntil || c.prisonerOf !== 0) return false;
     if (c.carriedBy !== 0 && c.carriedBy !== task.reservedBy) return false;
     return hasRoom(state, task.owner, rescueRoomType(c, task.owner));
   }
@@ -175,7 +177,8 @@ export function isBodyTaskValid(state: MatchState, task: Task): boolean {
  */
 export function scanBodyTasks(state: MatchState, rules: Rules): void {
   const bodies = state.creatures.filter(
-    (c) => c.downedUntil > 0 && state.tick < c.downedUntil && c.carriedBy === 0,
+    (c) =>
+      c.downedUntil > 0 && state.tick < c.downedUntil && c.carriedBy === 0 && c.prisonerOf === 0,
   );
   const loose = state.corpses.filter((b) => b.carriedBy === 0 && b.buriedIn === 0);
   if (bodies.length === 0 && loose.length === 0) return;
@@ -312,14 +315,57 @@ export function deliverBody(
     events.push({ type: 'creatureRescued', playerId: c.owner, creatureId: c.id, x: c.x, y: c.y });
     return true;
   }
-  // Enemiga en la Cámara de tortura.
+  // Enemiga en la Cámara de tortura: queda prisionera hasta que se decida su suerte (tickPrisoners).
   if (room.type !== 'tortureChamber') return false;
+  const seconds = rules.roomDefs['tortureChamber']?.prisonSeconds ?? 0;
+  c.prisonerOf = imp.owner;
+  c.downedUntil = state.tick + Math.max(1, secondsToTicks(rules, seconds));
+  events.push({
+    type: 'creatureImprisoned',
+    playerId: imp.owner,
+    victimOwner: c.owner,
+    creatureId: c.id,
+    x: c.x,
+    y: c.y,
+    seconds,
+  });
+  return true;
+}
+
+/**
+ * Cada tick, antes de las muertes: las prisioneras que cumplieron su tiempo en la Cámara de tortura se convierten en
+ * aliadas (con `convertChance`, si su captor tiene sitio) o mueren dando oro y dejando su cadáver.
+ */
+export function tickPrisoners(state: MatchState, rules: Rules, events: SimEvent[]): void {
+  for (const c of state.creatures.slice()) {
+    if (c.prisonerOf === 0 || state.tick < c.downedUntil) continue;
+    const captor = state.players.find((p) => p.id === c.prisonerOf);
+    c.prisonerOf = 0;
+    if (!captor || captor.eliminated) continue; // sin captor, sigue su suerte de derrotada (muere en processDeaths)
+    resolvePrisoner(state, rules, c, captor.id, events);
+  }
+}
+
+/** Decide la suerte de una prisionera: aliada o muerta. */
+function resolvePrisoner(
+  state: MatchState,
+  rules: Rules,
+  c: Creature,
+  captorId: PlayerId,
+  events: SimEvent[],
+): void {
+  const owner = state.players.find((p) => p.id === captorId);
+  if (!owner) return;
   const def = rules.roomDefs['tortureChamber'];
   const victimOwner = c.owner;
-  const canJoin = creatureCount(state, imp.owner) < rules.data.global.maxCreaturesPerPlayer;
+  const canJoin = creatureCount(state, captorId) < rules.data.global.maxCreaturesPerPlayer;
   if (def?.convertChance !== undefined && canJoin && nextFloat(state) < def.convertChance) {
-    heal();
-    c.owner = imp.owner;
+    c.downedUntil = 0;
+    c.hp = Math.max(
+      1,
+      Math.round(creatureMaxHp(rules, c) * rules.data.global.downed.reviveHpFraction),
+    );
+    c.owner = captorId;
     c.mood = rules.data.mood.start;
     c.hunger = 0;
     c.sleep = 0;
@@ -329,23 +375,25 @@ export function deliverBody(
     c.beds = [];
     c.blocked = {};
     c.targetRoom = 0;
+    c.poisonedSince = -1;
+    // Su propia cama en la Guarida del nuevo dueño, para descansar.
     assignBed(state, rules, c);
     events.push({
       type: 'creatureConverted',
-      playerId: imp.owner,
+      playerId: captorId,
       victimOwner,
       creatureId: c.id,
       x: c.x,
       y: c.y,
     });
-    return true;
+    return;
   }
   // No se convierte: muere y su nuevo captor cobra su sueldo × `deathGoldWages`.
   const gold = Math.round(creatureWage(rules, c) * (def?.deathGoldWages ?? 0));
   owner.gold += Math.min(gold, goldRoom(state, rules, owner));
   events.push({
     type: 'creatureTortured',
-    playerId: imp.owner,
+    playerId: captorId,
     victimOwner,
     creatureId: c.id,
     x: c.x,
@@ -353,7 +401,6 @@ export function deliverBody(
     gold,
   });
   dieDowned(state, rules, c, events, 'tortured');
-  return true;
 }
 
 /** Cada tick: los cadáveres enterrados se levantan como Esqueleto y los sueltos acaban desapareciendo. */
@@ -385,6 +432,25 @@ export function tickCorpses(state: MatchState, rules: Rules, events: SimEvent[])
             x: skeleton.x,
             y: skeleton.y,
           });
+          // Cada `summonEveryRisen` Esqueletos, el Cementerio invoca además un Vampiro.
+          player.skeletonsRaised++;
+          const g = rules.roomDefs['graveyard'];
+          if (
+            g?.summonEveryRisen &&
+            g.summonCreature &&
+            player.skeletonsRaised % g.summonEveryRisen === 0 &&
+            creatureCount(state, room.owner) < rules.data.global.maxCreaturesPerPlayer
+          ) {
+            const summoned = newCreature(state, rules, room.owner, g.summonCreature, tile);
+            state.creatures.push(summoned);
+            events.push({
+              type: 'creatureSummoned',
+              playerId: room.owner,
+              creatureId: summoned.id,
+              x: summoned.x,
+              y: summoned.y,
+            });
+          }
           continue; // el cadáver desaparece: ya es Esqueleto
         }
         b.riseAt = state.tick + 10; // sin sitio en la mazmorra: espera

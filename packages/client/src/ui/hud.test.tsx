@@ -81,7 +81,7 @@ describe('buildHudModel', () => {
     sb.state.creatures.push(a, b);
     const out = render(<Hud model={buildHudModel(sb.state, data, 1, dig, [])} onTool={() => {}} />);
     expect(out).toContain('recogerla');
-    expect(out).toContain('Ver en el mapa');
+    expect(out).toContain('Ver su ficha');
     expect(out).toContain('Ya la llevas en la mano');
     expect(out.match(/class="locate"/g)).toHaveLength(2);
     expect(out).toMatch(/creature [a-z]+ held" disabled/);
@@ -399,7 +399,7 @@ describe('Hud', () => {
   it('marca la Tesorería llena y las salas que no se pueden pagar', () => {
     expect(html((m) => (m.goldFull = true))).toContain('LLENA');
     const poor = html((m) => m.rooms.forEach((r) => (r.affordable = false)), 'rooms');
-    expect(poor.match(/btn poor/g)?.length).toBe(6);
+    expect(poor.match(/btn has-card poor/g)?.length).toBe(6);
   });
 
   it('pinta la lista de criaturas con su actividad y el contador de pago y de la mano', () => {

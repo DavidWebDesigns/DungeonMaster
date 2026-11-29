@@ -31,6 +31,8 @@ import {
   centerOn,
   centerOnAboveHud,
   defaultCamera,
+  FOLLOW_ZOOM,
+  followCamera,
   groundFootprint,
   pickTile,
   worldToScreen,
@@ -42,6 +44,8 @@ import { ghostPreview } from './net/ghosts';
 import type { Command, EndedMsg } from '@dm/shared';
 import { adviceFor } from './ui/advisor';
 import { Hud, type ListTab } from './ui/Hud';
+import { unitPanelModel, type UnitSelection } from './ui/unitPanel';
+import { PortraitView } from './render/portraitView';
 import { SettingsMenu } from './ui/SettingsMenu';
 import { buildHudModel, NOTICE_SECONDS, NOTICES_VISIBLE } from './ui/hudModel';
 import { NoticeLog } from './ui/notices';
@@ -86,6 +90,12 @@ export class Game {
   private listTab: ListTab = 'creatures';
   /** Menú abierto en la barra de abajo (Q construir, E hechizos, R órdenes), o null. */
   private barMenu: Menu | null = null;
+  /** Criatura o Imp con la ficha abierta (la cámara lo sigue), o null. */
+  private selected: UnitSelection | null = null;
+  /** Zoom de antes de seguir a alguien (se recupera al cerrar la ficha) y zoom con el que se le sigue. */
+  private savedZoom = 0;
+  private followZoom = FOLLOW_ZOOM;
+  private portrait: PortraitView | null = null;
   private wasFull = false;
   private lastFeelTick = -1;
   /** Tipo de cada criatura por id (para nombrar a las que ya no existen cuando llega su aviso). */
@@ -190,7 +200,12 @@ export class Game {
         this.input.pointerDown(t, button, shift, unit);
       },
       up: (t) => this.input.pointerUp(t),
-      wheel: (dy) => (this.camera = applyWheel(this.camera, dy)),
+      wheel: (dy) => {
+        // Siguiendo a una criatura, la rueda cambia lo cerca que se la sigue.
+        if (this.selected)
+          this.followZoom = applyWheel({ ...this.camera, zoom: this.followZoom }, dy).zoom;
+        else this.camera = applyWheel(this.camera, dy);
+      },
       key: (k) => this.onKey(k),
     });
 
@@ -238,6 +253,7 @@ export class Game {
         dt / 1000,
         this.data.map,
       );
+      this.followSelected(dt / 1000);
       this.input.pump();
       this.updateHud();
       this.updateMinimap();
@@ -394,6 +410,7 @@ export class Game {
       this.input.tool,
       this.notices.active(state.tick),
     );
+    const unit = unitPanelModel(state, this.data, this.me, this.selected);
     renderUi(
       Hud({
         model,
@@ -413,23 +430,22 @@ export class Game {
         // Clic en la lista: la recoge (solo las propias; la simulación también lo exige).
         onPickCreature: (id) => this.input.pickUpCreature(id),
         onCancelRally: () => this.input.cancelRally(),
-        onLocateCreature: (id) => {
-          const c = state.creatures.find((k) => k.id === id && k.owner === this.me);
-          if (c) this.camera = centerOn(this.camera, { x: Math.floor(c.x), y: Math.floor(c.y) });
-        },
+        // La mira de la lista abre la ficha y la cámara la sigue de cerca.
+        onLocateCreature: (id) => this.selectUnit({ kind: 'creature', id }),
         listTab: this.listTab,
         onListTab: (tab) => {
           this.listTab = tab;
           this.hudKey = '';
         },
         onPickImp: (id) => this.input.pickUpImp(id),
-        onLocateImp: (id) => {
-          const i = state.imps.find((k) => k.id === id && k.owner === this.me);
-          if (i) this.camera = centerOn(this.camera, { x: Math.floor(i.x), y: Math.floor(i.y) });
-        },
+        onLocateImp: (id) => this.selectUnit({ kind: 'imp', id }),
+        unit,
+        onCloseUnit: () => this.clearSelection(),
+        portraitRef: this.portraitRef,
       }),
       this.hudHost,
     );
+    if (unit) this.portrait?.show(unit.kind, unit.type, unit.owner, unit.id);
   }
 
   /** Lo que se dibuja bajo el cursor; si no hay nada, los fantasmas de las órdenes en red que aún no se reflejan. */
@@ -569,6 +585,7 @@ export class Game {
       // Esc cierra los ajustes; si no, suelta la herramienta (vuelve a excavar), luego retrocede un menú de la barra y,
       // si no queda nada que cancelar, abre los ajustes.
       if (this.settingsOpen) this.closeSettings();
+      else if (this.selected) this.clearSelection();
       else if (this.input.tool.kind !== 'dig') this.input.setTool({ kind: 'dig' });
       else if (this.barMenu) this.setMenu(parentMenu(this.barMenu));
       else this.openSettings();
@@ -582,6 +599,52 @@ export class Game {
     else if (action.type === 'debug') this.debugAction(action.what);
     else if (action.type === 'speed') this.changeSpeed(action.step);
   }
+
+  /** Abre la ficha de una criatura o Imp propio y hace que la cámara lo siga de cerca. */
+  private selectUnit(sel: UnitSelection): void {
+    if (!this.selected) this.savedZoom = this.camera.zoom;
+    this.selected = sel;
+    this.followZoom = FOLLOW_ZOOM;
+    this.hudKey = '';
+  }
+
+  /** Cierra la ficha: la cámara deja de seguir y vuelve al zoom de antes. */
+  private clearSelection(): void {
+    if (!this.selected) return;
+    this.selected = null;
+    this.camera = { ...this.camera, zoom: this.savedZoom };
+    this.hudKey = '';
+  }
+
+  /** Cada frame: la cámara sigue a la unidad seleccionada; si ya no está (murió, se fue), se cierra su ficha. */
+  private followSelected(dtSeconds: number): void {
+    const sel = this.selected;
+    if (!sel) return;
+    const { state } = this.sandbox;
+    const u =
+      sel.kind === 'imp'
+        ? state.imps.find((k) => k.id === sel.id && k.owner === this.me)
+        : state.creatures.find((k) => k.id === sel.id && k.owner === this.me);
+    if (!u) {
+      this.clearSelection();
+      return;
+    }
+    this.camera = followCamera(this.camera, u.x, u.y, this.followZoom, dtSeconds);
+  }
+
+  /** El HUD monta (o quita) el lienzo del retrato: se crea su motor sobre él. */
+  private readonly portraitRef = (el: HTMLCanvasElement | null): void => {
+    if (el && this.portrait?.canvas === el) return;
+    this.portrait?.dispose();
+    this.portrait = null;
+    if (el) {
+      try {
+        this.portrait = new PortraitView(el);
+      } catch {
+        // Sin WebGL para un segundo lienzo: la ficha sale sin retrato.
+      }
+    }
+  };
 
   /** Abre, cambia o cierra el menú de la barra de abajo. */
   private setMenu(menu: Menu | null): void {

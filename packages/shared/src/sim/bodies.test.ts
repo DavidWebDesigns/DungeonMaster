@@ -194,7 +194,7 @@ describe('Cámara de tortura: las enemigas derrotadas se convierten o mueren', (
   it('con probabilidad 1 se convierte en aliada, con el 30 % de la vida y el nuevo dueño', () => {
     const { state, data, e, rules } = enemy(1);
     const events: SimEvent[] = [];
-    for (let n = 0; n < 500 && e.owner === 2; n++) events.push(...step(state, data));
+    for (let n = 0; n < 1500 && e.owner === 2; n++) events.push(...step(state, data));
     expect(e.owner).toBe(1);
     expect(isDowned(e)).toBe(false);
     expect(e.hp).toBeGreaterThanOrEqual(Math.round(creatureMaxHp(rules, e) * 0.3));
@@ -210,7 +210,7 @@ describe('Cámara de tortura: las enemigas derrotadas se convierten o mueren', (
     state.players[0]!.gold = 100;
     const wage = creatureWage(rules, e);
     const events: SimEvent[] = [];
-    for (let n = 0; n < 500 && state.creatures.includes(e); n++) events.push(...step(state, data));
+    for (let n = 0; n < 1500 && state.creatures.includes(e); n++) events.push(...step(state, data));
     expect(state.creatures.includes(e)).toBe(false);
     const tortured = kinds(events, 'creatureTortured');
     expect(tortured).toEqual([
@@ -229,8 +229,30 @@ describe('Cámara de tortura: las enemigas derrotadas se convierten o mueren', (
     w.data.global.maxCreaturesPerPlayer = 0;
     const e = spawn(w.state, w.data, 2, 'goblin', 9.5, 14.5);
     defeat(w.state, w.data, e);
-    run(w.state, w.data, 500);
+    run(w.state, w.data, 1500);
     expect(w.state.creatures.includes(e)).toBe(false);
+  });
+
+  it('antes pasa un minuto prisionera en la Cámara: sigue derrotada, nadie se la lleva y no muere', () => {
+    const { state, data, e } = enemy(1);
+    const events: SimEvent[] = [];
+    for (let n = 0; n < 500 && e.prisonerOf === 0; n++) events.push(...step(state, data));
+    expect(e.prisonerOf).toBe(1);
+    const jailed = kinds(events, 'creatureImprisoned');
+    expect(jailed).toEqual([
+      expect.objectContaining({ playerId: 1, victimOwner: 2, creatureId: e.id, seconds: 60 }),
+    ]);
+    const room = state.rooms.find(
+      (r) => r.id === state.roomAt[Math.floor(e.y) * state.width + Math.floor(e.x)],
+    );
+    expect(room?.type).toBe('tortureChamber');
+    run(state, data, 590);
+    expect(e.owner).toBe(2);
+    expect(isDowned(e)).toBe(true);
+    expect(state.tasks.some((t) => t.kind === 'rescue' && t.bodyId === e.id)).toBe(false);
+    run(state, data, 20);
+    expect(e.owner).toBe(1);
+    expect(e.prisonerOf).toBe(0);
   });
 
   it('sin Cámara de tortura no se la llevan; y las propias no van a la Cámara sino a la Guarida', () => {
@@ -244,7 +266,7 @@ describe('Cámara de tortura: las enemigas derrotadas se convierten o mueren', (
   it('el reparto es determinista: misma semilla, mismo resultado', () => {
     const out = () => {
       const { state, data, e } = enemy(0.5);
-      run(state, data, 500);
+      run(state, data, 1500);
       return [e.owner, state.creatures.includes(e), state.rng];
     };
     expect(out()).toEqual(out());

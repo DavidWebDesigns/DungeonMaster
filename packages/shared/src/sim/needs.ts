@@ -51,7 +51,10 @@ export function tickPassiveRegen(state: MatchState, rules: Rules): void {
     if (bonus) {
       const roomId = state.roomAt[tileOfPosition(state, c.x, c.y)];
       const room = roomId ? state.rooms.find((r) => r.id === roomId) : undefined;
-      if (room && room.type === bonus.room && room.owner === c.owner) rate *= bonus.multiplier;
+      const onRoom = !!room && room.type === bonus.room && room.owner === c.owner;
+      // Solo en su sala (el Esqueleto se cura paseando por el Cementerio).
+      if (regen.effect.roomOnly && !onRoom) continue;
+      if (onRoom) rate *= bonus.multiplier;
     }
     c.hp = Math.min(maxHp, c.hp + maxHp * rate * rules.dt);
   }

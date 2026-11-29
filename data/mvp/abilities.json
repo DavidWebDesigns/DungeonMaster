@@ -107,7 +107,11 @@
     "effect": {
       "type": "regen",
       "hpFractionPerSecond": 0.01,
-      "roomBonus": { "room": "graveyard", "multiplier": 3 }
+      "roomBonus": {
+        "room": "graveyard",
+        "multiplier": 3
+      },
+      "roomOnly": true
     }
   },
   {

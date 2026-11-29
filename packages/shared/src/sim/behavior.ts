@@ -28,7 +28,7 @@ import {
 import { goldRoom } from './economy';
 import { tileIndex, tileOfPosition } from './grid';
 import { moveAlongPath } from './movement';
-import { isStunned, walkableFor } from './abilities';
+import { isStunned, passive, walkableFor } from './abilities';
 import { doorBlocks, enemyDoorAt } from './doors';
 import { findPath } from './pathfinding';
 import { nextFloat, nextInt } from './rng';
@@ -283,6 +283,15 @@ export function stopCreature(c: Creature): void {
 
 /** Tile propio al azar a menos de `wanderRadius` de la criatura, o -1 si no hay. */
 function pickWanderTile(state: MatchState, rules: Rules, c: Creature): number {
+  // Herida y con una regeneración que solo funciona en su sala (el Esqueleto): pasea por esa sala.
+  const regen = passive(rules, c, 'regen');
+  const room = regen?.effect.roomOnly ? regen.effect.roomBonus?.room : undefined;
+  if (room && c.hp < creatureMaxHp(rules, c)) {
+    const tiles = roomsOf(state, c.owner, room).flatMap((r) => r.tiles);
+    const here = tileIndex(state, Math.floor(c.x), Math.floor(c.y));
+    const options = tiles.filter((t) => t !== here);
+    if (options.length > 0) return options[nextInt(state, options.length)] as number;
+  }
   const r = Math.floor(rules.data.economy.wanderRadius);
   const cx = Math.floor(c.x);
   const cy = Math.floor(c.y);

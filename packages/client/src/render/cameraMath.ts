@@ -229,3 +229,27 @@ export function centerOnAboveHud(cam: CameraState, tile: Point): CameraState {
 export function centerOn(cam: CameraState, tile: Point): CameraState {
   return { ...cam, targetX: tile.x + 0.5, targetZ: tile.y + 0.5 };
 }
+
+/** Zoom con el que la cámara sigue a la criatura seleccionada (cerca, pero sin pegarse del todo). */
+export const FOLLOW_ZOOM = ISO.minZoom * 1.2;
+
+/**
+ * Un paso de la cámara que sigue a algo en (x, z): el centro y el zoom se acercan a los de destino de forma suave
+ * (más rápido cuanto más tiempo pasa), sin pasarse.
+ */
+export function followCamera(
+  cam: CameraState,
+  x: number,
+  z: number,
+  zoom: number,
+  dtSeconds: number,
+): CameraState {
+  const k = 1 - Math.exp(-Math.max(0, dtSeconds) * 6);
+  const target = Math.max(ISO.minZoom, Math.min(ISO.maxZoom, zoom));
+  return {
+    ...cam,
+    targetX: cam.targetX + (x - cam.targetX) * k,
+    targetZ: cam.targetZ + (z - cam.targetZ) * k,
+    zoom: cam.zoom + (target - cam.zoom) * k,
+  };
+}

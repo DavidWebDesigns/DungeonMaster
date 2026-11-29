@@ -88,7 +88,17 @@ describe('vistas por jugador: lo que se ve', () => {
     const delta = computeDelta(state, d, 1, new ClientKnowledge(64 * 64));
     const rec = (id: number) => delta.set![`c:${id}`]!;
     expect(rec(mine.id)).toMatchObject({ m: 77, hu: 33 });
-    expect(Object.keys(rec(enemy.id)).sort()).toEqual(['dn', 'h', 'l', 'o', 'pz', 't', 'x', 'y']);
+    expect(Object.keys(rec(enemy.id)).sort()).toEqual([
+      'dn',
+      'h',
+      'l',
+      'o',
+      'pr',
+      'pz',
+      't',
+      'x',
+      'y',
+    ]);
     void f;
   });
 
