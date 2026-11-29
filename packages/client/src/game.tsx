@@ -542,7 +542,9 @@ export class Game {
 
   private onKey(key: string): void {
     this.audio.unlock();
-    const action = keyAction(key, this.data);
+    const me = this.sandbox.state.players.find((p) => p.id === this.me);
+    const rallyActive = !!me && me.rallyTile >= 0 && this.sandbox.state.tick < me.rallyUntil;
+    const action = keyAction(key, this.data, { rallyActive });
     this.camera = applyRotateKey(this.camera, key);
     if (!action) return;
     if (action.type === 'tool') this.input.setTool(action.tool);

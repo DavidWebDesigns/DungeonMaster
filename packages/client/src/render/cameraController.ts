@@ -61,7 +61,7 @@ export function applyWheel(cam: CameraState, deltaY: number): CameraState {
   );
 }
 
-/** Z y X giran la cámara en pasos de 90° (Q W E R T quedan para hechizos). */
+/** Z y X giran la cámara en pasos de 90° (Q Y E R T son los hechizos). */
 export function applyRotateKey(cam: CameraState, key: string): CameraState {
   if (key === 'z' || key === 'Z') return rotateCamera(cam, -1);
   if (key === 'x' || key === 'X') return rotateCamera(cam, 1);

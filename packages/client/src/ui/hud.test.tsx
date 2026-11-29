@@ -384,11 +384,11 @@ describe('Hud', () => {
 });
 
 describe('hechizos y fin de partida en el HUD', () => {
-  it('lista los cinco hechizos con su tecla Q W E R T, su coste y a qué se apunta', () => {
+  it('lista los cinco hechizos con su tecla Q Y E R T, su coste y a qué se apunta', () => {
     const m = buildHudModel(fresh().state, data, 1, dig, []);
     expect(m.spells.map((x) => [x.hotkey, x.id, x.cost, x.target])).toEqual([
       ['Q', 'createImp', 300, 'tile'],
-      ['W', 'callToArms', 600, 'tile'],
+      ['Y', 'callToArms', 600, 'tile'],
       ['E', 'haste', 300, 'creature'],
       ['R', 'heal', 400, 'creature'],
       ['T', 'lightning', 500, 'tile'],

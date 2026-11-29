@@ -363,8 +363,20 @@ describe('atajos de teclado', () => {
       expect(keyAction('jkln'[n]!, data)).toEqual({ type: 'tool', tool: { kind: 'trap', trap } }),
     );
     expect(keyAction('0', data)).toEqual({ type: 'tool', tool: { kind: 'build', room: 'casino' } });
-    expect(keyAction('y', data)).toEqual({ type: 'cancelRally' });
+    // Y es la Llamada a las armas; con una en marcha, la cancela.
+    expect(keyAction('y', data)).toEqual({
+      type: 'tool',
+      tool: { kind: 'spell', spell: 'callToArms' },
+    });
+    expect(keyAction('y', data, { rallyActive: true })).toEqual({ type: 'cancelRally' });
     expect(keyAction('ñ', data)).toBeNull();
+  });
+
+  it('W A S D (y sus mayúsculas) no llevan ningún atajo: mueven la cámara', () => {
+    for (const k of ['w', 'a', 's', 'd', 'W', 'A', 'S', 'D']) {
+      expect(keyAction(k, data), k).toBeNull();
+      expect(keyAction(k, data, { rallyActive: true }), k).toBeNull();
+    }
   });
 
   it('el resto de atajos', () => {

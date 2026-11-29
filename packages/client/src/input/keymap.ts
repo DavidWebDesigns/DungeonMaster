@@ -15,10 +15,19 @@ export type KeyAction =
   | { type: 'speed'; step: 1 | -1 };
 
 /**
- * Atajos (docs/PLAN.md 10.2): 1 a 9 y 0 construyen salas, G H J K L N colocan trampas y O I las puertas (básica y reforzada), Q W E R T lanzan los hechizos, Espacio centra en el Corazón.
- * Tab salta a la siguiente criatura propia. M silencia o activa el sonido. P pausa y [ ] cambian la velocidad (solo en partidas locales). F refuerza (nivel 1), V mejora un muro a nivel 2, C reclama, U deshace marcas, Supr vende, Esc vuelve a excavar, B abofetea a la criatura bajo el cursor, Y cancela la Llamada a las armas, Z y X giran la cámara
- * (Q W E R T quedan para hechizos). Las flechas y WASD mueven la cámara y no pasan por aquí.
+ * Atajos (docs/PLAN.md 10.2): 1 a 9 y 0 construyen salas, G H J K L N colocan trampas y O I , . - las puertas y muros,
+ * Q Y E R T lanzan los hechizos (Y es la Llamada a las armas y, con una en marcha, la cancela), Espacio centra en el
+ * Corazón. Tab salta a la siguiente criatura propia. M silencia o activa el sonido. P pausa y [ ] cambian la velocidad
+ * (solo en partidas locales). F refuerza (nivel 1), V mejora un muro a nivel 2, C reclama, U deshace marcas, Supr vende,
+ * Esc vuelve a excavar, B abofetea a la criatura bajo el cursor, Z y X giran la cámara.
+ * **W A S D no llevan ningún atajo**: mueven la cámara (con las flechas) y no pasan por aquí.
  */
+/** Teclas de los hechizos, en el orden de spells.json. Sin W, que mueve la cámara. */
+export const SPELL_KEYS = ['Q', 'Y', 'E', 'R', 'T'] as const;
+
+/** Teclas que mueven la cámara: ningún atajo puede usarlas. */
+export const CAMERA_KEYS = ['W', 'A', 'S', 'D'] as const;
+
 /** Teclas de las trampas, en el orden de traps.json (las salas usan 1 a 9). */
 export const TRAP_KEYS = ['G', 'H', 'J', 'K', 'L', 'N'] as const;
 
@@ -35,7 +44,12 @@ export const doorHotkey = (index: number): string => DOOR_KEYS[index] ?? '';
 /** Etiqueta de la tecla de la trampa número `index`. */
 export const trapHotkey = (index: number): string => TRAP_KEYS[index] ?? '';
 
-export function keyAction(key: string, data: DataSet): KeyAction | null {
+export function keyAction(
+  key: string,
+  data: DataSet,
+  /** Si hay una Llamada a las armas en marcha (su tecla la cancela en vez de elegirla). */
+  ctx: { rallyActive?: boolean } = {},
+): KeyAction | null {
   const buildable = data.rooms.filter((r) => r.buildable);
   const k = key.length === 1 ? key.toLowerCase() : key;
   if (/^[0-9]$/.test(k)) {
@@ -48,21 +62,19 @@ export function keyAction(key: string, data: DataSet): KeyAction | null {
     const trap = data.traps.filter((t) => t.family !== 'door')[trapIndex];
     return trap ? { type: 'tool', tool: { kind: 'trap', trap: trap.id } } : null;
   }
+  const spellIndex = SPELL_KEYS.findIndex((s) => s.toLowerCase() === k);
+  if (spellIndex >= 0) {
+    const spell = data.spells[spellIndex];
+    if (!spell) return null;
+    if (spell.effect.type === 'rallyPoint' && ctx.rallyActive) return { type: 'cancelRally' };
+    return { type: 'tool', tool: { kind: 'spell', spell: spell.id } };
+  }
   const doorIndex = DOOR_KEYS.findIndex((d) => d.toLowerCase() === k);
   if (doorIndex >= 0) {
     const door = data.traps.filter((t) => t.family === 'door')[doorIndex];
     return door ? { type: 'tool', tool: { kind: 'trap', trap: door.id } } : null;
   }
   switch (k) {
-    case 'q':
-    case 'w':
-    case 'e':
-    case 'r':
-    case 't': {
-      // Q W E R T son los cinco hechizos, en el orden de spells.json.
-      const spell = data.spells['qwert'.indexOf(k)];
-      return spell ? { type: 'tool', tool: { kind: 'spell', spell: spell.id } } : null;
-    }
     case 'f':
       return { type: 'tool', tool: { kind: 'reinforce' } };
     case 'v':
@@ -75,8 +87,6 @@ export function keyAction(key: string, data: DataSet): KeyAction | null {
       return { type: 'tool', tool: { kind: 'sell' } };
     case 'b':
       return { type: 'slap' };
-    case 'y':
-      return { type: 'cancelRally' };
     case 'Escape':
       return { type: 'cancel' };
     case 'z':

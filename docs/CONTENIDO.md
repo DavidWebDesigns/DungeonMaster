@@ -58,7 +58,7 @@ Casi todo es `data/mvp/terrain.json`: un terreno nuevo (al final de la lista, pa
 
 ## Añadir un hechizo
 
-`data/mvp/spells.json` + un efecto en `schemas/spells.ts` y `sim/spells.ts`. Los atajos `Q W E R T` siguen el orden del archivo; el texto de ayuda
+`data/mvp/spells.json` + un efecto en `schemas/spells.ts` y `sim/spells.ts`. Los atajos `Q Y E R T` (`SPELL_KEYS`; nunca W A S D, que mueven la cámara) siguen el orden del archivo; el texto de ayuda
 va en `ui/hudModel.ts` (`SPELL_HINTS`) y la prueba de contenido avisa si falta.
 
 ## Reglas que no cambian

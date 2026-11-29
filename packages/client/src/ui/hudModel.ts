@@ -21,7 +21,7 @@ import {
   type MatchState,
 } from '@dm/shared';
 import type { Tool } from '../input/inputModel';
-import { doorHotkey, roomHotkey, trapHotkey } from '../input/keymap';
+import { doorHotkey, roomHotkey, SPELL_KEYS, trapHotkey } from '../input/keymap';
 import { activityLabel, hpFraction, moodIconOf } from '../render/creatureStyle';
 import type { Notice } from './notices';
 
@@ -361,7 +361,6 @@ export function buildHudModel(
   const traps: TrapButton[] = armed.map((t, i) => trapButton(t, trapHotkey(i)));
   const doors: TrapButton[] = doorDefs.map((t, i) => trapButton(t, doorHotkey(i)));
 
-  const SPELL_KEYS = ['Q', 'W', 'E', 'R', 'T'];
   const SPELL_HINTS: Record<string, string> = {
     createImp: 'Crea un Imp en suelo propio. Cada Imp extra cuesta 50 más.',
     callToArms:

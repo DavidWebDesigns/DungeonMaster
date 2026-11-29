@@ -579,7 +579,7 @@ test('la Llamada a las armas se puede cancelar con el botón o con Y', async ({ 
       return p.rallyTile;
     });
   const cast = async () => {
-    await page.keyboard.press('w'); // Llamada a las armas
+    await page.keyboard.press('y'); // Llamada a las armas
     // Se espera a que el HUD marque el hechizo antes de hacer clic (con la página cargada, el clic podía llegar antes).
     await expect(page.locator('.panel.spells .btn.active')).toContainText('Llamada a las armas');
     const at = await page.evaluate(() =>
