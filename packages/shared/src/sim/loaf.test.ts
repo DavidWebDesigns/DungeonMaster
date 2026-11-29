@@ -17,6 +17,11 @@ function lazyWorld(chance = 1) {
 }
 
 describe('Imps holgazanes', () => {
+  it('holgazanean un 25 % menos que antes (5,625 % al terminar cada tarea, antes 7,5 %)', () => {
+    const { data } = matchAtCorner0();
+    expect(data.global.imps.loaf.chance).toBeCloseTo(0.075 * 0.75, 10);
+  });
+
   it('al terminar una tarea se quedan sin coger trabajo durante el tiempo sorteado', () => {
     const { state, data, imp } = lazyWorld();
     send(state, data, 1, { type: 'dig', tiles: [pt(11, 4)] });

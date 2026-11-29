@@ -258,8 +258,8 @@ describe('el Portal atrae criaturas', () => {
     ).toBe(true);
   });
 
-  it('respeta la reserva de 15 criaturas por Portal', () => {
-    const { state, data } = world(['lair'], undefined, true);
+  it('respeta la reserva de criaturas por Portal', () => {
+    const { state, data } = world(['lair'], (d) => (d.global.portal.reservePerPortal = 15), true);
     const rules = rulesOf(data);
     for (let i = 0; i < 15; i++)
       state.creatures.push(newCreature(state, rules, 1, 'goblin', PORTAL_TILE));

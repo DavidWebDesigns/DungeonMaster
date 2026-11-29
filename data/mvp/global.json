@@ -33,12 +33,12 @@
   "imps": {
     "start": 4,
     "max": 12,
-    "loaf": { "chance": 0.075, "minSeconds": 5, "maxSeconds": 15, "speedFactor": 0.4 }
+    "loaf": { "chance": 0.05625, "minSeconds": 5, "maxSeconds": 15, "speedFactor": 0.4 }
   },
-  "maxCreaturesPerPlayer": 20,
+  "maxCreaturesPerPlayer": 99,
   "heart": { "hp": 8000, "size": 3 },
   "roomTileHp": 1000,
-  "portal": { "attractIntervalSeconds": 25, "reservePerPortal": 15 },
+  "portal": { "attractIntervalSeconds": 25, "reservePerPortal": 99 },
   "work": {
     "claimSeconds": 1.5,
     "enemyClaimSeconds": 3,

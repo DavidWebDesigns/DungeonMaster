@@ -367,6 +367,14 @@ describe('población y máximo actual', () => {
     data.global.maxCreaturesPerPlayer = 5;
     expect(populationOf(state, rulesOf(data), 1).max).toBe(5);
   });
+
+  it('el tope de criaturas es 99 y un solo Portal basta para llegar a él (sin camas que limiten)', () => {
+    const { state, data } = world(['lair', 'library', 'graveyard']);
+    const p = populationOf(state, rulesOf(data), 1);
+    expect(p.globalCap).toBe(99);
+    expect(p.portalCap).toBeGreaterThanOrEqual(99);
+    expect(p.max).toBe(99);
+  });
 });
 
 describe('el Portal sortea según el tamaño de las salas', () => {
