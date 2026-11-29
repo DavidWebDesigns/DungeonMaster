@@ -106,6 +106,8 @@ export class Renderer {
     fog = false,
     /** Criatura propia bajo el cursor: se dibuja resaltada. */
     hoverUnit: { kind: 'creature' | 'imp'; id: number } | null = null,
+    /** Criatura con la ficha abierta. */
+    selectedId: number | null = null,
   ): void {
     const pose = cameraPose(cam);
     this.camera.position.set(...pose.position);
@@ -140,6 +142,7 @@ export class Renderer {
       this.visible,
       this.localPlayer,
       hoverUnit,
+      selectedId,
     );
     this.overlay.set(preview, this.styles.styles);
     this.cracks.setTiles(

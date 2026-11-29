@@ -3,6 +3,8 @@ import {
   BRICK_ROWS,
   claimMarkPixels,
   dirtPixels,
+  earthPixels,
+  isCornerBrick,
   meanLevel,
   roughStonePixels,
   stoneBrickPixels,
@@ -18,6 +20,7 @@ describe('texturas del terreno', () => {
     losas: stoneBrickPixels(),
     roca: roughStonePixels(),
     tierra: dirtPixels(),
+    muro: earthPixels(),
   };
 
   it('son grises claros y opacos: aclaran u oscurecen poco el color de cada tile', () => {
@@ -54,25 +57,59 @@ describe('texturas del terreno', () => {
     let joint = 0;
     let face = 0;
     for (let x = 0; x < S; x++) {
-      joint += red(px, x, rowH);
-      face += red(px, x, rowH / 2);
+      joint += red(px, x, Math.floor(rowH));
+      face += red(px, x, Math.floor(rowH / 2));
     }
     expect(joint / S).toBeLessThan((face / S) * 0.6);
   });
 
-  it('las marcas del dueño son blancas con transparencia: rombo en el centro, esquinas marcadas y el resto libre', () => {
+  it('los ladrillos del dueño son solo los de las cuatro esquinas, opacos y con relieve; el resto, transparente', () => {
     const px = claimMarkPixels();
-    expect(alpha(px, S / 2, S / 2)).toBeGreaterThan(150);
-    // Sobre el contorno del rombo (a un 20 % del tamaño del centro).
-    expect(alpha(px, S / 2 + Math.round(S * 0.2), S / 2)).toBeGreaterThan(150);
-    // Escuadra de la esquina superior izquierda.
-    expect(alpha(px, Math.round(S * 0.1), Math.round(S * 0.06))).toBeGreaterThan(120);
-    // Entre el rombo y el borde no hay nada.
-    expect(alpha(px, Math.round(S * 0.3), Math.round(S * 0.3))).toBe(0);
-    for (let i = 0; i < px.length; i += 4) {
-      expect(px[i]).toBe(255);
-      expect(px[i + 1]).toBe(255);
-      expect(px[i + 2]).toBe(255);
+    // Dentro de los ladrillos de esquina (lejos del mortero).
+    for (const [x, y] of [
+      [8, 8],
+      [S - 9, 8],
+      [8, S - 9],
+      [S - 9, S - 9],
+    ] as const) {
+      expect(isCornerBrick(x, y), `${x},${y}`).toBe(true);
+      expect(alpha(px, x, y), `${x},${y}`).toBe(255);
+    }
+    // El centro y los ladrillos de en medio, nada.
+    expect(alpha(px, S / 2, S / 2)).toBe(0);
+    expect(alpha(px, S / 2, 8)).toBe(0);
+    expect(alpha(px, 8, S / 2)).toBe(0);
+    // Con relieve: no todos los píxeles opacos son iguales.
+    const values = new Set<number>();
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 255) values.add(px[i] as number);
+    expect(values.size).toBeGreaterThan(10);
+  });
+
+  it('los ladrillos de esquina casan con los del tile vecino: el de la izquierda sigue en el de la derecha', () => {
+    // El ladrillo de esquina partido por el borde vertical: misma fila a ambos lados del borde.
+    for (const y of [4, 10, S - 10, S - 4]) {
+      expect(isCornerBrick(S - 2, y)).toBe(true);
+      expect(isCornerBrick(1, y)).toBe(true);
+    }
+    // Y por el borde horizontal: arriba y abajo del borde también es esquina (bloque de dos filas).
+    for (const x of [4, S - 4]) {
+      expect(isCornerBrick(x, 1)).toBe(true);
+      expect(isCornerBrick(x, S - 2)).toBe(true);
+    }
+  });
+
+  it('la tierra tiene terrones y grietas: más contraste que una textura lisa y tonos cálidos', () => {
+    for (const px of [earthPixels(), dirtPixels()]) {
+      let min = 255;
+      let max = 0;
+      let warm = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        min = Math.min(min, px[i] as number);
+        max = Math.max(max, px[i] as number);
+        if ((px[i] as number) >= (px[i + 2] as number)) warm++;
+      }
+      expect(max - min).toBeGreaterThan(90);
+      expect(warm / (px.length / 4)).toBeGreaterThan(0.8);
     }
   });
 });

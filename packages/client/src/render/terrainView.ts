@@ -1,6 +1,6 @@
 /**
  * Dibuja el terreno: un cubo por tipo de superficie (roca, losas, tierra, liso) con una instancia por tile (thin
- * instances), con altura y color por tile y su textura. Encima del suelo reclamado, una lámina con las marcas del
+ * instances), con altura y color por tile y su textura. Encima del suelo reclamado, una lámina con los ladrillos de esquina del
  * dueño en su color. Solo reescribe los tiles que cambian.
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
@@ -16,6 +16,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import {
   claimMarkPixels,
   dirtPixels,
+  earthPixels,
   roughStonePixels,
   stoneBrickPixels,
   TEXTURE_SIZE,
@@ -23,7 +24,7 @@ import {
 import { InstanceSlots } from './instanceSlots';
 import type { Surface, TileStyle } from './tileStyle';
 
-const SURFACES: readonly Surface[] = ['rough', 'brick', 'dirt', 'plain'];
+const SURFACES: readonly Surface[] = ['rough', 'earth', 'brick', 'dirt', 'plain'];
 
 /** Altura de la lámina de marcas sobre el suelo (evita que parpadee con él). */
 const MARK_LIFT = 0.004;
@@ -54,7 +55,7 @@ function texture(scene: Scene, name: string, pixels: Uint8Array): RawTexture {
 export class TerrainView {
   /** El cubo de cada superficie (el de la roca primero). */
   readonly meshes: Mesh[];
-  /** Lámina con las marcas del dueño sobre el suelo reclamado. */
+  /** Lámina con los ladrillos de esquina del dueño sobre el suelo reclamado. */
   readonly marks: Mesh;
   private readonly layers: Record<Surface, Layer>;
   private readonly markLayer: Layer;
@@ -67,6 +68,7 @@ export class TerrainView {
     const total = width * height;
     const pixels: Record<Surface, Uint8Array | null> = {
       rough: roughStonePixels(),
+      earth: earthPixels(),
       brick: stoneBrickPixels(),
       dirt: dirtPixels(),
       plain: null,
@@ -97,7 +99,7 @@ export class TerrainView {
     const markMat = new StandardMaterial('claimMarkMat', scene);
     markMat.diffuseColor = new Color3(1, 1, 1);
     markMat.specularColor = new Color3(0, 0, 0);
-    // Un poco de brillo propio: las marcas se leen aunque la sala esté en penumbra.
+    // Un poco de brillo propio: los ladrillos del dueño se leen aunque haya penumbra.
     markMat.emissiveColor = new Color3(0.25, 0.25, 0.25);
     const markTex = texture(scene, 'claimMarkTex', claimMarkPixels());
     markTex.hasAlpha = true;

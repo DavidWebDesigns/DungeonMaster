@@ -55,9 +55,32 @@ function put(out: Uint8Array, i: number, r: number, g: number, b: number, a = 1)
   out[i * 4 + 3] = Math.round(clamp01(a) * 255);
 }
 
-/** Filas de ladrillos por tile y ladrillos por fila (aparejo a soga: cada fila desplazada medio ladrillo). */
-export const BRICK_ROWS = 4;
+/**
+ * Filas de ladrillos por tile y ladrillos por fila. Aparejo a soga: las filas pares van desplazadas medio ladrillo, así
+ * que la primera y la última fila (las dos pares) tienen un ladrillo partido justo en las esquinas del tile. Junto con
+ * los de los tiles vecinos forman un bloque de ladrillos alrededor de cada esquina: esos se pintan del color del dueño.
+ */
+export const BRICK_ROWS = 5;
 export const BRICKS_PER_ROW = 2;
+
+/** Dónde cae un píxel en el aparejo: fila, ladrillo y distancia (en píxeles) al borde de su ladrillo. */
+function brickAt(x: number, y: number, size: number) {
+  const rowH = size / BRICK_ROWS;
+  const brickW = size / BRICKS_PER_ROW;
+  const row = Math.min(BRICK_ROWS - 1, Math.floor(y / rowH));
+  const offset = row % 2 === 0 ? brickW / 2 : 0;
+  const bx = (x + offset) % size;
+  const col = Math.floor(bx / brickW);
+  const lx = bx - col * brickW;
+  const ly = y - row * rowH;
+  return { row, col, lx, ly, rowH, brickW };
+}
+
+/** ¿Es este píxel parte de un ladrillo de esquina (los que llevan el color del dueño)? */
+export function isCornerBrick(x: number, y: number, size = TEXTURE_SIZE): boolean {
+  const b = brickAt(x, y, size);
+  return (b.row === 0 || b.row === BRICK_ROWS - 1) && b.col === 0;
+}
 
 /**
  * Losas de piedra en aparejo a soga: cada losa con su tono, bisel claro arriba y oscuro abajo, juntas de mortero
@@ -65,18 +88,11 @@ export const BRICKS_PER_ROW = 2;
  */
 export function stoneBrickPixels(size = TEXTURE_SIZE): Uint8Array {
   const out = new Uint8Array(size * size * 4);
-  const rowH = size / BRICK_ROWS;
-  const brickW = size / BRICKS_PER_ROW;
   const mortar = Math.max(2, Math.round(size / 48));
   for (let y = 0; y < size; y++) {
-    const row = Math.floor(y / rowH);
-    const offset = row % 2 === 1 ? brickW / 2 : 0;
     for (let x = 0; x < size; x++) {
-      const bx = (x + offset) % size;
-      const col = Math.floor(bx / brickW);
+      const { row, col, lx, ly, rowH, brickW } = brickAt(x, y, size);
       // Distancia al borde de la losa, en píxeles.
-      const lx = bx - col * brickW;
-      const ly = y - row * rowH;
       const edge = Math.min(lx, brickW - lx, ly, rowH - ly);
       const grain = fbm(x, y, size, 8, 3);
       const i = y * size + x;
@@ -105,34 +121,18 @@ export function stoneBrickPixels(size = TEXTURE_SIZE): Uint8Array {
 }
 
 /**
- * Marcas del dueño sobre el suelo reclamado: un rombo grabado con un punto en el centro y escuadras en las esquinas.
- * Blancas con transparencia: el color del jugador lo pone cada tile.
+ * Ladrillos del dueño sobre el suelo reclamado: solo los ladrillos de las esquinas, con el mismo relieve que las losas
+ * (algo más claros) y opacos; el resto, transparente. El color del jugador lo pone cada tile.
  */
 export function claimMarkPixels(size = TEXTURE_SIZE): Uint8Array {
+  const bricks = stoneBrickPixels(size);
   const out = new Uint8Array(size * size * 4);
-  const c = size / 2;
-  const line = size / 40;
-  const soft = (d: number, w: number) => clamp01(1 - (d - w) / 1.2);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const px = x + 0.5;
-      const py = y + 0.5;
-      // Rombo: contorno y punto central.
-      const d = Math.abs(px - c) + Math.abs(py - c);
-      const outer = soft(Math.abs(d - size * 0.2), line);
-      const dot = soft(d, size * 0.045);
-      // Escuadras en las esquinas: dos trazos cortos pegados al borde de cada esquina.
-      const ex = Math.min(px, size - px);
-      const ey = Math.min(py, size - py);
-      const arm = size * 0.16;
-      const inset = size * 0.06;
-      const corner =
-        (ex < arm && ey >= inset - line && ey <= inset + line && ex >= inset - line) ||
-        (ey < arm && ex >= inset - line && ex <= inset + line && ey >= inset - line)
-          ? 0.7
-          : 0;
-      const a = Math.max(outer, dot, corner);
-      put(out, y * size + x, 1, 1, 1, a * 0.8);
+      const i = y * size + x;
+      if (!isCornerBrick(x, y, size)) continue;
+      const v = Math.min(1, ((bricks[i * 4] as number) / 255) * 1.12);
+      put(out, i, v, v, v, 1);
     }
   }
   return out;
@@ -154,32 +154,105 @@ export function roughStonePixels(size = TEXTURE_SIZE): Uint8Array {
   return out;
 }
 
-/** Suelo de tierra sin reclamar: grano fino y guijarros sueltos. */
-export function dirtPixels(size = TEXTURE_SIZE): Uint8Array {
+/**
+ * Celdas de Worley que se repiten en el tile: para cada píxel, la distancia al centro de celda más cercano (f1), al
+ * segundo (f2) y el id de su celda. Sirve para terrones (celdas) y grietas (donde f2 − f1 es pequeño).
+ */
+function worley(px: number, py: number, size: number, cells: number, seed: number) {
+  const cs = size / cells;
+  const gx = Math.floor(px / cs);
+  const gy = Math.floor(py / cs);
+  let f1 = Infinity;
+  let f2 = Infinity;
+  let id = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const ix = gx + dx;
+      const iy = gy + dy;
+      const wx = ((ix % cells) + cells) % cells;
+      const wy = ((iy % cells) + cells) % cells;
+      const ox = (ix + 0.15 + hash(wx, wy, seed) * 0.7) * cs;
+      const oy = (iy + 0.15 + hash(wx, wy, seed + 1) * 0.7) * cs;
+      const d = Math.hypot(px - ox, py - oy);
+      if (d < f1) {
+        f2 = f1;
+        f1 = d;
+        id = wy * cells + wx;
+        cx = ox;
+        cy = oy;
+      } else if (d < f2) f2 = d;
+    }
+  return { f1: f1 / cs, f2: f2 / cs, id, cx, cy };
+}
+
+/**
+ * Tierra: terrones de distinto tono con luz por arriba y sombra por abajo, grietas oscuras entre ellos, grano fino,
+ * piedrecitas y alguna raíz. `relief` (0 a 1) marca cuánto se notan los terrones (los muros más; el suelo menos).
+ */
+function soilPixels(size: number, cells: number, relief: number, seed: number): Uint8Array {
   const out = new Uint8Array(size * size * 4);
-  const cells = 10;
-  const cell = size / cells;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const n = fbm(x, y, size, 6, 41);
-      const fine = hash(x, y, 43);
-      // Un guijarro por celda (a veces ninguno), redondo y algo más claro.
-      const cx = Math.floor(x / cell);
-      const cy = Math.floor(y / cell);
+      const px = x + 0.5;
+      const py = y + 0.5;
+      const big = fbm(x, y, size, 3, seed);
+      const mid = fbm(x, y, size, 9, seed + 3);
+      const grain = hash(x, y, seed + 5);
+      const w = worley(px, py, size, cells, seed + 7);
+      // Tono propio de cada terrón y relieve: claro hacia arriba a la izquierda, oscuro abajo a la derecha.
+      const clod = (hash(w.id, 0, seed + 11) - 0.5) * 0.16;
+      const cs = size / cells;
+      const lit = (w.cx - px + (w.cy - py)) / (cs * 1.4);
+      const dome = (1 - Math.min(1, w.f1 * 1.6)) * 0.08;
+      // Grietas entre terrones.
+      const gap = w.f2 - w.f1;
+      const crack = gap < 0.08 ? -0.3 * (1 - gap / 0.08) : 0;
+      // Piedrecitas: unas pocas manchas claras y frías, con borde oscuro.
+      const pw = worley(px, py, size, cells * 2, seed + 13);
       let pebble = 0;
-      if (hash(cx, cy, 47) > 0.55) {
-        const ox = (cx + 0.25 + hash(cx, cy, 53) * 0.5) * cell;
-        const oy = (cy + 0.25 + hash(cx, cy, 59) * 0.5) * cell;
-        const r = cell * (0.16 + hash(cx, cy, 61) * 0.18);
-        const dist = Math.hypot(x + 0.5 - ox, y + 0.5 - oy);
-        if (dist < r) pebble = 0.14 - (dist / r) * 0.08;
-        else if (dist < r + 1.5) pebble = -0.08;
+      let cold = 0;
+      if (hash(pw.id, 1, seed + 17) > 0.82) {
+        const r = 0.18 + hash(pw.id, 2, seed + 17) * 0.12;
+        if (pw.f1 < r) {
+          pebble = 0.16 - (pw.f1 / r) * 0.1;
+          cold = 0.12;
+        } else if (pw.f1 < r + 0.06) pebble = -0.12;
       }
-      const v = 0.72 + (n - 0.5) * 0.3 + (fine - 0.5) * 0.08 + pebble;
-      put(out, y * size + x, v, v * 0.97, v * 0.92);
+      // Raíces: líneas finas y oscuras donde un ruido cruza un valor.
+      const rootN = fbm(x, y, size, 5, seed + 19);
+      const root = Math.abs(rootN - 0.52) < 0.008 && big > 0.5 ? -0.16 : 0;
+      const v =
+        0.7 +
+        (big - 0.5) * 0.34 +
+        (mid - 0.5) * 0.16 +
+        (grain - 0.5) * 0.09 +
+        relief * (clod + lit * 0.07 + dome) +
+        relief * crack +
+        pebble +
+        root;
+      // Las piedras tiran a gris (menos rojo); la tierra, a cálido.
+      put(
+        out,
+        y * size + x,
+        v * (1 - cold * 0.6),
+        v * (0.97 - cold * 0.1),
+        v * (0.9 + cold * 0.25),
+      );
     }
   }
   return out;
+}
+
+/** Muros de tierra: terrones marcados, grietas y piedras. */
+export function earthPixels(size = TEXTURE_SIZE): Uint8Array {
+  return soilPixels(size, 7, 1, 61);
+}
+
+/** Suelo de tierra sin reclamar: terrones más planos y más pequeños, grano y guijarros. */
+export function dirtPixels(size = TEXTURE_SIZE): Uint8Array {
+  return soilPixels(size, 11, 0.55, 41);
 }
 
 /** Brillo medio de una textura (canal rojo, 0 a 1): sirve para comprobar que no oscurece de más el color del tile. */

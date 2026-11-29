@@ -45,7 +45,7 @@ describe('styleForTile', () => {
     expect(dig.color).not.toEqual(reinforce.color);
   });
 
-  it('el suelo reclamado son losas con las marcas del color de su dueño; el resto no lleva marcas', () => {
+  it('el suelo reclamado son losas con ladrillos de esquina del color de su dueño; el resto no los lleva', () => {
     const s = fresh();
     const tile = at(s, 11, 4);
     s.terrain[tile] = data.terrain.findIndex((t) => t.id === 'neutralFloor');
@@ -60,10 +60,10 @@ describe('styleForTile', () => {
     // En la niebla, las marcas se oscurecen igual que el suelo.
     const dim = styleForTile(s, data, tile, undefined, 0.5).mark!;
     expect(dim[0]).toBeCloseTo(playerColor(2)[0] * 0.5);
-    // Las salas son losas sin marcas (llevan su color); los muros, roca; el agua y la lava, lisas.
+    // Las salas son losas sin ladrillos del dueño (llevan su color); los muros de tierra, terrones.
     const heart = styleForTile(s, data, at(s, 4, 4), undefined);
     expect(heart).toMatchObject({ surface: 'brick', mark: null });
-    expect(styleForTile(s, data, at(s, 12, 4), undefined).surface).toBe('rough');
+    expect(styleForTile(s, data, at(s, 12, 4), undefined).surface).toBe('earth');
   });
 
   it('un terreno desconocido sale en magenta para notarlo', () => {

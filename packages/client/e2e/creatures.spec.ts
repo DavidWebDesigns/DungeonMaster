@@ -359,10 +359,10 @@ test('las enemigas sanas no llevan barra; heridas, la llevan en rojo con un marc
         }
       ).renderer.scene;
       return {
-        enemyFrame: scene.getMeshByName(`barFrame${i.enemy}`)?.isEnabled() ?? null,
-        enemyBar: scene.getMeshByName(`barBack${i.enemy}`)?.isEnabled() ?? null,
-        myFrame: scene.getMeshByName(`barFrame${i.mine}`),
-        myBar: scene.getMeshByName(`barBack${i.mine}`)?.isEnabled() ?? null,
+        enemyFrame: scene.getMeshByName(`bar${i.enemy}Frame`)?.isEnabled() ?? null,
+        enemyBar: scene.getMeshByName(`bar${i.enemy}Back`)?.isEnabled() ?? null,
+        myFrame: scene.getMeshByName(`bar${i.mine}Frame`)?.isEnabled() ?? null,
+        myBar: scene.getMeshByName(`bar${i.mine}Back`)?.isEnabled() ?? null,
         enemyMood: scene.getMeshByName(`moodIcon${i.enemy}`)?.isEnabled() ?? null,
       };
     }, ids);
@@ -371,7 +371,7 @@ test('las enemigas sanas no llevan barra; heridas, la llevan en rojo con un marc
   expect(healthy.enemyBar).toBe(false); // sana: nada sobre la cabeza que se confunda con las propias
   expect(healthy.enemyFrame).toBe(false);
   expect(healthy.enemyMood).toBe(false); // ni la bolita de ánimo
-  expect(healthy.myFrame).toBeNull(); // las propias no llevan marco
+  expect(healthy.myFrame).toBe(false); // las propias no llevan marco (salvo la seleccionada)
   expect(healthy.myBar).toBe(false); // y solo enseñan la barra si están heridas
   // Herida: aparece la barra, con su marco.
   await page.evaluate((id) => {
@@ -383,6 +383,12 @@ test('las enemigas sanas no llevan barra; heridas, la llevan en rojo con un marc
   expect(hurt.enemyBar).toBe(true);
   expect(hurt.enemyFrame).toBe(true);
   await page.screenshot({ path: 'test-results/enemybar.png' });
+  // La propia, al abrir su ficha (mira de la lista): barra visible con marco blanco.
+  await page.locator('.creature-row .locate').first().click();
+  await page.waitForTimeout(500);
+  const selected = await read();
+  expect(selected.myBar).toBe(true);
+  expect(selected.myFrame).toBe(true);
 });
 
 test('una criatura derrotada queda aplastada con estrellas, los Imps la llevan a la Guarida y se recupera', async ({

@@ -267,6 +267,7 @@ export class Game {
         hover ? { x: hover.x + 0.5, y: hover.y + 0.5 } : null,
         this.versus && !this.sandbox.debug?.revealMap,
         this.input.hoverUnit,
+        this.selected?.kind === 'creature' ? this.selected.id : null,
       );
       this.updateHover();
       this.updateBuildTag();

@@ -5,14 +5,14 @@
 import type { DataSet, MatchState, TaskKind } from '@dm/shared';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 
-/** Qué textura lleva el tile: roca en bruto, losas de piedra, tierra suelta o liso (agua, lava). */
-export type Surface = 'rough' | 'brick' | 'dirt' | 'plain';
+/** Qué textura lleva el tile: roca en bruto, tierra en terrones, losas de piedra, tierra suelta o liso (agua, lava). */
+export type Surface = 'rough' | 'earth' | 'brick' | 'dirt' | 'plain';
 
 export interface TileStyle {
   height: number;
   color: RGB;
   surface: Surface;
-  /** Color de las marcas del dueño grabadas en el suelo reclamado (ya oscurecido por la niebla), o null. */
+  /** Color de los ladrillos de esquina del dueño en el suelo reclamado (ya oscurecido por la niebla), o null. */
   mark: RGB | null;
 }
 
@@ -23,7 +23,7 @@ type BaseStyle = Omit<TileStyle, 'mark'>;
 // Los colores de los tiles con textura van algo más claros: la textura (gris, media ~0,75) los oscurece.
 const BASE: Readonly<Record<string, BaseStyle>> = {
   solidRock: { height: 1.6, color: [0.21, 0.2, 0.25], surface: 'rough' },
-  earth: { height: WALL, color: [0.56, 0.38, 0.23], surface: 'rough' },
+  earth: { height: WALL, color: [0.58, 0.4, 0.25], surface: 'earth' },
   reinforcedWall: { height: WALL, color: [0.46, 0.48, 0.57], surface: 'brick' },
   // Nivel 2: más oscuro y un poco más alto, para distinguirlo a simple vista.
   reinforcedWall2: { height: 1.15, color: [0.29, 0.31, 0.43], surface: 'brick' },
@@ -80,8 +80,9 @@ export function styleForTile(
       if (room.id % 2 === 0) color = mix(color, [1, 1, 1], 0.12);
     }
   } else if (owner !== 0) {
-    // Suelo reclamado: losas con un leve tinte y las marcas grabadas del color del dueño. Muro reforzado: tinte.
-    color = mix(color, playerColor(owner), def?.walkable ? 0.14 : 0.2);
+    // Suelo reclamado: losas con un tinte muy leve y los ladrillos de las esquinas del color del dueño. Muro
+    // reforzado: tinte.
+    color = mix(color, playerColor(owner), def?.walkable ? 0.07 : 0.2);
     if (def?.walkable) mark = playerColor(owner);
   }
   if (marked) color = mix(color, MARK[marked].color, MARK[marked].amount);

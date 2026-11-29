@@ -41,6 +41,7 @@ import {
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { creatureParts, impParts, trapModelOf, type ModelPart } from './models';
 import { buildModelMesh } from './modelMesh';
+import { makeHpBar, type HpBar } from './hpBar';
 
 function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
   const m = new StandardMaterial(`m${color.join('')}${emissive}`, scene);
@@ -52,6 +53,8 @@ function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
 }
 
 const HOVER_GLOW = new Color3(0.4, 0.4, 0.3);
+/** Marco de la barra de vida de la criatura seleccionada. */
+const SELECTED_FRAME: RGB = [1, 1, 1];
 const NO_GLOW = new Color3(0, 0, 0);
 
 interface ImpMesh {
@@ -68,14 +71,11 @@ interface ImpMesh {
 interface CreatureMesh {
   body: Mesh;
   mood: Mesh;
-  barBack: Mesh;
-  barFill: Mesh;
-  fillMat: StandardMaterial;
+  /** Barra de vida (con marco en las rivales y en la seleccionada). */
+  bar: HpBar;
   moodMat: StandardMaterial;
   /** Símbolo de enemigo (solo en las unidades rivales). */
   mark?: Mesh;
-  /** Marco de la barra de vida con el color del dueño (solo en las criaturas rivales). */
-  frame?: Mesh;
   /** Estrellitas de aturdimiento sobre una criatura derrotada (suelta, no cuelga del cuerpo aplastado). */
   stars: Mesh;
   height: number;
@@ -139,6 +139,8 @@ export class EntitiesView {
     visible: Uint8Array | null = null,
     localPlayer = 1,
     hoverUnit: { kind: 'creature' | 'imp'; id: number } | null = null,
+    /** Criatura con la ficha abierta (su barra lleva marco blanco), o null. */
+    selectedId: number | null = null,
   ): void {
     const { state } = sandbox;
     const alive = new Set<number>();
@@ -258,6 +260,7 @@ export class EntitiesView {
       hoverUnit,
       handIndex,
       localPlayer,
+      selectedId,
     );
     for (let i = this.dying.length - 1; i >= 0; i--) {
       const d = this.dying[i]!;
@@ -344,45 +347,16 @@ export class EntitiesView {
     mood.parent = body;
     mood.position.y = look.height / 2 + 0.3 * S;
     mood.isPickable = false;
-    const barBack = CreatePlane(`barBack${id}`, { width: 0.7 * S, height: 0.08 * S }, this.scene);
-    const backMat = new StandardMaterial(`barBackMat${id}`, this.scene);
-    backMat.disableLighting = true;
-    backMat.emissiveColor = new Color3(0.08, 0.06, 0.1);
-    barBack.material = backMat;
-    barBack.billboardMode = BabylonMesh.BILLBOARDMODE_ALL;
-    barBack.parent = body;
-    barBack.position.y = look.height / 2 + 0.12 * S;
-    barBack.renderingGroupId = 2;
-    barBack.isPickable = false;
-    // Las criaturas rivales llevan la barra dentro de un marco del color de su dueño.
-    let frame: Mesh | undefined;
-    const bar = creatureBarOf(owner, localPlayer, 1);
-    if (bar.frame) {
-      const pad = 0.05 * S;
-      frame = CreatePlane(
-        `barFrame${id}`,
-        { width: 0.7 * S + pad * 2, height: 0.08 * S + pad * 2 },
-        this.scene,
-      );
-      const frameMat = new StandardMaterial(`barFrameMat${id}`, this.scene);
-      frameMat.disableLighting = true;
-      frameMat.emissiveColor = new Color3(...bar.frame);
-      frame.material = frameMat;
-      frame.billboardMode = BabylonMesh.BILLBOARDMODE_ALL;
-      frame.parent = body;
-      frame.position.y = look.height / 2 + 0.12 * S;
-      frame.renderingGroupId = 1;
-      frame.isPickable = false;
-    }
-    const fillMat = new StandardMaterial(`barFillMat${id}`, this.scene);
-    fillMat.disableLighting = true;
-    const barFill = CreatePlane(`barFill${id}`, { width: 0.7 * S, height: 0.08 * S }, this.scene);
-    barFill.material = fillMat;
-    barFill.billboardMode = BabylonMesh.BILLBOARDMODE_ALL;
-    barFill.parent = body;
-    barFill.position.y = look.height / 2 + 0.12 * S;
-    barFill.renderingGroupId = 3;
-    barFill.isPickable = false;
+    // Barra de vida: las rivales la llevan dentro de un marco del color de su dueño; la seleccionada, en uno blanco.
+    const bar = makeHpBar(
+      this.scene,
+      `bar${id}`,
+      0.7 * S,
+      0.08 * S,
+      body,
+      look.height / 2 + 0.12 * S,
+    );
+    bar.setFrame(creatureBarOf(owner, localPlayer, 1).frame, false);
     const mark = ownerMarkOf(owner, localPlayer).show
       ? this.makeEnemyMark(`enemyMark${id}`, owner, body, look.height / 2 + 0.55 * S)
       : undefined;
@@ -400,12 +374,9 @@ export class EntitiesView {
     return {
       body,
       mood,
-      barBack,
-      barFill,
-      fillMat,
+      bar,
       moodMat,
       mark,
-      frame,
       stars,
       height: look.height,
       glowMat,
@@ -423,6 +394,7 @@ export class EntitiesView {
     hoverUnit: { kind: 'creature' | 'imp'; id: number } | null,
     handIndex: Map<string, number>,
     localPlayer: number,
+    selectedId: number | null,
   ): void {
     const { state } = sandbox;
     const rules = rulesOf(data);
@@ -490,14 +462,13 @@ export class EntitiesView {
       }
       const frac = hpFraction(c, creatureMaxHp(rules, c));
       const bar = creatureBarOf(c.owner, localPlayer, frac);
-      const showBar = bar.show && !downed;
-      m.barBack.setEnabled(showBar);
-      m.barFill.setEnabled(showBar);
-      m.frame?.setEnabled(showBar);
+      // La criatura con la ficha abierta: barra siempre visible, con marco blanco y un halo suave.
+      const selected = selectedId === c.id;
+      const showBar = (bar.show || selected) && !downed;
+      m.bar.setVisible(showBar);
       if (showBar) {
-        m.barFill.scaling.x = Math.max(0.001, frac);
-        m.barFill.position.x = -0.35 * S * (1 - frac);
-        m.fillMat.emissiveColor = new Color3(...bar.fill);
+        m.bar.set(frac, bar.fill);
+        m.bar.setFrame(selected ? SELECTED_FRAME : bar.frame, selected);
       }
       m.mood.setEnabled(showsMoodOverHead(c.band, c.owner, localPlayer) && !downed);
       const cloud = moodCloudOf(c.band, timeSeconds);
@@ -511,9 +482,7 @@ export class EntitiesView {
         if (this.anims.takeKilled(id) && m.body.isEnabled()) {
           // Murió a la vista: cae y se desvanece (los modelos que solo salen de la vista desaparecen sin más).
           m.mood.setEnabled(false);
-          m.barBack.setEnabled(false);
-          m.barFill.setEnabled(false);
-          m.frame?.setEnabled(false);
+          m.bar.setVisible(false);
           m.mark?.setEnabled(false);
           m.stars.setEnabled(false);
           this.dying.push({ mesh: m, born: timeSeconds });
@@ -730,9 +699,7 @@ export class EntitiesView {
     {
       mesh: Mesh;
       built: boolean;
-      barBack: Mesh;
-      barFill: Mesh;
-      fillMat: StandardMaterial;
+      bar: HpBar;
       /** Materiales del modelo (propios de esta trampa): translúcidos mientras se construye. */
       mat: StandardMaterial;
       /** Aro dorado de una trampa mejorada a nivel 2 (null hasta que se mejora). */
@@ -784,30 +751,11 @@ export class EntitiesView {
         built.body.parent = mesh;
         const { mat, glowMat } = built;
         mesh.isPickable = false;
-        const barBack = CreatePlane(`trapBarBack${t.id}`, { width: 0.7, height: 0.08 }, this.scene);
-        const backMat = new StandardMaterial(`trapBarBackMat${t.id}`, this.scene);
-        backMat.disableLighting = true;
-        backMat.emissiveColor = new Color3(0.08, 0.06, 0.1);
-        barBack.material = backMat;
-        barBack.billboardMode = BabylonMesh.BILLBOARDMODE_ALL;
-        barBack.parent = mesh;
-        barBack.position.y = model.height + 0.12;
-        barBack.isPickable = false;
-        const fillMat = new StandardMaterial(`trapBarFillMat${t.id}`, this.scene);
-        fillMat.disableLighting = true;
-        const barFill = CreatePlane(`trapBarFill${t.id}`, { width: 0.7, height: 0.08 }, this.scene);
-        barFill.material = fillMat;
-        barFill.billboardMode = BabylonMesh.BILLBOARDMODE_ALL;
-        barFill.parent = mesh;
-        barFill.position.y = model.height + 0.12;
-        barFill.renderingGroupId = 1;
-        barFill.isPickable = false;
+        const bar = makeHpBar(this.scene, `trapBar${t.id}`, 0.7, 0.08, mesh, model.height + 0.12);
         entry = {
           mesh,
           built: !t.built,
-          barBack,
-          barFill,
-          fillMat,
+          bar,
           mat,
           glowMat,
           ring: null,
@@ -837,13 +785,8 @@ export class EntitiesView {
       // Barra de vida: solo si está dañada.
       const maxHp = trapMaxHp(rules, t) || t.hp;
       const frac = hpFraction({ hp: t.hp }, maxHp);
-      entry.barBack.setEnabled(frac < 1 && t.built);
-      entry.barFill.setEnabled(frac < 1 && t.built);
-      if (frac < 1) {
-        entry.barFill.scaling.x = Math.max(0.001, frac);
-        entry.barFill.position.x = -0.35 * (1 - frac);
-        entry.fillMat.emissiveColor = new Color3(...hpColor(frac));
-      }
+      entry.bar.setVisible(frac < 1 && t.built);
+      if (frac < 1) entry.bar.set(frac, hpColor(frac));
       if (entry.built !== t.built) {
         entry.built = t.built;
         // Sin terminar: pequeña y translúcida.
