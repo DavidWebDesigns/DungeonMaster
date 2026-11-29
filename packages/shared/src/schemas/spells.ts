@@ -7,6 +7,8 @@ export const SpellTarget = z.enum(['ownClaimedTile', 'visibleTile', 'ownCreature
 /** Efectos de hechizo del MVP (sección 6.12). Cada uno con sus propios parámetros. */
 export const SpellEffect = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('spawnImp') }),
+  /** Poseer: el jugador controla a la criatura en primera persona hasta salir (sim/possession.ts). */
+  z.strictObject({ type: z.literal('possess') }),
   z.strictObject({ type: z.literal('rallyPoint'), durationSeconds: PositiveNumber }),
   z.strictObject({
     type: z.literal('haste'),
@@ -51,6 +53,8 @@ export const SpellDef = z.strictObject({
   effect: SpellEffect,
   /** En MVP-1 todos están disponibles desde el inicio. */
   availableFromStart: z.boolean(),
+  /** Pide además una sala de ese tipo con al menos ese nivel (Poseer: Templo de nivel 10). */
+  requiresRoomLevel: z.strictObject({ room: Id, minLevel: PositiveInt }).optional(),
 });
 export type SpellDef = z.infer<typeof SpellDef>;
 

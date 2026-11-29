@@ -212,6 +212,20 @@ export function deriveEffects(
       }
       continue;
     }
+    if (e.type === 'roomGold') {
+      if (e.playerId !== localPlayer) continue;
+      burst(e.x, 0.6, e.y, GOLD, 10, 1.4, 2.6, 0.12);
+      out.push({ type: 'floater', x: e.x, y: e.y, text: `+${e.amount} oro`, color: '#ffd86a' });
+      out.push({ type: 'sound', sound: 'coin', volume: 0.6 });
+      continue;
+    }
+    if (e.type === 'possessed' || e.type === 'unpossessed') {
+      if (e.playerId !== localPlayer) continue;
+      const c = state.creatures.find((k) => k.id === e.creatureId);
+      if (c) burst(c.x, 0.8, c.y, [0.85, 0.9, 1], 18, 1.8, 2.6, 0.14);
+      out.push({ type: 'sound', sound: e.type === 'possessed' ? 'ability' : 'pop', volume: 0.9 });
+      continue;
+    }
     if (e.type === 'creatureImprisoned') {
       if (e.playerId !== localPlayer && e.victimOwner !== localPlayer) continue;
       burst(e.x, 0.6, e.y, PURPLE, 10, 1.3, 2, 0.12);

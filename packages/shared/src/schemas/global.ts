@@ -106,6 +106,8 @@ export const GlobalConfig = z.strictObject({
    * Mejora de trampas a nivel 2: pide una sala de cierto nivel (el Taller de nivel 10), cuesta `goldCostFraction` del
    * precio de la trampa y multiplica su vida máxima por `hpMultiplier`.
    */
+  /** Poseer: lo que gira por segundo la criatura poseída y su radio para no meterse en los muros. */
+  possession: z.strictObject({ turnDegreesPerSecond: PositiveNumber, bodyRadius: PositiveNumber }),
   trapUpgrade: z.strictObject({
     hpMultiplier: PositiveNumber,
     goldCostFraction: NonNegativeNumber,

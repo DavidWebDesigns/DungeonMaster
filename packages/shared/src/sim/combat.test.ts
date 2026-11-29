@@ -92,13 +92,15 @@ describe('alcance y línea de visión', () => {
     expect(far.b.hp).toBeLessThan(creatureMaxHp(rulesOf(far.data), far.b));
   });
 
-  it('un Warlock dispara a 4 tiles con línea de visión sin acercarse', () => {
-    const { state, data, a, b } = fight('warlock', 'troll', 4);
+  it('un Warlock dispara a 2 tiles con línea de visión sin acercarse', () => {
+    const { state, data, a, b } = fight('warlock', 'troll', 1.8);
     const x0 = a.x;
     b.goal = 'none';
     run(state, data, 40);
     expect(b.hp).toBeLessThan(creatureMaxHp(rulesOf(data), b));
-    expect(Math.abs(a.x - x0)).toBeLessThan(0.1);
+    // Como mucho se recoloca en su tile: no se acerca a cuerpo a cuerpo.
+    expect(Math.abs(a.x - x0)).toBeLessThan(0.5);
+    expect(rulesOf(data).creatureDefs['warlock']!.base.range).toBe(2);
   });
 
   it('un muro entre medias corta la línea de visión y el Warlock no dispara a través', () => {

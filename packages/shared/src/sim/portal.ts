@@ -151,6 +151,7 @@ export function newCreature(
     reassembled: false,
     poisonedSince: -1,
     prisonerOf: 0,
+    facing: 0,
   };
   c.hp = creatureMaxHp(rules, c);
   c.band = rules.bands.find((b) => c.mood >= b.min)?.id ?? '';
@@ -185,6 +186,14 @@ export function attractionCandidates(
       else missingRoom = true;
       continue;
     }
+    // Ya no llega con una sala de ese nivel o más (el Bandido, cuando el Casino de nivel 10 trae Arqueros).
+    if (
+      def.attraction.requires.some(
+        (req) =>
+          req.belowLevel !== undefined && maxRoomLevel(state, owner, req.room) >= req.belowLevel,
+      )
+    )
+      continue;
     // Nivel: hace falta una sala de ese tipo con suficientes tiles conectados (por ejemplo, nivel 10).
     if (
       def.attraction.requires.some(

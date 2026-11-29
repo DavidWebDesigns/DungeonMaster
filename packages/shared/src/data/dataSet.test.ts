@@ -43,9 +43,10 @@ describe('datos reales de /data/mvp', () => {
       'darkKnight',
       'fallenAngel',
       'bandit',
+      'banditArcher',
       'assassin',
     ]);
-    expect(result.data.spells).toHaveLength(6);
+    expect(result.data.spells).toHaveLength(7);
     expect(result.data.traps.map((t) => t.id)).toEqual([
       'spikeTrap',
       'boulderTrap',
@@ -544,6 +545,18 @@ describe('errores de referencias cruzadas', () => {
     const raw3 = realRawData();
     (raw3.global as any).imps.leveling.maxLevel = 0;
     expect(parseDataSet(raw3).ok).toBe(false);
+  });
+
+  it('rechaza un hechizo o un oro de sala que pidan un nivel de sala imposible', () => {
+    const raw = realRawData();
+    (raw.spells as any).find((s: any) => s.id === 'possess').requiresRoomLevel.minLevel = 11;
+    expectError(parseDataSet(raw), 'spells.json', 'requiresRoomLevel');
+    const raw2 = realRawData();
+    (raw2.spells as any).find((s: any) => s.id === 'possess').requiresRoomLevel.room = 'heart';
+    expectError(parseDataSet(raw2), 'spells.json', 'requiresRoomLevel');
+    const raw3 = realRawData();
+    (raw3.rooms as any).find((r: any) => r.id === 'treasury').goldPulse.minLevel = 11;
+    expectError(parseDataSet(raw3), 'rooms.json', 'goldPulse');
   });
 
   it('rechaza un veneno sin intervalo positivo y un temblor que quite más que toda la vida', () => {

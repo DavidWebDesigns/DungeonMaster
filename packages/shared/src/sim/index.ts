@@ -33,3 +33,4 @@ export { dropImp } from './imps';
 export * from './stats';
 export * from './abilities';
 export * from './abilityActions';
+export { possessorOf } from './possession';

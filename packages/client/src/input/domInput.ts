@@ -113,6 +113,11 @@ export class DomInput {
     window.addEventListener('blur', () => this.held.clear(), opts);
   }
 
+  /** Teclas pulsadas ahora (en minúscula las de un carácter). */
+  heldKeys(): ReadonlySet<string> {
+    return this.held;
+  }
+
   /** Resumen de teclas y ratón para la cámara. */
   cameraInput(): CameraInput {
     const any = (keys: readonly string[]) => keys.some((k) => this.held.has(k));

@@ -78,5 +78,20 @@
       "maxHpFraction": 0.5
     },
     "availableFromStart": true
+  },
+  {
+    "id": "possess",
+    "name": "Poseer",
+    "mana": 500,
+    "cooldownSeconds": 20,
+    "target": "ownCreature",
+    "effect": {
+      "type": "possess"
+    },
+    "availableFromStart": true,
+    "requiresRoomLevel": {
+      "room": "temple",
+      "minLevel": 10
+    }
   }
 ]

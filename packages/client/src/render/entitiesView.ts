@@ -55,6 +55,11 @@ function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
 const HOVER_GLOW = new Color3(0.4, 0.4, 0.3);
 /** Marco de la barra de vida de la criatura seleccionada. */
 const SELECTED_FRAME: RGB = [1, 1, 1];
+/** Brillo blanco de la unidad seleccionada: late despacio entre suave y algo más fuerte. */
+const selectedGlow = (t: number): Color3 => {
+  const k = 0.28 + 0.1 * Math.sin(t * 3);
+  return new Color3(k, k, k);
+};
 const NO_GLOW = new Color3(0, 0, 0);
 
 interface ImpMesh {
@@ -141,6 +146,10 @@ export class EntitiesView {
     hoverUnit: { kind: 'creature' | 'imp'; id: number } | null = null,
     /** Criatura con la ficha abierta (su barra lleva marco blanco), o null. */
     selectedId: number | null = null,
+    /** Imp con la ficha abierta (brilla en blanco), o null. */
+    selectedImpId: number | null = null,
+    /** Criatura poseída: no se dibuja (la cámara está dentro de ella). */
+    hiddenId: number | null = null,
   ): void {
     const { state } = sandbox;
     const alive = new Set<number>();
@@ -241,8 +250,14 @@ export class EntitiesView {
       // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más).
       const impHovered = hoverUnit?.kind === 'imp' && hoverUnit.id === imp.id && !imp.held;
       m.body.scaling.setAll(impHovered ? 1.7 : 1);
+      const impSelected = selectedImpId === imp.id;
       const impMat = m.body.material as StandardMaterial | null;
-      if (impMat) impMat.emissiveColor = impHovered ? HOVER_GLOW : NO_GLOW;
+      if (impMat)
+        impMat.emissiveColor = impSelected
+          ? selectedGlow(timeSeconds)
+          : impHovered
+            ? HOVER_GLOW
+            : NO_GLOW;
     }
     for (const [id, m] of this.imps) {
       if (!alive.has(id)) {
@@ -261,6 +276,7 @@ export class EntitiesView {
       handIndex,
       localPlayer,
       selectedId,
+      hiddenId,
     );
     for (let i = this.dying.length - 1; i >= 0; i--) {
       const d = this.dying[i]!;
@@ -395,6 +411,7 @@ export class EntitiesView {
     handIndex: Map<string, number>,
     localPlayer: number,
     selectedId: number | null,
+    hiddenId: number | null,
   ): void {
     const { state } = sandbox;
     const rules = rulesOf(data);
@@ -430,6 +447,7 @@ export class EntitiesView {
         );
       }
       if (!c.held && hiddenByFog(c.owner, c.x, c.y)) m.body.setEnabled(false);
+      if (c.id === hiddenId) m.body.setEnabled(false);
       // Bajo el cursor: más grande y brillante, para que se vea que se puede recoger.
       const hovered = hoverUnit?.kind === 'creature' && hoverUnit.id === c.id && !c.held;
       const anim = this.anims.sample(c.id, timeSeconds);
@@ -451,7 +469,9 @@ export class EntitiesView {
       }
       const bodyMat = m.body.material as StandardMaterial | null;
       if (bodyMat) {
-        const glow = hovered ? HOVER_GLOW : NO_GLOW;
+        // Seleccionada: brillo blanco que late suave; bajo el cursor, el amarillento de siempre.
+        const glow =
+          selectedId === c.id ? selectedGlow(timeSeconds) : hovered ? HOVER_GLOW : NO_GLOW;
         // Envenenada: late en verde.
         const [pr, pg, pb] = poisonGlow(c.poisonedSince >= 0 && !downed, timeSeconds);
         bodyMat.emissiveColor = new Color3(

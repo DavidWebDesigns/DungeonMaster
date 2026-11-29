@@ -11,7 +11,13 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { rulesOf, visibleMask, type DataSet } from '@dm/shared';
 import type { GameSource } from '../sandbox/source';
-import { cameraPose, orthoBounds, type CameraState } from './cameraMath';
+import {
+  cameraPose,
+  FIRST_PERSON_FOV,
+  firstPersonPose,
+  orthoBounds,
+  type CameraState,
+} from './cameraMath';
 import { EntitiesView } from './entitiesView';
 import { crackTiles } from './cracks';
 import { OverlayView } from './overlayView';
@@ -108,15 +114,37 @@ export class Renderer {
     hoverUnit: { kind: 'creature' | 'imp'; id: number } | null = null,
     /** Criatura con la ficha abierta. */
     selectedId: number | null = null,
+    /** Imp con la ficha abierta. */
+    selectedImpId: number | null = null,
+    /** Primera persona (posesión): cámara en esta posición y rumbo, y esa criatura sin dibujar. */
+    firstPerson: {
+      creatureId: number;
+      x: number;
+      y: number;
+      eye: number;
+      facing: number;
+    } | null = null,
   ): void {
-    const pose = cameraPose(cam);
-    this.camera.position.set(...pose.position);
-    this.camera.setTarget(new Vector3(...pose.target));
-    const b = orthoBounds(cam);
-    this.camera.orthoLeft = b.left;
-    this.camera.orthoRight = b.right;
-    this.camera.orthoTop = b.top;
-    this.camera.orthoBottom = b.bottom;
+    if (firstPerson) {
+      // Primera persona: perspectiva desde los ojos de la criatura poseída, mirando hacia su rumbo.
+      const fp = firstPersonPose(firstPerson.x, firstPerson.y, firstPerson.eye, firstPerson.facing);
+      this.camera.mode = Camera.PERSPECTIVE_CAMERA;
+      this.camera.fov = FIRST_PERSON_FOV;
+      this.camera.minZ = 0.02;
+      this.camera.position.set(...fp.position);
+      this.camera.setTarget(new Vector3(...fp.target));
+    } else {
+      const pose = cameraPose(cam);
+      this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
+      this.camera.minZ = 0.1;
+      this.camera.position.set(...pose.position);
+      this.camera.setTarget(new Vector3(...pose.target));
+      const b = orthoBounds(cam);
+      this.camera.orthoLeft = b.left;
+      this.camera.orthoRight = b.right;
+      this.camera.orthoTop = b.top;
+      this.camera.orthoBottom = b.bottom;
+    }
 
     if (sandbox.state.tick !== this.lastTick) {
       this.lastTick = sandbox.state.tick;
@@ -143,6 +171,8 @@ export class Renderer {
       this.localPlayer,
       hoverUnit,
       selectedId,
+      selectedImpId,
+      firstPerson?.creatureId ?? null,
     );
     this.overlay.set(preview, this.styles.styles);
     this.cracks.setTiles(

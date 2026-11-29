@@ -160,6 +160,11 @@ export class InputModel {
     this.dispatch({ type: 'cancelRally' });
   }
 
+  /** Manda un comando tal cual (posesión: mover, actuar, salir; y poseer desde la ficha). */
+  command(cmd: Command, silent = false): void {
+    this.dispatch(cmd, silent);
+  }
+
   /**
    * Recoge una criatura propia desde la lista del HUD (igual que hacerlo con el ratón sobre ella). Solo las propias y
    * que no estén ya en la mano: las de otros jugadores nunca se pueden coger (la simulación también lo rechaza).

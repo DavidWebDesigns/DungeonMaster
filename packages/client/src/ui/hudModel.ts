@@ -99,6 +99,8 @@ export interface SpellButton {
   /** Segundos que faltan para poder volver a lanzarlo (0 si está listo). */
   cooldownLeft: number;
   active: boolean;
+  /** Falta la sala de cierto nivel que pide (Poseer: Templo de nivel 10): texto de lo que falta, o vacío. */
+  requires: string;
 }
 
 export interface CreatureRow {
@@ -431,6 +433,8 @@ export function buildHudModel(
     createImp: `Crea un Imp en suelo propio. Cuesta ${data.spells.find((s) => s.id === 'createImp')?.mana ?? 0} más ${
       data.spells.find((s) => s.id === 'createImp')?.manaPerImp ?? 0
     } por cada Imp que ya tienes (hasta ${data.global.imps.max}).`,
+    possess:
+      'Toma el control de una criatura tuya y juégala en primera persona: W S avanzar, A D girar, Q E de lado, 1 golpear, 2 en adelante sus habilidades, X salir.',
     quake:
       'Hace temblar la tierra 30 s: las trampas, puertas y muros enemigos de un círculo de 10 tiles pierden hasta la mitad de su vida. No toca salas ni el Corazón.',
     callToArms:
@@ -452,6 +456,11 @@ export function buildHudModel(
       affordable: player.mana >= cost,
       cooldownLeft: Math.max(0, (readyAt - state.tick) / data.global.tickRate),
       active: tool.kind === 'spell' && tool.spell === sp.id,
+      requires:
+        sp.requiresRoomLevel &&
+        maxRoomLevel(state, playerId, sp.requiresRoomLevel.room) < sp.requiresRoomLevel.minLevel
+          ? `${data.rooms.find((r) => r.id === sp.requiresRoomLevel?.room)?.name ?? ''} de nivel ${sp.requiresRoomLevel.minLevel}`
+          : '',
     };
   });
 

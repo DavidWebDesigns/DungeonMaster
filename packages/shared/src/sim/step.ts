@@ -12,6 +12,7 @@ import { updateSeen } from './fog';
 import { tickPortals, tickRevives } from './portal';
 import { tickQuakes, tickSpells } from './spells';
 import { tickPoison } from './poison';
+import { tickPossession } from './possession';
 import { updateTraps } from './traps';
 import { tickVictory } from './victory';
 import { assignTasks, updateImps } from './imps';
@@ -31,7 +32,7 @@ export function step(state: MatchState, data: DataSet): SimEvent[] {
   const rules = rulesOf(data);
   const events: SimEvent[] = [];
   runQueuedCommands(state, rules, events);
-  tickEconomy(state, rules);
+  tickEconomy(state, rules, events);
   tickPayday(state, rules, events);
   tickHatcheries(state, rules);
   tickPiglets(state, rules);
@@ -46,6 +47,7 @@ export function step(state: MatchState, data: DataSet): SimEvent[] {
   const budgets = new Map<number, number>();
   for (const p of state.players)
     budgets.set(p.id, rules.data.global.pathfinding.maxPerTickPerPlayer);
+  tickPossession(state, rules, events);
   updateImps(state, rules, events, budgets);
   updateCreatures(state, rules, events, budgets);
   updateAbilities(state, rules, events);

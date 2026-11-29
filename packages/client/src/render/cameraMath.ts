@@ -253,3 +253,24 @@ export function followCamera(
     zoom: cam.zoom + (target - cam.zoom) * k,
   };
 }
+
+/** Campo de visión (radianes) de la cámara en primera persona de la posesión. */
+export const FIRST_PERSON_FOV = 1.15;
+
+/**
+ * Cámara en primera persona: en los ojos de la criatura (mapa x, y → mundo x, z; `eye` es la altura) mirando hacia su
+ * rumbo (adelante = (sen, cos)), un poco hacia abajo para ver el suelo cercano.
+ */
+export function firstPersonPose(
+  x: number,
+  y: number,
+  eye: number,
+  facing: number,
+): { position: [number, number, number]; target: [number, number, number] } {
+  const fx = Math.sin(facing);
+  const fz = Math.cos(facing);
+  return {
+    position: [x - fx * 0.05, eye, y - fz * 0.05],
+    target: [x + fx * 2, eye - 0.25, y + fz * 2],
+  };
+}

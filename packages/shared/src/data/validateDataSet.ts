@@ -515,7 +515,30 @@ export function validateDataSet(d: DataSet): DataError[] {
       err(F.traps, `[${i}].triggerRadius`, 'debe ser al menos 0,5 tiles (la mitad de un tile)');
   });
 
+  d.spells.forEach((s, i) => {
+    const need = s.requiresRoomLevel;
+    if (!need) return;
+    const room = d.rooms.find((r) => r.id === need.room);
+    if (!room?.buildable)
+      err(
+        F.spells,
+        `[${i}].requiresRoomLevel`,
+        `la sala "${need.room}" no existe o no es construible`,
+      );
+    else if (room.maxTiles !== undefined && need.minLevel > room.maxTiles)
+      err(
+        F.spells,
+        `[${i}].requiresRoomLevel`,
+        `el nivel ${need.minLevel} supera el máximo de ${room.id}`,
+      );
+  });
   d.rooms.forEach((r, i) => {
+    if (r.goldPulse && r.maxTiles !== undefined && r.goldPulse.minLevel > r.maxTiles)
+      err(
+        F.rooms,
+        `[${i}].goldPulse`,
+        `el nivel ${r.goldPulse.minLevel} supera el máximo (${r.maxTiles})`,
+      );
     if (r.summonCreature !== undefined && !creatureIds.has(r.summonCreature))
       err(F.rooms, `[${i}].summonCreature`, `la criatura "${r.summonCreature}" no existe`);
   });

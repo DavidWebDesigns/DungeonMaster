@@ -49,6 +49,11 @@ export const CreatureDef = z.strictObject({
             minTiles: PositiveInt.optional(),
             /** Hace falta una sala de ese tipo de al menos este nivel (tiles conectados; el máximo es su `maxTiles`). */
             minLevel: PositiveInt.optional(),
+            /**
+             * Deja de llegar cuando el jugador tiene una sala de ese tipo de este nivel o más (el Bandido, que con el
+             * Casino de nivel 10 da paso al Arquero bandido).
+             */
+            belowLevel: PositiveInt.optional(),
           }),
         )
         .min(1),

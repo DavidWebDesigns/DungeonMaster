@@ -35,6 +35,19 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
     case 'treasury':
       out.push(`Guarda ${fmt(r.goldCapacityPerTile ?? 0)} de oro por tile.`);
       break;
+    case 'temple': {
+      const unlocks = data.spells.filter((s) => s.requiresRoomLevel?.room === 'temple');
+      for (const s of unlocks)
+        out.push(
+          `Con nivel ${s.requiresRoomLevel?.minLevel ?? 0}: desbloquea el hechizo ${s.name}.`,
+        );
+      const b = r.manaRegenBonus;
+      if (b)
+        out.push(
+          `El maná se regenera un ${pct(b.perTile)} más rápido por tile (hasta un ${pct(b.max)} con nivel 10).`,
+        );
+      break;
+    }
     case 'trainingRoom':
       out.push(
         `Tus criaturas ganan ${fmt(r.trainingXpPerSecond ?? 0)} de experiencia por segundo, hasta el nivel ${r.trainingMaxLevel ?? 0}.`,
@@ -79,14 +92,6 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
         );
       break;
     }
-    case 'temple': {
-      const b = r.manaRegenBonus;
-      if (b)
-        out.push(
-          `El maná se regenera un ${pct(b.perTile)} más rápido por tile (hasta un ${pct(b.max)} con nivel 10).`,
-        );
-      break;
-    }
     case 'casino':
       out.push(
         `Tus criaturas gastan aquí parte de su sueldo; la casa se queda el ${pct(r.casinoHouseShare ?? 0)} para tu Tesorería.`,
@@ -97,6 +102,22 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
       break;
     default:
       break;
+  }
+  // Oro de nivel alto (Tesorería, Casino).
+  if (r.goldPulse)
+    out.push(
+      `Con nivel ${r.goldPulse.minLevel}: ${fmt(r.goldPulse.amount)} de oro cada ${fmt(r.goldPulse.seconds)} s.`,
+    );
+  // Con nivel alto deja de atraer a unas criaturas y atrae a otras (el Casino: Bandidos y luego Arqueros).
+  const replaced = data.creatures.filter((c) =>
+    c.attraction?.requires.some((q) => q.room === r.id && q.belowLevel !== undefined),
+  );
+  for (const c of replaced) {
+    const lv = c.attraction?.requires.find((q) => q.room === r.id)?.belowLevel;
+    const next = data.creatures.find((k) =>
+      k.attraction?.requires.some((q) => q.room === r.id && q.minLevel === lv),
+    );
+    if (next) out.push(`Con nivel ${lv}, en vez de ${c.name} llegan ${next.name}.`);
   }
   // Criaturas que atrae (las que la piden para llegar por el Portal).
   const attracts = data.creatures.filter((c) =>

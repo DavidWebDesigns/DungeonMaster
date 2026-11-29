@@ -100,6 +100,8 @@ export class Mirror {
         hand: [],
         slapReadyTick: 0,
         skeletonsRaised: 0,
+        possessId: 0,
+        possessInput: [0, 0, 0],
         rallyTile: -1,
         rallyUntil: 0,
         seen: new Array<number>(this.state.width * this.state.height).fill(0),
@@ -169,6 +171,7 @@ export class Mirror {
     if ('gold' in sc) me.gold = num(sc['gold']);
     if ('mana' in sc) me.mana = num(sc['mana']);
     if ('cd' in sc) me.cooldowns = { ...(sc['cd'] as Record<string, number>) };
+    if ('ps' in sc) me.possessId = num(sc['ps']);
     if ('hand' in sc)
       me.hand = (sc['hand'] as number[][]).map(([kind, id]) => ({
         kind: kind === 1 ? 'imp' : 'creature',
@@ -213,6 +216,7 @@ export class Mirror {
         if ('bd' in rec) c.beds = [...(rec['bd'] as number[])];
         if ('su' in rec) c.slapUntil = num(rec['su']);
         if ('ha' in rec) c.hasteUntil = num(rec['ha']);
+        if ('fc' in rec) c.facing = num(rec['fc']);
         if ('st' in rec)
           c.statuses = (rec['st'] as number[][]).map(([k, until, value]) => ({
             kind: STATUS_KINDS[k as number] ?? 'slow',

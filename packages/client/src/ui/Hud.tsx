@@ -3,6 +3,7 @@ import { CATEGORY_KEYS, parentMenu, type Menu } from '../input/keymap';
 import type { EndStatsRow } from './endStats';
 import type { HudModel } from './hudModel';
 import type { UnitPanelModel } from './unitPanel';
+import type { PossessionModel } from './possessionModel';
 
 export interface HudProps {
   model: HudModel;
@@ -45,6 +46,53 @@ export interface HudProps {
   onCloseUnit?(): void;
   /** Lienzo del retrato: el juego dibuja en él (se llama al montarlo y con null al quitarlo). */
   portraitRef?(el: HTMLCanvasElement | null): void;
+  /** Poseer a la criatura de la ficha (botón de la ficha). */
+  onPossess?(id: number): void;
+  /** Posesión en marcha: su ficha y su barra de habilidades (y se esconde lo demás), o null. */
+  possession?: PossessionModel | null;
+  /** Clic en una habilidad de la barra de la posesión. */
+  onPossessAct?(slot: number): void;
+  /** Botón de salir de la posesión. */
+  onUnpossess?(): void;
+}
+
+/** Barra de la posesión: golpe y habilidades con su tecla y su recarga, y cómo moverse y salir. */
+function PossessBar(props: {
+  model: PossessionModel;
+  onAct?: (slot: number) => void;
+  onExit?: () => void;
+}) {
+  return (
+    <div class="possess-bar panel">
+      <div class="possess-skills">
+        {props.model.abilities.map((a) => {
+          const pct =
+            a.cooldownTotal > 0 ? Math.min(100, (a.cooldownLeft / a.cooldownTotal) * 100) : 0;
+          return (
+            <button
+              key={a.slot}
+              class={`btn skill${a.cooldownLeft > 0 ? ' cooling' : ''}`}
+              onClick={() => props.onAct?.(a.slot)}
+            >
+              <span class="skill-cd" style={{ height: `${pct}%` }} />
+              <span class="name">{a.name}</span>
+              <span class="cost">
+                {a.cooldownLeft > 0 ? `${a.cooldownLeft.toFixed(1)} s` : 'Lista'}
+              </span>
+              <kbd>{a.key}</kbd>
+            </button>
+          );
+        })}
+        <button class="btn skill exit" onClick={() => props.onExit?.()}>
+          <span class="name">Salir</span>
+          <span class="cost">X</span>
+        </button>
+      </div>
+      <div class="possess-help">
+        W S: avanzar · A D: girar · Q E: de lado · 1 o clic: golpe · 2…: habilidades · X: salir
+      </div>
+    </div>
+  );
 }
 
 /** Barra fina con texto encima (vida, experiencia, ánimo) del panel de unidad. */
@@ -66,6 +114,8 @@ function UnitPanel(props: {
   unit: UnitPanelModel;
   onClose?: () => void;
   portraitRef?: (el: HTMLCanvasElement | null) => void;
+  onPossess?: (id: number) => void;
+  possessing?: boolean;
 }) {
   const u = props.unit;
   return (
@@ -80,9 +130,11 @@ function UnitPanel(props: {
           </div>
           <div class="unit-activity">{u.activity}</div>
         </div>
-        <button class="unit-close" title="Cerrar (Esc)" onClick={() => props.onClose?.()}>
-          ×
-        </button>
+        {!props.possessing && (
+          <button class="unit-close" title="Cerrar (Esc)" onClick={() => props.onClose?.()}>
+            ×
+          </button>
+        )}
       </div>
       <StatBar
         label="Vida"
@@ -115,6 +167,11 @@ function UnitPanel(props: {
             </span>
           ))}
         </div>
+      )}
+      {u.kind === 'creature' && !props.possessing && props.onPossess && (
+        <button class="btn possess" onClick={() => props.onPossess?.(u.id)}>
+          <span class="name">Poseer</span>
+        </button>
       )}
       <table class="unit-stats">
         <tbody>
@@ -223,6 +280,10 @@ export function Hud({
   unit = null,
   onCloseUnit,
   portraitRef,
+  onPossess,
+  possession = null,
+  onPossessAct,
+  onUnpossess,
 }: HudProps) {
   return (
     <div class="hud">
@@ -318,7 +379,21 @@ export function Hud({
         </div>
       )}
 
-      {unit && <UnitPanel unit={unit} onClose={onCloseUnit} portraitRef={portraitRef} />}
+      {possession ? (
+        <>
+          <UnitPanel unit={possession.unit} portraitRef={portraitRef} possessing />
+          <PossessBar model={possession} onAct={onPossessAct} onExit={onUnpossess} />
+        </>
+      ) : (
+        unit && (
+          <UnitPanel
+            unit={unit}
+            onClose={onCloseUnit}
+            portraitRef={portraitRef}
+            onPossess={onPossess}
+          />
+        )
+      )}
 
       {infoLine && <div class="infoline">{infoLine}</div>}
       <div class="notices">
@@ -329,7 +404,7 @@ export function Hud({
         ))}
       </div>
 
-      {(model.creatures.length > 0 || model.impList.length > 0) && (
+      {!possession && (model.creatures.length > 0 || model.impList.length > 0) && (
         <div class="creatures panel">
           <div class="list-tabs">
             <button
@@ -418,134 +493,107 @@ export function Hud({
         </div>
       )}
 
-      <div class="bottom">
-        {menu && (
-          <div class={`panel menu ${menuClass(menu)}`}>
-            <div class="menu-head">
-              <button
-                class="menu-back"
-                title="Volver (Esc)"
-                onClick={() => onMenu?.(parentMenu(menu))}
-              >
-                ‹
-              </button>
-              <span class="menu-title">{MENU_TITLES[menu]}</span>
-              <span class="menu-keys">
-                {menu === 'build' ? '1 2 3' : '1–9 y 0'}: elegir · Esc: volver
-              </span>
-            </div>
-            <div class="menu-items">
-              {menu === 'build' && (
-                <>
-                  <button
-                    class="btn group"
-                    title="Salas: donde viven, comen, entrenan y trabajan tus criaturas"
-                    onClick={() => onMenu?.('rooms')}
-                  >
-                    <span class="name">Salas</span>
-                    <span class="cost">
-                      {model.rooms.filter((r) => r.available).length} disponibles
-                    </span>
-                    <kbd>1</kbd>
-                  </button>
-                  <button
-                    class="btn group"
-                    title="Trampas: las construyen los Imps y se disparan solas contra los enemigos"
-                    onClick={() => onMenu?.('traps')}
-                  >
-                    <span class="name">Trampas</span>
-                    <span class="cost">
-                      {model.traps.filter((t) => t.available).length} disponibles
-                    </span>
-                    <kbd>2</kbd>
-                  </button>
-                  <button
-                    class="btn group"
-                    title="Estructuras: muros reforzados, puertas y barreras"
-                    onClick={() => onMenu?.('structures')}
-                  >
-                    <span class="name">Estructuras</span>
-                    <span class="cost">Muros y puertas</span>
-                    <kbd>3</kbd>
-                  </button>
-                </>
-              )}
-              {menu === 'rooms' &&
-                model.rooms.map((r) => (
-                  <button
-                    key={r.id}
-                    class={`btn has-card${r.active ? ' active' : ''}${r.available ? '' : ' locked'}${r.affordable ? '' : ' poor'}`}
-                    onClick={() => onTool({ kind: 'build', room: r.id })}
-                  >
-                    <span class="room-card">
-                      <span class="room-card-title">{r.name}</span>
-                      <span class="room-card-cost">
-                        {fmt(r.costPerTile)} de oro el primer tile, +{r.growthPercent} % cada tile
-                        más
-                      </span>
-                      {!r.available && (
-                        <span class="room-card-lock">🔒 Requiere: {r.requires}</span>
-                      )}
-                      <span class="room-card-list">
-                        {r.benefits.map((b) => (
-                          <span key={b} class="room-card-item">
-                            {b}
-                          </span>
-                        ))}
-                      </span>
-                    </span>
-                    <span class="name">{r.name}</span>
-                    {r.available && liveCost?.room === r.id ? (
-                      <span
-                        class={`cost live ${liveCost.tone}`}
-                        title="Coste de lo que vas a colocar bajo el cursor"
-                      >
-                        ▸ {fmt(liveCost.cost)}
-                      </span>
-                    ) : (
-                      <span class="cost">{r.available ? fmt(r.minCost) : `🔒 ${r.requires}`}</span>
-                    )}
-                    <kbd>{r.hotkey}</kbd>
-                  </button>
-                ))}
-              {menu === 'traps' &&
-                model.traps.map((t) => (
-                  <button
-                    key={t.id}
-                    class={`btn${t.active ? ' active' : ''}${t.available ? '' : ' locked'}${t.affordable ? '' : ' poor'}`}
-                    title={
-                      t.available
-                        ? `${t.name}: la construyen los Imps y se dispara sola contra los enemigos. Invisible para el rival.`
-                        : `Requiere: ${t.requires}`
-                    }
-                    onClick={() => onTool({ kind: 'trap', trap: t.id })}
-                  >
-                    <span class="name">{t.name}</span>
-                    <span class="cost">{t.available ? t.cost : `🔒 ${t.requires}`}</span>
-                    <kbd>{t.hotkey}</kbd>
-                  </button>
-                ))}
-              {menu === 'structures' && (
-                <>
-                  {model.walls.map((t) => (
+      {!possession && (
+        <div class="bottom">
+          {menu && (
+            <div class={`panel menu ${menuClass(menu)}`}>
+              <div class="menu-head">
+                <button
+                  class="menu-back"
+                  title="Volver (Esc)"
+                  onClick={() => onMenu?.(parentMenu(menu))}
+                >
+                  ‹
+                </button>
+                <span class="menu-title">{MENU_TITLES[menu]}</span>
+                <span class="menu-keys">
+                  {menu === 'build' ? '1 2 3' : '1–9 y 0'}: elegir · Esc: volver
+                </span>
+              </div>
+              <div class="menu-items">
+                {menu === 'build' && (
+                  <>
                     <button
-                      key={t.id}
-                      class={`btn${t.active ? ' active' : ''}${t.locked ? ' locked' : ''}`}
-                      title={t.hint}
-                      onClick={() => onTool(t.tool)}
+                      class="btn group"
+                      title="Salas: donde viven, comen, entrenan y trabajan tus criaturas"
+                      onClick={() => onMenu?.('rooms')}
                     >
-                      <span class="name">{t.label}</span>
-                      <span class="cost">Muro</span>
-                      <kbd>{t.hotkey}</kbd>
+                      <span class="name">Salas</span>
+                      <span class="cost">
+                        {model.rooms.filter((r) => r.available).length} disponibles
+                      </span>
+                      <kbd>1</kbd>
+                    </button>
+                    <button
+                      class="btn group"
+                      title="Trampas: las construyen los Imps y se disparan solas contra los enemigos"
+                      onClick={() => onMenu?.('traps')}
+                    >
+                      <span class="name">Trampas</span>
+                      <span class="cost">
+                        {model.traps.filter((t) => t.available).length} disponibles
+                      </span>
+                      <kbd>2</kbd>
+                    </button>
+                    <button
+                      class="btn group"
+                      title="Estructuras: muros reforzados, puertas y barreras"
+                      onClick={() => onMenu?.('structures')}
+                    >
+                      <span class="name">Estructuras</span>
+                      <span class="cost">Muros y puertas</span>
+                      <kbd>3</kbd>
+                    </button>
+                  </>
+                )}
+                {menu === 'rooms' &&
+                  model.rooms.map((r) => (
+                    <button
+                      key={r.id}
+                      class={`btn has-card${r.active ? ' active' : ''}${r.available ? '' : ' locked'}${r.affordable ? '' : ' poor'}`}
+                      onClick={() => onTool({ kind: 'build', room: r.id })}
+                    >
+                      <span class="room-card">
+                        <span class="room-card-title">{r.name}</span>
+                        <span class="room-card-cost">
+                          {fmt(r.costPerTile)} de oro el primer tile, +{r.growthPercent} % cada tile
+                          más
+                        </span>
+                        {!r.available && (
+                          <span class="room-card-lock">🔒 Requiere: {r.requires}</span>
+                        )}
+                        <span class="room-card-list">
+                          {r.benefits.map((b) => (
+                            <span key={b} class="room-card-item">
+                              {b}
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                      <span class="name">{r.name}</span>
+                      {r.available && liveCost?.room === r.id ? (
+                        <span
+                          class={`cost live ${liveCost.tone}`}
+                          title="Coste de lo que vas a colocar bajo el cursor"
+                        >
+                          ▸ {fmt(liveCost.cost)}
+                        </span>
+                      ) : (
+                        <span class="cost">
+                          {r.available ? fmt(r.minCost) : `🔒 ${r.requires}`}
+                        </span>
+                      )}
+                      <kbd>{r.hotkey}</kbd>
                     </button>
                   ))}
-                  {model.doors.map((t) => (
+                {menu === 'traps' &&
+                  model.traps.map((t) => (
                     <button
                       key={t.id}
                       class={`btn${t.active ? ' active' : ''}${t.available ? '' : ' locked'}${t.affordable ? '' : ' poor'}`}
                       title={
                         t.available
-                          ? `${t.name}: la construyen los Imps en suelo tuyo. Tus criaturas e Imps la cruzan; los enemigos tienen que romperla.`
+                          ? `${t.name}: la construyen los Imps y se dispara sola contra los enemigos. Invisible para el rival.`
                           : `Requiere: ${t.requires}`
                       }
                       onClick={() => onTool({ kind: 'trap', trap: t.id })}
@@ -555,74 +603,111 @@ export function Hud({
                       <kbd>{t.hotkey}</kbd>
                     </button>
                   ))}
-                </>
-              )}
-              {menu === 'spells' &&
-                model.spells.map((sp) => (
-                  <button
-                    key={sp.id}
-                    class={`btn${sp.active ? ' active' : ''}${sp.affordable ? '' : ' poor'}`}
-                    title={sp.hint}
-                    onClick={() => onTool({ kind: 'spell', spell: sp.id })}
-                  >
-                    <span class="name">{sp.name}</span>
-                    <span class="cost">
-                      {sp.cooldownLeft > 0 ? `${sp.cooldownLeft.toFixed(1)} s` : `${sp.cost} maná`}
-                    </span>
-                    <kbd>{sp.hotkey}</kbd>
-                  </button>
-                ))}
-              {menu === 'orders' &&
-                model.tools.map((t) => (
-                  <button
-                    key={t.id}
-                    class={`btn${t.active ? ' active' : ''}${t.locked ? ' locked' : ''}`}
-                    title={t.hint}
-                    onClick={() => onTool(t.tool)}
-                  >
-                    <span class="name">{t.label}</span>
-                    <kbd>{t.hotkey}</kbd>
-                  </button>
-                ))}
+                {menu === 'structures' && (
+                  <>
+                    {model.walls.map((t) => (
+                      <button
+                        key={t.id}
+                        class={`btn${t.active ? ' active' : ''}${t.locked ? ' locked' : ''}`}
+                        title={t.hint}
+                        onClick={() => onTool(t.tool)}
+                      >
+                        <span class="name">{t.label}</span>
+                        <span class="cost">Muro</span>
+                        <kbd>{t.hotkey}</kbd>
+                      </button>
+                    ))}
+                    {model.doors.map((t) => (
+                      <button
+                        key={t.id}
+                        class={`btn${t.active ? ' active' : ''}${t.available ? '' : ' locked'}${t.affordable ? '' : ' poor'}`}
+                        title={
+                          t.available
+                            ? `${t.name}: la construyen los Imps en suelo tuyo. Tus criaturas e Imps la cruzan; los enemigos tienen que romperla.`
+                            : `Requiere: ${t.requires}`
+                        }
+                        onClick={() => onTool({ kind: 'trap', trap: t.id })}
+                      >
+                        <span class="name">{t.name}</span>
+                        <span class="cost">{t.available ? t.cost : `🔒 ${t.requires}`}</span>
+                        <kbd>{t.hotkey}</kbd>
+                      </button>
+                    ))}
+                  </>
+                )}
+                {menu === 'spells' &&
+                  model.spells.map((sp) => (
+                    <button
+                      key={sp.id}
+                      class={`btn${sp.active ? ' active' : ''}${sp.affordable ? '' : ' poor'}${sp.requires ? ' locked' : ''}`}
+                      title={sp.requires ? `${sp.hint} Requiere: ${sp.requires}.` : sp.hint}
+                      onClick={() => onTool({ kind: 'spell', spell: sp.id })}
+                    >
+                      <span class="name">{sp.name}</span>
+                      <span class="cost">
+                        {sp.requires
+                          ? `🔒 ${sp.requires}`
+                          : sp.cooldownLeft > 0
+                            ? `${sp.cooldownLeft.toFixed(1)} s`
+                            : `${sp.cost} maná`}
+                      </span>
+                      <kbd>{sp.hotkey}</kbd>
+                    </button>
+                  ))}
+                {menu === 'orders' &&
+                  model.tools.map((t) => (
+                    <button
+                      key={t.id}
+                      class={`btn${t.active ? ' active' : ''}${t.locked ? ' locked' : ''}`}
+                      title={t.hint}
+                      onClick={() => onTool(t.tool)}
+                    >
+                      <span class="name">{t.label}</span>
+                      <kbd>{t.hotkey}</kbd>
+                    </button>
+                  ))}
+              </div>
             </div>
-          </div>
-        )}
-
-        <div class="panel categories">
-          {CATEGORIES.map(([cat, label, hint]) => {
-            const open = !!menu && CATEGORY_OF[menu] === cat;
-            const current = activeIn(model, cat);
-            return (
-              <button
-                key={cat}
-                class={`btn category${open ? ' open' : ''}${current ? ' active' : ''}`}
-                title={`${hint} (${CATEGORY_KEYS[cat]})`}
-                onClick={() => onMenu?.(open ? null : cat)}
-              >
-                <span class="name">{label}</span>
-                <span class="cost current">{current ?? '—'}</span>
-                <kbd>{CATEGORY_KEYS[cat]}</kbd>
-              </button>
-            );
-          })}
-          {model.rally && (
-            <button
-              class="btn cancel-rally"
-              title="Cancela la Llamada a las armas: tus criaturas vuelven a lo que hacían"
-              onClick={() => onCancelRally?.()}
-            >
-              <span class="name">Cancelar llamada</span>
-              <span class="cost">{Math.ceil(model.rally.secondsLeft)} s</span>
-              <kbd>Y</kbd>
-            </button>
           )}
-        </div>
-      </div>
 
-      <div class="help">
-        Q construir · E hechizos · R órdenes · 1–9 y 0: elegir · WASD o ratón en el borde: mover ·
-        Rueda: zoom · Z / X: girar · Espacio: Corazón · Esc o clic derecho: volver a excavar
-      </div>
+          <div class="panel categories">
+            {CATEGORIES.map(([cat, label, hint]) => {
+              const open = !!menu && CATEGORY_OF[menu] === cat;
+              const current = activeIn(model, cat);
+              return (
+                <button
+                  key={cat}
+                  class={`btn category${open ? ' open' : ''}${current ? ' active' : ''}`}
+                  title={`${hint} (${CATEGORY_KEYS[cat]})`}
+                  onClick={() => onMenu?.(open ? null : cat)}
+                >
+                  <span class="name">{label}</span>
+                  <span class="cost current">{current ?? '—'}</span>
+                  <kbd>{CATEGORY_KEYS[cat]}</kbd>
+                </button>
+              );
+            })}
+            {model.rally && (
+              <button
+                class="btn cancel-rally"
+                title="Cancela la Llamada a las armas: tus criaturas vuelven a lo que hacían"
+                onClick={() => onCancelRally?.()}
+              >
+                <span class="name">Cancelar llamada</span>
+                <span class="cost">{Math.ceil(model.rally.secondsLeft)} s</span>
+                <kbd>Y</kbd>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!possession && (
+        <div class="help">
+          Q construir · E hechizos · R órdenes · 1–9 y 0: elegir · WASD o ratón en el borde: mover ·
+          Rueda: zoom · Z / X: girar · Espacio: Corazón · Esc o clic derecho: volver a excavar
+        </div>
+      )}
     </div>
   );
 }

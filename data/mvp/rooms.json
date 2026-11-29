@@ -68,7 +68,12 @@
     },
     "maxTiles": 10,
     "sellRefund": 0.5,
-    "goldCapacityPerTile": 1000
+    "goldCapacityPerTile": 1000,
+    "goldPulse": {
+      "minLevel": 10,
+      "amount": 100,
+      "seconds": 10
+    }
   },
   {
     "id": "trainingRoom",
@@ -191,6 +196,11 @@
     "casinoSpendFraction": 0.4,
     "casinoHouseShare": 1,
     "casinoTrainingBonus": 0.5,
-    "casinoBonusSeconds": 90
+    "casinoBonusSeconds": 90,
+    "goldPulse": {
+      "minLevel": 10,
+      "amount": 300,
+      "seconds": 25
+    }
   }
 ]

@@ -33,6 +33,9 @@ export interface PlayerState {
   seen: number[];
   /** Esqueletos que se le han levantado en sus Cementerios (cada cierto número, un Vampiro). */
   skeletonsRaised: number;
+  /** Criatura que posee ahora (0 = ninguna) y lo que manda: [avanzar, de lado, girar], cada uno −1, 0 o 1. */
+  possessId: number;
+  possessInput: number[];
 }
 
 export type TaskKind =
@@ -277,6 +280,8 @@ export interface Creature {
    * convierte en aliada o muere (sim/bodies.ts).
    */
   prisonerOf: PlayerId;
+  /** Rumbo en radianes (adelante = (sen, cos)): lo usa la posesión para moverla y para la cámara en primera persona. */
+  facing: number;
 }
 
 export interface MatchResult {
@@ -393,6 +398,11 @@ export type Command =
   | { type: 'sellTrap'; tile: Point }
   /** Mejora una trampa propia construida a nivel 2 (pide el Taller de nivel 10). */
   | { type: 'upgradeTrap'; tile: Point }
+  /** Poseída: avanzar (1) o retroceder (−1), de lado (derecha 1) y girar (derecha 1). */
+  | { type: 'possessMove'; forward: number; strafe: number; turn: number }
+  /** Poseída: golpe (0) o habilidad activa número `slot`. */
+  | { type: 'possessAct'; slot: number }
+  | { type: 'unpossess' }
   | { type: 'drop'; tile: Point }
   /** Cancela la Llamada a las armas activa: las criaturas vuelven a lo que hacían. */
   | { type: 'cancelRally' }
@@ -480,6 +490,10 @@ export type SimEvent =
   /** Tras cierto número de Esqueletos, el Cementerio invoca una criatura (el Vampiro). */
   | { type: 'creatureSummoned'; playerId: PlayerId; creatureId: number; x: number; y: number }
   | { type: 'impLevelUp'; playerId: PlayerId; impId: number; level: number; x: number; y: number }
+  | { type: 'possessed'; playerId: PlayerId; creatureId: number }
+  | { type: 'unpossessed'; playerId: PlayerId; creatureId: number }
+  /** Una sala de nivel alto (Tesorería, Casino) da su oro. */
+  | { type: 'roomGold'; playerId: PlayerId; roomId: number; amount: number; x: number; y: number }
   | { type: 'skeletonRose'; playerId: PlayerId; creatureId: number; x: number; y: number }
   /** Una criatura con Huesos frágiles cae y estalla: no queda derrotada ni deja cadáver. */
   | { type: 'creatureShattered'; playerId: PlayerId; creatureId: number; x: number; y: number }

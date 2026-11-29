@@ -620,8 +620,9 @@ export function updateCreatures(
   budgets: Budgets,
 ): void {
   const dt = rules.dt;
+  const possessed = new Set(state.players.map((p) => p.possessId).filter((id) => id > 0));
   for (const c of state.creatures) {
-    if (c.held || c.hp <= 0) continue;
+    if (c.held || c.hp <= 0 || possessed.has(c.id)) continue;
     const def = rules.creatureDefs[c.type];
     if (!def) continue;
 

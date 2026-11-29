@@ -1,5 +1,5 @@
 import type { Rules } from './rules';
-import type { MatchState, PlayerId, PlayerState } from './types';
+import type { MatchState, PlayerId, PlayerState, SimEvent } from './types';
 
 export function getPlayer(state: MatchState, id: PlayerId): PlayerState | undefined {
   return state.players.find((p) => p.id === id);
@@ -110,12 +110,44 @@ export function createImpCost(state: MatchState, rules: Rules, playerId: PlayerI
 }
 
 /** Paso 2 del tick: maná (sin pasar del máximo; si ya lo pasaba porque se perdió un Cementerio, no lo pierde). */
-export function tickEconomy(state: MatchState, rules: Rules): void {
+export function tickEconomy(state: MatchState, rules: Rules, events: SimEvent[] = []): void {
   for (const p of state.players) {
     if (p.eliminated) continue;
     const max = manaMax(state, rules, p.id);
     if (p.mana >= max) continue;
     const regen = manaRegenPerSecond(state, rules, p.id) * rules.dt;
     p.mana = Math.min(max, p.mana + regen);
+  }
+  tickRoomGold(state, rules, events);
+}
+
+/**
+ * Salas con `goldPulse` (Tesorería y Casino de nivel 10): cada `seconds` dan `amount` de oro a su dueño, hasta donde
+ * quepa en sus Tesorerías. El reloj (`room.timer`) solo corre mientras la sala tiene el nivel; si lo pierde, vuelve a 0.
+ */
+function tickRoomGold(state: MatchState, rules: Rules, events: SimEvent[]): void {
+  for (const room of state.rooms) {
+    const pulse = rules.roomDefs[room.type]?.goldPulse;
+    if (!pulse) continue;
+    const owner = state.players.find((p) => p.id === room.owner);
+    if (!owner || owner.eliminated || room.tiles.length < pulse.minLevel) {
+      room.timer = 0;
+      continue;
+    }
+    room.timer++;
+    if (room.timer < Math.round(pulse.seconds * rules.data.global.tickRate)) continue;
+    room.timer = 0;
+    const amount = Math.min(pulse.amount, goldRoom(state, rules, owner));
+    if (amount <= 0) continue;
+    owner.gold += amount;
+    const t = room.tiles[0] as number;
+    events.push({
+      type: 'roomGold',
+      playerId: owner.id,
+      roomId: room.id,
+      amount,
+      x: (t % state.width) + 0.5,
+      y: Math.floor(t / state.width) + 0.5,
+    });
   }
 }

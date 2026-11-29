@@ -115,7 +115,7 @@
       "hp": 1000,
       "damage": 80,
       "attackInterval": 1.5,
-      "range": 5,
+      "range": 2,
       "speed": 1.8,
       "wage": 200,
       "lairTiles": 1
@@ -524,7 +524,8 @@
     "attraction": {
       "requires": [
         {
-          "room": "casino"
+          "room": "casino",
+          "belowLevel": 10
         }
       ],
       "attractWeight": 3,
@@ -536,6 +537,46 @@
     "abilities": ["banditTrip"],
     "enemies": [],
     "flags": []
+  },
+  {
+    "id": "banditArcher",
+    "name": "Arquero bandido",
+    "gender": "m",
+    "modelId": "creature_bandit_archer",
+    "tier": "common",
+    "threat": 4,
+    "jobClass": "fighter",
+    "fightStyle": "flanker",
+    "base": {
+      "hp": 1700,
+      "damage": 70,
+      "attackInterval": 1.1,
+      "range": 3,
+      "speed": 2.0,
+      "wage": 220,
+      "lairTiles": 1
+    },
+    "needs": {
+      "eats": true,
+      "sleeps": true,
+      "paid": true,
+      "hasMood": true
+    },
+    "attraction": {
+      "requires": [
+        {
+          "room": "casino",
+          "minLevel": 10
+        }
+      ],
+      "attractWeight": 3,
+      "slots": {
+        "fromRoom": "casino",
+        "tilesPerSlot": 3
+      }
+    },
+    "enemies": [],
+    "flags": ["ranged"]
   },
   {
     "id": "assassin",

@@ -62,7 +62,8 @@ function announce(events: SimEvent[], c: Creature, a: AbilityDef, x: number, y: 
   events.push({ type: 'abilityUsed', playerId: c.owner, creatureId: c.id, ability: a.id, x, y });
 }
 
-function cast(
+/** Lanza la habilidad `a` de `c` contra `target` si se puede (alcance, condiciones). La usa también la posesión. */
+export function castAbility(
   state: MatchState,
   rules: Rules,
   c: Creature,
@@ -164,7 +165,7 @@ export function updateAbilities(state: MatchState, rules: Rules, events: SimEven
     if (!target || target.hp <= 0) continue;
     for (const a of abilities) {
       if (state.tick < (c.abilityReady[a.id] ?? 0)) continue;
-      if (!cast(state, rules, c, target, kind === 'creature', a, events)) continue;
+      if (!castAbility(state, rules, c, target, kind === 'creature', a, events)) continue;
       c.abilityReady[a.id] =
         state.tick + Math.round((a.cooldownSeconds ?? 0) * rules.data.global.tickRate);
       // Lanzar la habilidad gasta el turno de ataque.

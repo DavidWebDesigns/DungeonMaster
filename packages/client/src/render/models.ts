@@ -1198,6 +1198,63 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ...sword(l, r * 1.5, { guard: trim, hilt: DARK }),
     ];
   },
+  // El Arquero bandido: el Bandido con un arco largo en la mano y una aljaba de flechas a la espalda.
+  banditArcher: (l) => {
+    const r = l.radius;
+    const h = l.height;
+    const hx = -r * 1.25;
+    const hy = -h * 0.02;
+    const hz = r * 0.45;
+    return [
+      ...(CREATURE_BUILDERS['bandit'] as Builder)(l),
+      // Arco: tres tramos curvados y la cuerda.
+      segment(
+        'cylinder',
+        [hx, hy + h * 0.32, hz - r * 0.15],
+        [hx, hy + h * 0.12, hz + r * 0.12],
+        r * 0.1,
+        WOOD,
+      ),
+      segment(
+        'cylinder',
+        [hx, hy + h * 0.12, hz + r * 0.12],
+        [hx, hy - h * 0.12, hz + r * 0.12],
+        r * 0.11,
+        WOOD,
+      ),
+      segment(
+        'cylinder',
+        [hx, hy - h * 0.12, hz + r * 0.12],
+        [hx, hy - h * 0.32, hz - r * 0.15],
+        r * 0.1,
+        WOOD,
+      ),
+      segment(
+        'cylinder',
+        [hx, hy + h * 0.32, hz - r * 0.15],
+        [hx, hy - h * 0.32, hz - r * 0.15],
+        r * 0.025,
+        [0.9, 0.88, 0.8],
+      ),
+      // Aljaba con plumas.
+      segment(
+        'cylinder',
+        [r * 0.55, h * 0.05, -r * 0.95],
+        [r * 0.75, h * 0.42, -r * 1.05],
+        r * 0.32,
+        DARK_WOOD,
+      ),
+      ...[-0.12, 0, 0.12].map((o) =>
+        segment(
+          'cone',
+          [r * (0.75 + o), h * 0.42, -r * 1.05],
+          [r * (0.8 + o), h * 0.55, -r * 1.1],
+          r * 0.12,
+          [0.85, 0.3, 0.25],
+        ),
+      ),
+    ];
+  },
   bandit: (l) => {
     const r = l.radius;
     const h = l.height;

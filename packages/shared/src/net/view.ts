@@ -87,6 +87,7 @@ function creatureRec(c: MatchState['creatures'][number], own: boolean): EntityRe
     r['bd'] = c.beds;
     r['su'] = c.slapUntil;
     r['ha'] = c.hasteUntil;
+    r['fc'] = Math.round(c.facing * 100) / 100;
     // Estados (atada, ralentizada...) solo para su dueño; siempre se manda la lista (vacía incluida) para que se borre.
     r['st'] = c.statuses.map((s) => [
       STATUS_KINDS.indexOf(s.kind),
@@ -154,6 +155,7 @@ export function scalarsFor(
     out['gold'] = Math.round(me.gold);
     out['mana'] = Math.round(me.mana);
     out['cd'] = me.cooldowns;
+    out['ps'] = me.possessId;
     out['hand'] = me.hand.map((h) => [h.kind === 'imp' ? 1 : 0, h.id]);
     out['slapAt'] = me.slapReadyTick;
     out['rally'] = [me.rallyTile, me.rallyUntil];

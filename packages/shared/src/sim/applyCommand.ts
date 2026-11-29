@@ -1,5 +1,6 @@
 import type { DataSet } from '../data';
 import { passive } from './abilities';
+import { endPossession, possessAct } from './possession';
 import { createImpCost, getPlayer, impCount, spellCooldownReduction } from './economy';
 import { inBounds, neighbors4, tileIndex } from './grid';
 import { makeImp } from './createMatch';
@@ -17,7 +18,14 @@ import {
 import { isVisible } from './fog';
 import { castEffect } from './spells';
 import { eliminatePlayer } from './victory';
-import { buildRoomNow, getRoom, missingRooms, roomBuildCost, sellRoomNow } from './rooms';
+import {
+  buildRoomNow,
+  getRoom,
+  maxRoomLevel,
+  missingRooms,
+  roomBuildCost,
+  sellRoomNow,
+} from './rooms';
 import { rulesOf, type Rules } from './rules';
 import {
   canClaim,
@@ -194,6 +202,12 @@ function validate(state: MatchState, rules: Rules, player: PlayerState, cmd: Com
       const spell = rules.spells[cmd.spell];
       if (!spell) return fail('INVALID_COMMAND');
       if (state.tick < (player.cooldowns[spell.id] ?? 0)) return fail('COOLDOWN');
+      // Hechizos que piden una sala de cierto nivel (Poseer: Templo de nivel 10).
+      if (
+        spell.requiresRoomLevel &&
+        maxRoomLevel(state, pid, spell.requiresRoomLevel.room) < spell.requiresRoomLevel.minLevel
+      )
+        return fail('REQUIRES_ROOM');
       let tile: number;
       if (spell.target === 'ownCreature') {
         if (!isInt(cmd.creature)) return fail('INVALID_COMMAND');
@@ -245,6 +259,20 @@ function validate(state: MatchState, rules: Rules, player: PlayerState, cmd: Com
       const res = checkBuildTrap(state, rules, player, cmd.trap, tile);
       return res.ok ? { ok: true, tiles: [tile], cost: res.cost } : fail(res.error);
     }
+    case 'possessMove': {
+      const ok = (v: unknown) => v === -1 || v === 0 || v === 1;
+      if (!ok(cmd.forward) || !ok(cmd.strafe) || !ok(cmd.turn)) return fail('INVALID_COMMAND');
+      if (!player.possessId) return fail('INVALID_TARGET');
+      return { ok: true, tiles: [] };
+    }
+    case 'possessAct': {
+      if (!isInt(cmd.slot) || cmd.slot < 0 || cmd.slot > 9) return fail('INVALID_COMMAND');
+      if (!player.possessId) return fail('INVALID_TARGET');
+      return { ok: true, tiles: [] };
+    }
+    case 'unpossess':
+      if (!player.possessId) return fail('INVALID_TARGET');
+      return { ok: true, tiles: [] };
     case 'upgradeTrap': {
       if (!isPoint(cmd.tile)) return fail('INVALID_COMMAND');
       if (!inBounds(state, cmd.tile.x, cmd.tile.y)) return fail('INVALID_TARGET');
@@ -372,6 +400,15 @@ function execute(
     }
     case 'buildTrap':
       placeTrapNow(state, rules, player, cmd.trap, v.tiles[0] as number, events);
+      break;
+    case 'possessMove':
+      player.possessInput = [cmd.forward, cmd.strafe, cmd.turn];
+      break;
+    case 'possessAct':
+      possessAct(state, rules, player, cmd.slot, events);
+      break;
+    case 'unpossess':
+      endPossession(state, player, events);
       break;
     case 'upgradeTrap':
       upgradeTrapNow(state, rules, player, v.tiles[0] as number, v.cost ?? 0, events);

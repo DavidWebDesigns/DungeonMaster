@@ -357,7 +357,7 @@ function recordAttacker(victim: Creature | Imp, attacker: Creature, tick: number
 }
 
 /** Golpe de una criatura a otra criatura o a un Imp. */
-function hitUnit(
+export function hitUnit(
   state: MatchState,
   rules: Rules,
   attacker: Creature,
@@ -382,7 +382,7 @@ function hitUnit(
 }
 
 /** Golpe a una sala (1.000 de vida por tile) o al Corazón (solo criaturas adyacentes lo dañan). */
-function hitStructure(
+export function hitStructure(
   state: MatchState,
   rules: Rules,
   attacker: Creature,

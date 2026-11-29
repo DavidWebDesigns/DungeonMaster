@@ -1,6 +1,7 @@
 import { areaDamage, isHasted } from './combat';
 import { creatureMaxHp } from './creatureStats';
 import { destroyTrap, trapMaxHp } from './traps';
+import { startPossession } from './possession';
 import type { Rules } from './rules';
 import type { MatchState, PlayerState, SimEvent } from './types';
 
@@ -42,6 +43,11 @@ export function castEffect(
     case 'areaDamage':
       areaDamage(state, rules, player.id, x, y, e.radius, e.damage, events);
       break;
+    case 'possess': {
+      const c = state.creatures.find((k) => k.id === creatureId);
+      if (c) startPossession(state, player, c, events);
+      break;
+    }
     case 'quake': {
       const ticks = Math.max(1, Math.round(e.durationSeconds * rate));
       state.quakes.push({

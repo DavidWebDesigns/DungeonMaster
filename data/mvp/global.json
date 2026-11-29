@@ -108,6 +108,10 @@
       "minLevel": 10
     }
   },
+  "possession": {
+    "turnDegreesPerSecond": 150,
+    "bodyRadius": 0.22
+  },
   "vision": {
     "creatureRadius": 6,
     "heartRadius": 8,

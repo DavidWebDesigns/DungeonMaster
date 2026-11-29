@@ -71,6 +71,10 @@ export const RoomDef = z.strictObject({
   manaRegenBonus: LevelBonus.optional(),
   /** Cementerio: maná máximo extra (por tile). */
   manaMaxBonus: LevelBonus.optional(),
+  /** Con al menos `minLevel` (tiles conectados), la sala da `amount` de oro cada `seconds` (Tesorería y Casino). */
+  goldPulse: z
+    .strictObject({ minLevel: PositiveInt, amount: PositiveNumber, seconds: PositiveNumber })
+    .optional(),
   /**
    * Casino: las criaturas con sueldo van a gastar parte de lo que cobran y salen divertidas. Un asiento por cada
    * `casinoTilesPerSeat` tiles; la visita dura `casinoStaySeconds`; gastan `casinoSpendFraction` de su sueldo, y la casa

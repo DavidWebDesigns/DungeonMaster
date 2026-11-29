@@ -45,6 +45,14 @@ import type { Command, EndedMsg } from '@dm/shared';
 import { adviceFor } from './ui/advisor';
 import { Hud, type ListTab } from './ui/Hud';
 import { unitPanelModel, type UnitSelection } from './ui/unitPanel';
+import {
+  possessionModel,
+  possessMoveFromKeys,
+  sameMove,
+  type PossessMove,
+} from './ui/possessionModel';
+import { lookOf } from './render/creatureStyle';
+import { UNIT_SCALE } from './render/scale';
 import { PortraitView } from './render/portraitView';
 import { SettingsMenu } from './ui/SettingsMenu';
 import { buildHudModel, NOTICE_SECONDS, NOTICES_VISIBLE } from './ui/hudModel';
@@ -96,6 +104,10 @@ export class Game {
   private savedZoom = 0;
   private followZoom = FOLLOW_ZOOM;
   private portrait: PortraitView | null = null;
+  /** Posesión: último movimiento enviado y cámara suavizada (posición y rumbo). */
+  private lastMove: PossessMove = { forward: 0, strafe: 0, turn: 0 };
+  private fpId = 0;
+  private fp = { x: 0, y: 0, facing: 0 };
   private wasFull = false;
   private lastFeelTick = -1;
   /** Tipo de cada criatura por id (para nombrar a las que ya no existen cuando llega su aviso). */
@@ -196,7 +208,17 @@ export class Game {
       move: (t, unit) => this.input.pointerMove(t, unit),
       down: (t, button, shift, unit) => {
         this.audio.unlock();
+        if (this.possessing()) {
+          if (button === 0) this.input.command({ type: 'possessAct', slot: 0 }, true);
+          return;
+        }
         this.playSound('click', 1);
+        // Clic derecho sobre una criatura o un Imp propio (con la mano vacía): queda seleccionado.
+        const u = unit as { kind: 'creature' | 'imp'; id: number } | null;
+        if (button === 2 && u && typeof u === 'object' && this.input.handSize === 0) {
+          this.selectUnit({ kind: u.kind, id: u.id });
+          return;
+        }
         this.input.pointerDown(t, button, shift, unit);
       },
       up: (t) => this.input.pointerUp(t),
@@ -247,13 +269,17 @@ export class Game {
       this.lastMs = nowMs;
       this.nowSeconds = nowMs / 1000;
       this.feel(this.sandbox.advance(dt), dt / 1000);
-      this.camera = updateCamera(
-        { ...this.camera, aspect: this.renderer.aspect },
-        this.dom.cameraInput(),
-        dt / 1000,
-        this.data.map,
-      );
-      this.followSelected(dt / 1000);
+      const possessed = this.possessing();
+      if (possessed) this.updatePossession(dt / 1000);
+      else {
+        this.camera = updateCamera(
+          { ...this.camera, aspect: this.renderer.aspect },
+          this.dom.cameraInput(),
+          dt / 1000,
+          this.data.map,
+        );
+        this.followSelected(dt / 1000);
+      }
       this.input.pump();
       this.updateHud();
       this.updateMinimap();
@@ -268,6 +294,8 @@ export class Game {
         this.versus && !this.sandbox.debug?.revealMap,
         this.input.hoverUnit,
         this.selected?.kind === 'creature' ? this.selected.id : null,
+        this.selected?.kind === 'imp' ? this.selected.id : null,
+        possessed ? this.firstPerson(possessed) : null,
       );
       this.updateHover();
       this.updateBuildTag();
@@ -412,6 +440,7 @@ export class Game {
       this.notices.active(state.tick),
     );
     const unit = unitPanelModel(state, this.data, this.me, this.selected);
+    const possession = possessionModel(state, this.data, this.me);
     renderUi(
       Hud({
         model,
@@ -440,13 +469,21 @@ export class Game {
         },
         onPickImp: (id) => this.input.pickUpImp(id),
         onLocateImp: (id) => this.selectUnit({ kind: 'imp', id }),
-        unit,
+        unit: possession ? null : unit,
         onCloseUnit: () => this.clearSelection(),
         portraitRef: this.portraitRef,
+        possession,
+        onPossess: (id) => {
+          this.input.command({ type: 'castSpell', spell: 'possess', creature: id });
+          this.hudKey = '';
+        },
+        onPossessAct: (slot) => this.input.command({ type: 'possessAct', slot }, true),
+        onUnpossess: () => this.input.command({ type: 'unpossess' }),
       }),
       this.hudHost,
     );
-    if (unit) this.portrait?.show(unit.kind, unit.type, unit.owner, unit.id);
+    const shown = possession?.unit ?? unit;
+    if (shown) this.portrait?.show(shown.kind, shown.type, shown.owner, shown.id);
   }
 
   /** Lo que se dibuja bajo el cursor; si no hay nada, los fantasmas de las órdenes en red que aún no se reflejan. */
@@ -575,6 +612,17 @@ export class Game {
 
   private onKey(key: string): void {
     this.audio.unlock();
+    // Poseyendo: X (o Esc) sale; 1 o Espacio golpean; 2 en adelante, las habilidades. W A S D Q E mueven (por frame).
+    if (this.possessing()) {
+      const k = key.length === 1 ? key.toLowerCase() : key;
+      if (k === 'x' || k === 'Escape') this.input.command({ type: 'unpossess' });
+      else if (k === ' ') this.input.command({ type: 'possessAct', slot: 0 }, true);
+      else if (/^[1-9]$/.test(k))
+        this.input.command({ type: 'possessAct', slot: Number(k) - 1 }, true);
+      else if (k === 'p') this.togglePause();
+      else if (k === 'm') this.toggleMute();
+      return;
+    }
     const me = this.sandbox.state.players.find((p) => p.id === this.me);
     const rallyActive = !!me && me.rallyTile >= 0 && this.sandbox.state.tick < me.rallyUntil;
     const action = keyAction(key, this.data, { rallyActive, menu: this.barMenu });
@@ -599,6 +647,51 @@ export class Game {
     else if (action.type === 'cycleCreature') this.cycleCreature(action.step);
     else if (action.type === 'debug') this.debugAction(action.what);
     else if (action.type === 'speed') this.changeSpeed(action.step);
+  }
+
+  /** Criatura que posee ahora el jugador local, o undefined. */
+  private possessing() {
+    const me = this.sandbox.state.players.find((p) => p.id === this.me);
+    if (!me?.possessId) return undefined;
+    return this.sandbox.state.creatures.find((c) => c.id === me.possessId);
+  }
+
+  /** Cada frame poseyendo: manda el movimiento si cambió y suaviza la cámara en primera persona. */
+  private updatePossession(dtSeconds: number): void {
+    const c = this.possessing();
+    if (!c) return;
+    if (this.selected) this.clearSelection();
+    const move = possessMoveFromKeys(this.dom.heldKeys());
+    if (!sameMove(move, this.lastMove)) {
+      this.lastMove = move;
+      this.input.command({ type: 'possessMove', ...move }, true);
+    }
+    // Suavizado: la simulación va a 10 ticks por segundo; la cámara sigue a su paso, sin tirones.
+    const k = 1 - Math.exp(-dtSeconds * 14);
+    if (this.fpId !== c.id) {
+      this.fpId = c.id;
+      this.fp = { x: c.x, y: c.y, facing: c.facing };
+    }
+    let df = c.facing - this.fp.facing;
+    while (df > Math.PI) df -= 2 * Math.PI;
+    while (df < -Math.PI) df += 2 * Math.PI;
+    this.fp = {
+      x: this.fp.x + (c.x - this.fp.x) * k,
+      y: this.fp.y + (c.y - this.fp.y) * k,
+      facing: this.fp.facing + df * k,
+    };
+  }
+
+  /** Datos de la cámara en primera persona para la criatura poseída. */
+  private firstPerson(c: { id: number; type: string }) {
+    const look = lookOf(c.type);
+    return {
+      creatureId: c.id,
+      x: this.fp.x,
+      y: this.fp.y,
+      eye: 0.1 * UNIT_SCALE + look.height * 0.92,
+      facing: this.fp.facing,
+    };
   }
 
   /** Abre la ficha de una criatura o Imp propio y hace que la cámara lo siga de cerca. */

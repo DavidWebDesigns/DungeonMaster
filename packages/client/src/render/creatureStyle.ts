@@ -26,6 +26,7 @@ export const CREATURE_LOOKS: Readonly<Record<string, CreatureLook>> = {
   vampire: { color: [0.5, 0.08, 0.15], radius: 0.19 * UNIT_SCALE, height: 0.9 * UNIT_SCALE },
   darkKnight: { color: [0.2, 0.22, 0.3], radius: 0.3 * UNIT_SCALE, height: 1.0 * UNIT_SCALE },
   bandit: { color: [0.58, 0.38, 0.2], radius: 0.17 * UNIT_SCALE, height: 0.72 * UNIT_SCALE },
+  banditArcher: { color: [0.42, 0.45, 0.25], radius: 0.17 * UNIT_SCALE, height: 0.74 * UNIT_SCALE },
   assassin: { color: [0.16, 0.12, 0.22], radius: 0.19 * UNIT_SCALE, height: 0.95 * UNIT_SCALE },
   fallenAngel: { color: [0.75, 0.72, 0.85], radius: 0.24 * UNIT_SCALE, height: 1.15 * UNIT_SCALE },
 };

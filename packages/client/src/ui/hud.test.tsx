@@ -479,7 +479,7 @@ describe('filas de Imps', () => {
 });
 
 describe('hechizos y fin de partida en el HUD', () => {
-  it('lista los seis hechizos con su tecla (1 a 6 en el menú E), su coste y a qué se apunta', () => {
+  it('lista los siete hechizos con su tecla (1 a 7 en el menú E), su coste y a qué se apunta', () => {
     const sb = fresh();
     sb.state.players[0]!.mana = 1500;
     const m = buildHudModel(sb.state, data, 1, dig, []);
@@ -490,8 +490,12 @@ describe('hechizos y fin de partida en el HUD', () => {
       ['4', 'heal', 400, 'creature'],
       ['5', 'lightning', 500, 'tile'],
       ['6', 'quake', 1000, 'tile'],
+      ['7', 'possess', 500, 'creature'],
     ]);
     expect(m.spells.every((x) => x.affordable && x.cooldownLeft === 0)).toBe(true);
+    // Poseer pide un Templo de nivel 10.
+    expect(m.spells.find((x) => x.id === 'possess')!.requires).toBe('Templo de nivel 10');
+    expect(m.spells.find((x) => x.id === 'heal')!.requires).toBe('');
     expect(m.spells.find((x) => x.id === 'quake')!.hint).toContain('30 s');
   });
 
@@ -506,6 +510,7 @@ describe('hechizos y fin de partida en el HUD', () => {
       'heal',
       'lightning',
       'quake',
+      'possess',
     ]);
   });
 
