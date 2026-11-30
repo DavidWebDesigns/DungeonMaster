@@ -1231,8 +1231,8 @@ export class EntitiesView {
         break;
       }
       case 'library': {
-        // Estanterías de madera con tres baldas de libros de colores. Cada estantería gira sobre sí misma para que los
-        // lomos den siempre a la cámara (billboard en el eje vertical); los libros son hijos suyos y giran con ella.
+        // Estanterías de madera de doble cara: tres baldas de libros de colores a cada lado, para que se vean libros
+        // desde cualquier ángulo de la cámara.
         const shelfMat = propMaterial(this.scene, [0.34, 0.22, 0.12]);
         const bookMats = [
           propMaterial(this.scene, [0.3, 0.45, 0.85]),
@@ -1246,20 +1246,20 @@ export class EntitiesView {
           );
           m.material = shelfMat;
           m.position.set(x, 0.57, z);
-          m.billboardMode = BabylonMesh.BILLBOARDMODE_Y;
-          for (let row = 0; row < 3; row++) {
-            // No van a `props`: se liberan con su estantería.
-            const book = CreateBox(
-              `books${room.id}_${t}_${row}`,
-              { width: 0.66 - row * 0.08, height: 0.18, depth: 0.06 },
-              this.scene,
-            );
-            book.isPickable = false;
-            book.material = bookMats[(row + t) % 3]!;
-            book.parent = m;
-            // Con billboard, la cara que ve la cámara es la +z local.
-            book.position.set(-row * 0.03, -0.25 + row * 0.25, 0.14);
-          }
+          for (const side of [-1, 1])
+            for (let row = 0; row < 3; row++) {
+              // Hijos de la estantería (no van a `props`): crecen con ella al subir de nivel y se liberan con ella.
+              const book = CreateBox(
+                `books${room.id}_${t}_${side}_${row}`,
+                { width: 0.66 - row * 0.08, height: 0.18, depth: 0.06 },
+                this.scene,
+              );
+              book.isPickable = false;
+              book.parent = m;
+              // Cada cara con su orden de colores y los libros corridos hacia un lado distinto.
+              book.material = bookMats[(row + t + (side > 0 ? 0 : 1)) % 3]!;
+              book.position.set(-side * row * 0.03, -0.25 + row * 0.25, side * 0.14);
+            }
         }
         break;
       }
