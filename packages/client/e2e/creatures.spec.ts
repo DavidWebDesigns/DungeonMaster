@@ -31,6 +31,7 @@ interface Hook {
     };
   };
   data: { terrain: Array<{ id: string }> };
+  camera: { targetX: number; targetZ: number; [k: string]: unknown };
   fastForward(seconds: number): void;
   tileToScreen(x: number, y: number, h?: number): { x: number; y: number };
   creatureToScreen(id: number): { x: number; y: number } | null;
