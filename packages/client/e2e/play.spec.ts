@@ -214,7 +214,10 @@ test('rotar la cámara con Z y X sigue apuntando al mismo tile', async ({ page }
 test('sin errores en consola', async ({ page }) => {
   // Una página nueva y limpia, con los avisos puestos antes de cargar: así se ven también los errores del arranque.
   // (Recargar la de la prueba a veces no llegaba a darse por terminada en la tanda completa con la máquina cargada.)
-  const fresh = await page.context().newPage();
+  const context = page.context();
+  // Primero se cierra la de la prueba: dos juegos a la vez (dos contextos WebGL por software) no llegaban a montarse.
+  await page.close();
+  const fresh = await context.newPage();
   const errors: string[] = [];
   fresh.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   fresh.on('pageerror', (e) => errors.push(String(e)));
