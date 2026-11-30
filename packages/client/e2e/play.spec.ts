@@ -106,8 +106,8 @@ test('las 5 salas se construyen con las teclas 1 a 5', async ({ page }) => {
     // El HUD (9 salas en dos filas) tapa la parte baja del mapa: se centra la cámara en la zona de construcción.
     (g as unknown as { camera: { targetX: number; targetZ: number } }).camera = {
       ...(g as unknown as { camera: { targetX: number; targetZ: number } }).camera,
-      targetX: 9,
-      targetZ: 16,
+      targetX: 6,
+      targetZ: 14,
     };
   });
   const spots: Array<[string, string, [number, number]]> = [
@@ -190,12 +190,15 @@ test('Crear Imp con E 1 y un clic en suelo propio', async ({ page }) => {
 });
 
 test('rotar la cámara con Z y X sigue apuntando al mismo tile', async ({ page }) => {
-  // El tile bajo el punto de mira (el encuadre deja el Corazón algo por encima del centro).
+  // El tile bajo el punto de mira, con la cámara centrada justo en él (si no, el trozo que lo separa del centro gira con
+  // la cámara y, con los tiles grandes, ya mueve el punto más de lo que se tolera).
   const focus = await page.evaluate(() => {
-    const cam = (window as unknown as { __dm: { camera: { targetX: number; targetZ: number } } })
-      .__dm.camera;
-    return { x: Math.floor(cam.targetX), y: Math.floor(cam.targetZ) };
+    const g = window as unknown as { __dm: { camera: { targetX: number; targetZ: number } } };
+    const f = { x: Math.floor(g.__dm.camera.targetX), y: Math.floor(g.__dm.camera.targetZ) };
+    g.__dm.camera = { ...g.__dm.camera, targetX: f.x + 0.5, targetZ: f.y + 0.5 };
+    return f;
   });
+  await page.waitForTimeout(100);
   const before = await page.evaluate(
     (f) => (window as unknown as { __dm: DmHook }).__dm.tileToScreen(f.x, f.y),
     focus,
@@ -288,8 +291,8 @@ test('arrastrar 12 tiles de Biblioteca da una sala de nivel 10 y otra de nivel 2
     s.players[0]!.gold = 20000;
     (g as unknown as { camera: { targetX: number; targetZ: number } }).camera = {
       ...(g as unknown as { camera: { targetX: number; targetZ: number } }).camera,
-      targetX: 9,
-      targetZ: 16,
+      targetX: 6,
+      targetZ: 14,
     };
   });
   await pick(page, 'rooms', '5'); // Biblioteca
@@ -505,8 +508,8 @@ test('Construir › Salas › 0 construye el Casino (décima sala) cuando ya hay
     s.players[0]!.gold = 5000;
     (g as unknown as { camera: { targetX: number; targetZ: number } }).camera = {
       ...(g as unknown as { camera: { targetX: number; targetZ: number } }).camera,
-      targetX: 9,
-      targetZ: 16,
+      targetX: 6,
+      targetZ: 14,
     };
   });
   await page.waitForTimeout(300);

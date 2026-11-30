@@ -127,6 +127,12 @@ test('sin Taller, colocar una trampa avisa de lo que falta', async ({ page }) =>
 test('se recoge un Imp con el ratón y al soltarlo va a la tarea marcada más cercana', async ({
   page,
 }) => {
+  // La cámara sobre la zona del Imp (con los tiles más grandes, desde el encuadre de la prueba quedaba bajo la lista).
+  await page.evaluate(() => {
+    const g = dm() as unknown as { camera: { targetX: number; targetZ: number } };
+    g.camera = { ...g.camera, targetX: 8, targetZ: 8 };
+  });
+  await page.waitForTimeout(100);
   // Una excavación marcada cerca del punto de suelta.
   const a = await page.evaluate(() => dm().tileToScreen(11, 8, 1));
   await page.mouse.move(a.x, a.y);
