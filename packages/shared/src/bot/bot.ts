@@ -420,6 +420,10 @@ export function createBot(
           !isInCombat(state, rules, c) &&
           c.downedUntil === 0 &&
           c.goal !== 'flee' &&
+          // Sobre suelo de otro jugador no se puede coger.
+          [0, c.owner].includes(
+            state.owner[Math.floor(c.y) * state.width + Math.floor(c.x)] ?? 0,
+          ) &&
           c.hp > creatureMaxHp(rules, c) * 0.6,
       )
       .sort((a, b) => b.level - a.level || a.id - b.id)

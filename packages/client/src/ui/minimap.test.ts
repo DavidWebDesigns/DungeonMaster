@@ -3,7 +3,7 @@ import { groundFootprint, defaultCamera } from '../render/cameraMath';
 import { playerColor } from '../render/palette';
 import { loadGameData } from '../data/loadGameData';
 import { Sandbox } from '../sandbox/sandbox';
-import { minimapPixels, minimapTileAt } from './minimap';
+import { minimapContrast, minimapPixels, minimapTileAt, possessMarkerColor } from './minimap';
 
 const data = loadGameData();
 const W = data.map.width;
@@ -15,11 +15,25 @@ const at = (px: Uint8ClampedArray, x: number, y: number) => [
 ];
 
 describe('minimapa', () => {
-  it('tiene un píxel opaco por tile con el color del terreno', () => {
+  it('tiene un píxel opaco por tile con el color del terreno, con algo más de contraste', () => {
     const sb = new Sandbox(data, 1);
     const px = minimapPixels({ state: sb.state, tiles, me: 1, visible: null });
     expect(px.length).toBe(W * data.map.height * 4);
-    expect(at(px, 0, 0)).toEqual([51, 51, 51, 255]);
+    // 0,2 → (0,2 − 0,4) × 1,18 + 0,42 = 0,184 → 47.
+    expect(at(px, 0, 0)).toEqual([47, 47, 47, 255]);
+  });
+
+  it('el contraste separa más los oscuros de los claros, sin salirse de 0..1', () => {
+    const [dark] = minimapContrast([0.1, 0.1, 0.1]);
+    const [light] = minimapContrast([0.7, 0.7, 0.7]);
+    expect(light! - dark!).toBeGreaterThan(0.6);
+    expect(minimapContrast([0, 0, 0])[0]).toBeGreaterThanOrEqual(0);
+    expect(minimapContrast([1, 1, 1])[0]).toBeLessThanOrEqual(1);
+  });
+
+  it('el punto de la posesión titila de rojo a blanco y a azul, y vuelve a empezar', () => {
+    const seq = [0, 0.3, 0.6, 0.8].map(possessMarkerColor);
+    expect(seq).toEqual(['#ff3b3b', '#ffffff', '#3b7bff', '#ff3b3b']);
   });
 
   it('tus Imps se ven blancos y el Corazón del color del dueño', () => {
@@ -38,9 +52,9 @@ describe('minimapa', () => {
     const none = new Uint8Array(W * data.map.height);
     const px = minimapPixels({ state: sb.state, tiles, me: 1, visible: none });
     const enemyImp = sb.state.imps.find((i) => i.owner === 2)!;
-    expect(at(px, Math.floor(enemyImp.x), Math.floor(enemyImp.y))).toEqual([51, 51, 51, 255]);
+    expect(at(px, Math.floor(enemyImp.x), Math.floor(enemyImp.y))).toEqual([47, 47, 47, 255]);
     const heart = sb.state.rooms.find((r) => r.type === 'heart' && r.owner === 2)!;
-    expect(at(px, heart.tiles[0]! % W, Math.floor(heart.tiles[0]! / W))).toEqual([51, 51, 51, 255]);
+    expect(at(px, heart.tiles[0]! % W, Math.floor(heart.tiles[0]! / W))).toEqual([47, 47, 47, 255]);
     // Pero con todo visible, sí.
     const all = new Uint8Array(W * data.map.height).fill(1);
     const px2 = minimapPixels({ state: sb.state, tiles, me: 1, visible: all });

@@ -52,6 +52,10 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
       out.push(
         `Tus criaturas ganan ${fmt(r.trainingXpPerSecond ?? 0)} de experiencia por segundo, hasta el nivel ${r.trainingMaxLevel ?? 0}.`,
       );
+      if (r.trainingXpBonus)
+        out.push(
+          `Cada tile da un ${pct(r.trainingXpBonus.perTile)} más de experiencia (un ${pct(r.trainingXpBonus.max)} más con nivel 10).`,
+        );
       out.push(
         `Cuesta ${fmt(r.trainingGoldPerSecond ?? 0)} de oro por segundo y criatura; cabe una por cada ${r.tilesPerTrainee ?? 1} tiles.`,
       );

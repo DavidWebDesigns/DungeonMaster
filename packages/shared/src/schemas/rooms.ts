@@ -46,6 +46,8 @@ export const RoomDef = z.strictObject({
   pigletEatBelowHpFraction: Fraction.optional(),
   /** Sala de entrenamiento. */
   trainingXpPerSecond: PositiveNumber.optional(),
+  /** Experiencia extra al entrenar según el nivel de la sala (fracción por tile; ver LevelBonus). */
+  trainingXpBonus: LevelBonus.optional(),
   trainingMaxLevel: PositiveInt.optional(),
   trainingGoldPerSecond: NonNegativeInt.optional(),
   tilesPerTrainee: PositiveInt.optional(),

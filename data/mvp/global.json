@@ -94,7 +94,8 @@
   "slap": {
     "cooldownSeconds": 1,
     "workSpeedBonus": 0.25,
-    "durationSeconds": 10
+    "durationSeconds": 10,
+    "taskRadiusTiles": 5
   },
   "poison": {
     "maxHpFraction": 0.02,

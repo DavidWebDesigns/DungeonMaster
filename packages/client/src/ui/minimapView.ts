@@ -66,15 +66,31 @@ export class MinimapView {
     this.smallCtx.putImageData(this.image, 0, 0);
   }
 
-  /** Repinta: el mapa y encima el área visible (puntos del suelo en tiles). */
-  draw(view: ReadonlyArray<{ x: number; z: number }>): void {
+  /**
+   * Repinta: el mapa, encima el área visible (puntos del suelo en tiles) y, poseyendo, un punto en la posición de la
+   * criatura poseída (en tiles) con el color que toque.
+   */
+  draw(
+    view: ReadonlyArray<{ x: number; z: number }>,
+    marker: { x: number; y: number; color: string } | null = null,
+  ): void {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, SIZE, SIZE);
     ctx.drawImage(this.small, 0, 0, SIZE, SIZE);
-    if (view.length < 3) return;
     const sx = SIZE / this.map.width;
     const sy = SIZE / this.map.height;
+    if (marker) {
+      ctx.beginPath();
+      ctx.arc(marker.x * sx, marker.y * sy, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = marker.color;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.stroke();
+      return;
+    }
+    if (view.length < 3) return;
     ctx.beginPath();
     view.forEach((p, i) => {
       const x = Math.max(0, Math.min(SIZE, p.x * sx));

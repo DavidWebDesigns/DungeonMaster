@@ -19,6 +19,7 @@ const MESSAGES: Readonly<Record<ErrorCode, string>> = {
   INVALID_COMMAND: 'Esa orden no es válida.',
   REQUIRES_ROOM: 'Te falta construir una sala que esto necesita.',
   IN_COMBAT: 'No puedes retirar del mapa a una criatura que está combatiendo.',
+  ENEMY_GROUND: 'No puedes recoger una unidad que está en suelo de otro jugador.',
 };
 
 /** Qué orden falló y en qué partida, para que el mensaje pueda nombrar lo que falta. */

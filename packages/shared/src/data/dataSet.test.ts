@@ -76,7 +76,8 @@ describe('datos reales de /data/mvp', () => {
     expect(creatures.find((c) => c.id === 'bileDemon')?.base.lairTiles).toBe(2);
     expect(rooms.find((r) => r.id === 'treasury')?.goldCapacityPerTile).toBe(1000);
     expect(mood.needs.wage.weight + mood.needs.lair.weight + mood.needs.food.weight).toBe(50);
-    expect(progression.xpToNextLevel).toEqual([100, 250, 450, 700]);
+    expect(progression.maxLevel).toBe(15);
+    expect(progression.xpToNextLevel.slice(0, 4)).toEqual([100, 250, 450, 700]);
   });
 });
 
@@ -402,7 +403,7 @@ describe('errores de referencias cruzadas', () => {
     cr(raw4, 'goblin').abilities = ['torturerBind'];
     expectError(parseDataSet(raw4), 'creatures.json', 'pertenece a "torturer"');
     const raw5 = realRawData();
-    ab(raw5, 'torturerBind').unlockLevel = 9;
+    ab(raw5, 'torturerBind').unlockLevel = 16;
     expectError(parseDataSet(raw5), 'abilities.json', 'por encima del tope de nivel');
     const raw6 = realRawData();
     delete ab(raw6, 'torturerBind').cooldownSeconds;

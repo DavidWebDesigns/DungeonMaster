@@ -479,6 +479,10 @@ describe('entrenamiento', () => {
       d.economy.hunger.risePerSecond = 0.0001;
       d.economy.sleep.risePerSecond = 0.0001;
       d.economy.paydayIntervalSeconds = 100000;
+      // Tope de 4 y sin bono por nivel de sala, para medir la base.
+      const t = d.rooms.find((r) => r.id === 'trainingRoom')!;
+      t.trainingMaxLevel = 4;
+      delete t.trainingXpBonus;
     });
 
   it('una criatura entrena, gasta 5 de oro por segundo y sube hasta el nivel 4, donde se detiene', () => {

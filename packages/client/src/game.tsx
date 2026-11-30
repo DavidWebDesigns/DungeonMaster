@@ -23,7 +23,7 @@ import { FloaterList, floaterPose } from './feel/anim';
 import { speedLabel } from './ui/speedLabel';
 import { roomCostTag, roomHoverText, roomPreviewText } from './input/roomInfo';
 import { impActivityLabel } from './render/creatureStyle';
-import { minimapPixels } from './ui/minimap';
+import { minimapPixels, possessMarkerColor } from './ui/minimap';
 import { MinimapView } from './ui/minimapView';
 import { errorMessage } from './input/messages';
 import { applyRotateKey, applyWheel, updateCamera } from './render/cameraController';
@@ -840,7 +840,14 @@ export class Game {
         }),
       );
     }
-    this.minimap.draw(groundFootprint({ ...this.camera, aspect: this.renderer.aspect }));
+    // Poseyendo: un punto que titila (rojo, blanco, azul) donde está la criatura, en vez del recuadro de la cámara.
+    const possessed = this.possessing();
+    this.minimap.draw(
+      groundFootprint({ ...this.camera, aspect: this.renderer.aspect }),
+      possessed
+        ? { x: this.fp.x, y: this.fp.y, color: possessMarkerColor(performance.now() / 1000) }
+        : null,
+    );
   }
 
   /** Trampas de pruebas: F9 llena maná y suma oro; F10 muestra u oculta la niebla. Solo en partidas locales. */

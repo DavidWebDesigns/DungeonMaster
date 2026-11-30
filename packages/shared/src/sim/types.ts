@@ -422,6 +422,8 @@ export type ErrorCode =
   | 'REQUIRES_ROOM'
   /** La criatura está en combate: el jugador no puede retirarla del mapa. [PROPUESTO] */
   | 'IN_COMBAT'
+  /** La unidad está sobre suelo reclamado por otro jugador: no se puede coger. [PROPUESTO] */
+  | 'ENEMY_GROUND'
   /** Comando mal formado o no disponible todavía. [PROPUESTO] */
   | 'INVALID_COMMAND';
 

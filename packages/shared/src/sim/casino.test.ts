@@ -221,9 +221,12 @@ describe('Casino: bono de experiencia en el entrenamiento', () => {
     const m = world(['lair', 'trainingRoom']);
     m.state.players[0]!.gold = 5000;
     const c = add(m.state, m.data, 'goblin', { beds: [11 * 64 + 2], funUntil });
-    const xp0 = c.xp + c.level * 1e6;
+    // Experiencia total (la de los niveles ya subidos más la del nivel actual).
+    const total = () =>
+      c.xp + m.data.progression.xpToNextLevel.slice(0, c.level - 1).reduce((a, b) => a + b, 0);
+    const xp0 = total();
     run(m.state, m.data, 150);
-    return c.xp + c.level * 1e6 - xp0;
+    return total() - xp0;
   }
 
   it('con el bono del Casino gana más experiencia que sin él (la que dicen los datos)', () => {

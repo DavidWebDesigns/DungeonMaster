@@ -96,6 +96,8 @@ export const GlobalConfig = z.strictObject({
     cooldownSeconds: Seconds,
     workSpeedBonus: NonNegativeNumber,
     durationSeconds: Seconds,
+    /** El Imp abofeteado busca la tarea de más prioridad a esta distancia (en tiles) o menos. */
+    taskRadiusTiles: PositiveNumber,
   }),
   /**
    * Veneno (trampa de nube venenosa): la criatura envenenada pierde `maxHpFraction` de su vida máxima cada

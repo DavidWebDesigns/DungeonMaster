@@ -1,8 +1,8 @@
 {
-  "maxLevel": 5,
+  "maxLevel": 15,
   "levelMultiplierStep": 0.35,
   "scalesWithLevel": ["hp", "damage", "wage"],
-  "xpToNextLevel": [100, 250, 450, 700],
+  "xpToNextLevel": [100, 250, 450, 700, 1000, 1350, 1750, 2200, 2700, 3250, 3850, 4500, 5200, 5950],
   "xpPerHit": 1,
   "xpPerKillPerEnemyLevel": 20,
   "noXpOnDeath": ["imp"]

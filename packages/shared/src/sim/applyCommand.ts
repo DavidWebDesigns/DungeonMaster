@@ -214,6 +214,8 @@ function validate(state: MatchState, rules: Rules, player: PlayerState, cmd: Com
         const c = state.creatures.find((k) => k.id === cmd.creature);
         if (!c || c.held || c.downedUntil > 0) return fail('INVALID_TARGET');
         if (c.owner !== pid) return fail('NOT_OWNER');
+        // Los Imps no se pueden poseer.
+        if (c.type === rules.imp.id) return fail('INVALID_TARGET');
         tile = tileIndex(state, Math.floor(c.x), Math.floor(c.y));
       } else {
         if (!isPoint(cmd.target)) return fail('INVALID_COMMAND');
@@ -249,6 +251,11 @@ function validate(state: MatchState, rules: Rules, player: PlayerState, cmd: Com
       // Una criatura que está combatiendo no se puede retirar del mapa.
       if (cmd.kind !== 'imp' && isInCombat(state, rules, unit as Creature))
         return fail('IN_COMBAT');
+      // Sobre suelo reclamado por otro jugador no se puede coger (ni criaturas ni Imps).
+      {
+        const here = state.owner[tileIndex(state, Math.floor(unit.x), Math.floor(unit.y))] ?? 0;
+        if (here !== 0 && here !== pid) return fail('ENEMY_GROUND');
+      }
       if (player.hand.length >= rules.data.global.hand.capacity) return fail('LIMIT_REACHED');
       return { ok: true, tiles: [] };
     }

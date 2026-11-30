@@ -110,9 +110,10 @@ function pickLoafTile(state: MatchState, rules: Rules, imp: Imp): number {
 export const isLoafing = (state: MatchState, imp: Imp): boolean => imp.loafUntil > state.tick;
 
 /**
- * Una bofetada despierta al Imp y le hace elegir de nuevo: deja lo que hacía (holgazanear, pasear o una tarea) y va a
- * la tarea pendiente de más prioridad y, entre las de igual prioridad, a la más cercana por camino. Si lleva oro o un
- * cuerpo en brazos no lo suelta: termina esa entrega (solo va más rápido, por `slapUntil`).
+ * Una bofetada despierta al Imp y le borra el objetivo: deja lo que hacía (holgazanear, pasear o una tarea, que pierde
+ * lo trabajado) y va directo a la tarea pendiente de más prioridad a `slap.taskRadiusTiles` o menos (10 tiles de
+ * diámetro) y, entre las de igual prioridad, a la más cercana por camino. Si no hay ninguna cerca, queda libre y
+ * elige como siempre. Si lleva oro o un cuerpo en brazos no lo suelta: termina esa entrega (solo va más rápido).
  */
 export function wakeImp(state: MatchState, rules: Rules, imp: Imp): void {
   if (imp.held || imp.carry > 0 || imp.goal === 'haul' || imp.goal === 'carry') return;
@@ -123,12 +124,14 @@ export function wakeImp(state: MatchState, rules: Rules, imp: Imp): void {
   // La tarea que tenía vuelve a estar libre para que entre en la elección (si sigue siendo la mejor, la retoma).
   const current = imp.taskId ? getTask(state, imp.taskId) : undefined;
   if (current && current.reservedBy === imp.id) current.reservedBy = 0;
-  const best = nearestTaskByWalk(state, rules, imp, here, true);
-  if (best && current && best.id === current.id) {
-    // Sigue con la misma: no pierde lo que llevaba trabajado.
-    current.reservedBy = imp.id;
-    return;
-  }
+  const best = nearestTaskByWalk(
+    state,
+    rules,
+    imp,
+    here,
+    true,
+    rules.data.global.slap.taskRadiusTiles,
+  );
   resetImp(state, imp);
   if (best) startTask(imp, best);
 }
@@ -570,7 +573,11 @@ export function nearestTaskByWalk(
   from: number,
   /** Primero la prioridad de la tarea y luego la distancia (la bofetada); sin él, primero la distancia. */
   byPriority = false,
+  /** Solo tareas cuyo tile está a esta distancia en línea recta (en tiles) o menos. */
+  radius = Infinity,
 ): Task | undefined {
+  const fx = from % state.width;
+  const fy = Math.floor(from / state.width);
   const player = state.players.find((p) => p.id === imp.owner);
   if (!player) return undefined;
   const hasRoom = goldRoom(state, rules, player) > EPS;
@@ -581,6 +588,11 @@ export function nearestTaskByWalk(
     if (t.owner !== imp.owner || t.reservedBy !== 0 || t.blockedVersion === state.mapVersion)
       continue;
     if (isMining(state, rules, t) && !hasRoom) continue;
+    if (radius !== Infinity) {
+      const dx = (t.tile % state.width) - fx;
+      const dy = Math.floor(t.tile / state.width) - fy;
+      if (dx * dx + dy * dy > radius * radius + EPS) continue;
+    }
     const work = workTiles(state, rules, t);
     if (work.length === 0) continue;
     const d = Math.min(...work.map((w) => dist[w] as number));

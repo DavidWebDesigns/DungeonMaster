@@ -68,6 +68,18 @@ export function roomBonus(
   return Math.min(bonus.max, sum);
 }
 
+/** Bono (LevelBonus) de una sola sala según sus tiles: `perTile` por tile, o `max` en su nivel máximo. */
+export function roomLevelBonus(
+  rules: Rules,
+  room: { type: string; tiles: readonly number[] },
+  bonus: { perTile: number; max: number },
+): number {
+  const maxLevel = rules.roomDefs[room.type]?.maxTiles ?? Infinity;
+  return room.tiles.length >= maxLevel
+    ? bonus.max
+    : Math.min(bonus.max, room.tiles.length * bonus.perTile);
+}
+
 /** Maná máximo del jugador: el de global.json más lo que dan sus Cementerios. */
 export function manaMax(state: MatchState, rules: Rules, playerId: PlayerId): number {
   return (

@@ -25,7 +25,7 @@ import {
   workSpeedFactor,
   xpFactor,
 } from './creatureStats';
-import { goldRoom } from './economy';
+import { goldRoom, roomLevelBonus } from './economy';
 import { tileIndex, tileOfPosition } from './grid';
 import { moveAlongPath } from './movement';
 import { isStunned, passive, walkableFor } from './abilities';
@@ -602,8 +602,12 @@ function train(state: MatchState, rules: Rules, c: Creature, events: SimEvent[])
   // Si salió del Casino hace poco, entrena con más experiencia.
   const fun =
     state.tick < c.funUntil ? 1 + (rules.roomDefs['casino']?.casinoTrainingBonus ?? 0) : 1;
+  // Cuanto más nivel tiene la sala (tiles), más experiencia da: hasta +100 % con nivel 10.
+  const bonus = def.trainingXpBonus;
+  const level = 1 + (bonus ? roomLevelBonus(rules, room, bonus) : 0);
   c.xp +=
     def.trainingXpPerSecond *
+    level *
     rules.dt *
     workSpeedFactor(state, rules, c) *
     xpFactor(rules, c) *

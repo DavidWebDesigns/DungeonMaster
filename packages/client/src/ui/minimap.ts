@@ -12,6 +12,26 @@ export interface MinimapTile {
 
 const toByte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
 
+/**
+ * Contraste algo mayor que el del terreno del juego, para leer mejor el minimapa: separa un poco más los tonos
+ * oscuros (roca, tierra) de los claros (suelo reclamado) sin cambiar los colores de las unidades.
+ */
+export const MINIMAP_CONTRAST = 1.18;
+export const minimapContrast = (c: RGB): RGB =>
+  c.map((v) => Math.max(0, Math.min(1, (v - 0.4) * MINIMAP_CONTRAST + 0.42))) as unknown as RGB;
+
+/** Colores por los que pasa el punto de la criatura poseída: rojo, blanco y azul. */
+export const POSSESS_MARKER_COLORS = ['#ff3b3b', '#ffffff', '#3b7bff'] as const;
+/** Segundos que dura cada color del punto antes de pasar al siguiente. */
+export const POSSESS_MARKER_STEP = 0.25;
+
+/** Color del punto de la posesión en el instante `seconds` (titila rojo → blanco → azul). */
+export function possessMarkerColor(seconds: number): string {
+  const n = POSSESS_MARKER_COLORS.length;
+  const k = ((Math.floor(seconds / POSSESS_MARKER_STEP) % n) + n) % n;
+  return POSSESS_MARKER_COLORS[k] as string;
+}
+
 export interface MinimapInput {
   state: MatchState;
   tiles: readonly MinimapTile[];
@@ -30,7 +50,7 @@ export function minimapPixels({ state, tiles, me, visible }: MinimapInput): Uint
     px[i * 4 + 2] = toByte(c[2]);
     px[i * 4 + 3] = 255;
   };
-  for (let i = 0; i < width * height; i++) put(i, tiles[i]?.color ?? [0, 0, 0]);
+  for (let i = 0; i < width * height; i++) put(i, minimapContrast(tiles[i]?.color ?? [0, 0, 0]));
 
   const seen = (x: number, y: number) =>
     visible === null || visible[Math.floor(y) * width + Math.floor(x)] === 1;
