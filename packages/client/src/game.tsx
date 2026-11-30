@@ -226,11 +226,12 @@ export class Game {
           map,
         );
         if (!hit) return null;
-        // Con una herramienta de suelo, apuntar a la cara de un muro elige el suelo de delante (el callejón).
+        // Con una herramienta de suelo, apuntar a la cara de un muro elige el suelo de delante (el callejón); apuntar a
+        // su tapa, el suelo que esconde detrás (solo con herramientas: con la mano, la tapa sigue siendo el muro).
         const onWall = (this.renderer.tileHeight(hit.tile.x, hit.tile.y) ?? 0) >= FLOOR_MAX;
-        return onWall && hit.floorBefore && wantsFloor(this.input.tool, this.input.handSize)
-          ? hit.floorBefore
-          : hit.tile;
+        if (!onWall || !wantsFloor(this.input.tool, this.input.handSize)) return hit.tile;
+        const behind = this.input.handSize === 0 ? hit.floorBehind : null;
+        return hit.floorBefore ?? behind ?? hit.tile;
       },
       unitAt: (nx, ny) => this.unitAt(nx, ny),
       move: (t, unit) => this.input.pointerMove(t, unit),

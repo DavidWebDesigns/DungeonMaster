@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import {
-  behindStep,
-  FRONT_WALL_HEIGHT,
-  SECOND_ROW_HEIGHT,
-  shownHeight,
-  withNeighbours,
-} from './cutaway';
-import { ISO, worldToScreen, pickTile, defaultCamera } from './cameraMath';
+import { behindStep, FRONT_WALL_FRACTION, shownHeight, withNeighbours } from './cutaway';
+import { ISO, worldToScreen, pickTiles, defaultCamera } from './cameraMath';
 
 const W = 8;
 const H = 8;
 const WALL = ISO.wallHeight;
+const LOW = WALL * FRONT_WALL_FRACTION;
 
 /** Mapa de muros con un callejón horizontal en z = 4 (de x = 1 a 6). */
 function alley(): number[] {
@@ -31,21 +26,21 @@ describe('muros delanteros bajos', () => {
     const h = alley();
     const at = (i: number) => h[i];
     // Giro 0: la cámara está hacia +z, así que tapa la fila z = 5.
-    expect(shownHeight(at, W, H, 5 * W + 3, 0)).toBe(FRONT_WALL_HEIGHT);
+    expect(shownHeight(at, W, H, 5 * W + 3, 0)).toBe(LOW);
     expect(shownHeight(at, W, H, 3 * W + 3, 0)).toBe(WALL);
-    // La segunda fila, a media altura; la tercera, entera.
-    expect(shownHeight(at, W, H, 6 * W + 3, 0)).toBe(SECOND_ROW_HEIGHT);
+    // La segunda fila, también a tres cuartos; la tercera, entera.
+    expect(shownHeight(at, W, H, 6 * W + 3, 0)).toBe(LOW);
     expect(shownHeight(at, W, H, 7 * W + 3, 0)).toBe(WALL);
     // El suelo no cambia.
     expect(shownHeight(at, W, H, 4 * W + 3, 0)).toBe(0.1);
     // Girada media vuelta, se baja la otra fila.
-    expect(shownHeight(at, W, H, 3 * W + 3, 2)).toBe(FRONT_WALL_HEIGHT);
+    expect(shownHeight(at, W, H, 3 * W + 3, 2)).toBe(LOW);
     expect(shownHeight(at, W, H, 5 * W + 3, 2)).toBe(WALL);
     // En primera persona no se baja nada.
     expect(shownHeight(at, W, H, 5 * W + 3, -1)).toBe(WALL);
   });
 
-  it('con el muro de delante bajado, el suelo del callejón se puede apuntar en toda su anchura', () => {
+  it('con el muro de delante bajado, el suelo del callejón se puede apuntar en toda su anchura (o su cara)', () => {
     const h = alley();
     const shown = h.map((_, i) => shownHeight((k) => h[k], W, H, i, 0));
     const cam = { ...defaultCamera({ x: 3, y: 4 }), zoom: 4 };
@@ -53,10 +48,10 @@ describe('muros delanteros bajos', () => {
     for (const fx of [0.2, 0.5, 0.8])
       for (const fz of [0.2, 0.5, 0.8]) {
         const s = worldToScreen(cam, 3 + fx, 0.1, 4 + fz);
-        expect(pickTile(cam, s.nx, s.ny, heights, { width: W, height: H }), `${fx},${fz}`).toEqual({
-          x: 3,
-          y: 4,
-        });
+        const hit = pickTiles(cam, s.nx, s.ny, heights, { width: W, height: H });
+        // O se ve el suelo, o la cara del muro de delante (elige el suelo de delante), o su tapa (el suelo escondido).
+        const tile = hit && heights(hit.tile) >= 0.5 ? hit.floorBefore : hit?.tile;
+        expect(tile ?? hit?.floorBehind, `${fx},${fz}`).toEqual({ x: 3, y: 4 });
       }
   });
 

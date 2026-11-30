@@ -124,6 +124,11 @@ export interface TilePick {
    * `FLOOR_MAX`), ese suelo: el que queda justo delante de la cara.
    */
   floorBefore: Point | null;
+  /**
+   * Si el rayo tocó la tapa de un muro y, siguiendo hasta el suelo, cae en un suelo a 3 tiles o menos: ese suelo, el
+   * que el muro (bajado o no) esconde detrás.
+   */
+  floorBehind: Point | null;
 }
 
 /** Por debajo de esta altura un tile es suelo (las salas y el suelo miden menos de 0,5; los muros, 1 o más). */
@@ -173,7 +178,11 @@ export function pickTiles(
       // debajo de la tapa, lo tocó por un lado.
       if (yAt(leave) <= h + 1e-9) {
         const side = yAt(enter) < h - 1e-9;
-        return { tile: t, floorBefore: side ? prevFloor : null };
+        if (side) return { tile: t, floorBefore: prevFloor, floorBehind: null };
+        const g = { x: gx, y: gz };
+        const near = Math.max(Math.abs(g.x - t.x), Math.abs(g.y - t.y)) <= 3;
+        const hidden = near && inMap(g) && heightAt(g) < FLOOR_MAX ? g : null;
+        return { tile: t, floorBefore: null, floorBehind: hidden };
       }
       prevFloor = h < FLOOR_MAX ? t : null;
     } else prevFloor = null;
@@ -188,7 +197,7 @@ export function pickTiles(
     }
   }
   const t = { x: gx, y: gz };
-  return inMap(t) ? { tile: t, floorBefore: null } : null;
+  return inMap(t) ? { tile: t, floorBefore: null, floorBehind: null } : null;
 }
 
 /** El tile que se ve bajo un punto de la pantalla (ver `pickTiles`). */

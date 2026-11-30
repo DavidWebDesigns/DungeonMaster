@@ -110,12 +110,13 @@ describe('seleccionar el tile bajo el ratón', () => {
     const hit = pickTiles(c, s.nx, s.ny, heights, map)!;
     expect(hit.tile).toEqual({ x: 30, y: 30 });
     expect(hit.floorBefore?.y).toBe(31);
-    // Apuntando a la tapa del muro, no hay suelo de delante que valga: se apuntó al muro de verdad.
+    // Apuntando a la tapa del muro, no hay suelo de delante que valga: se apuntó al muro de verdad. Sí está el suelo
+    // que el muro esconde detrás (más lejos de la cámara, z < 30).
     const top = worldToScreen(c, 30.5, ISO.wallHeight, 30.5);
-    expect(pickTiles(c, top.nx, top.ny, heights, map)).toEqual({
-      tile: { x: 30, y: 30 },
-      floorBefore: null,
-    });
+    const onTop = pickTiles(c, top.nx, top.ny, heights, map)!;
+    expect(onTop.tile).toEqual({ x: 30, y: 30 });
+    expect(onTop.floorBefore).toBeNull();
+    expect(onTop.floorBehind!.y).toBeLessThan(30);
     // Y apuntando al suelo del callejón, el callejón.
     const f = worldToScreen(c, 30.5, 0.1, 31.5);
     expect(pickTile(c, f.nx, f.ny, heights, map)).toEqual({ x: 30, y: 31 });

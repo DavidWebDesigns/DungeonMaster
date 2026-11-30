@@ -6,12 +6,11 @@
 import { FLOOR_MAX, yawOf } from './cameraMath';
 
 /**
- * Altura a la que se dibuja un muro delantero (los muros miden 1,4 y la roca 2,24). A 35° de elevación un bloque tapa
- * detrás de él 1,4 veces su altura (en tiles, por cada eje), así que bajar solo la primera fila no basta: la segunda,
- * entera, seguiría tapando casi medio callejón. Primera fila casi a ras de suelo y segunda a media altura.
+ * Fracción de su altura con la que se dibuja un muro delantero (los muros miden 1,4 y la roca 2,24). Se bajan las dos
+ * filas que tapan suelo abierto detrás (a 35° de elevación un bloque tapa 1,4 veces su altura por cada eje), a tres
+ * cuartos de su altura: se ve mejor el callejón sin que el muro deje de parecer un muro.
  */
-export const FRONT_WALL_HEIGHT = 0.22;
-export const SECOND_ROW_HEIGHT = 0.6;
+export const FRONT_WALL_FRACTION = 0.75;
 
 /**
  * Hacia dónde queda «detrás» de un tile (lejos de la cámara) con este giro: un paso en x, uno en z (en tiles). La
@@ -24,9 +23,8 @@ export function behindStep(rotation: number): { dx: number; dz: number } {
 }
 
 /**
- * Altura dibujada del tile `i`: la suya, salvo que sea un muro con suelo abierto detrás: pegado (en cualquiera de sus
- * tres vecinos de detrás), `FRONT_WALL_HEIGHT`; a dos tiles, `SECOND_ROW_HEIGHT`. Con `rotation` negativo no se baja
- * nada (primera persona).
+ * Altura dibujada del tile `i`: la suya, salvo que sea un muro con suelo abierto detrás (en sus tres vecinos de detrás o a
+ * dos tiles): entonces, `FRONT_WALL_FRACTION` de su altura. Con `rotation` negativo no se baja nada (primera persona).
  */
 export function shownHeight(
   heights: (i: number) => number | undefined,
@@ -37,7 +35,7 @@ export function shownHeight(
 ): number {
   const h = heights(i) ?? 0;
   // Giro negativo: sin recorte (primera persona).
-  if (rotation < 0 || h < FLOOR_MAX || h <= FRONT_WALL_HEIGHT) return h;
+  if (rotation < 0 || h < FLOOR_MAX) return h;
   const x = i % width;
   const z = Math.floor(i / width);
   const { dx, dz } = behindStep(rotation);
@@ -48,9 +46,9 @@ export function shownHeight(
     const behind = heights(bz * width + bx);
     return behind !== undefined && behind < FLOOR_MAX;
   };
-  if (floorAt(1, 0) || floorAt(0, 1) || floorAt(1, 1)) return FRONT_WALL_HEIGHT;
-  if (floorAt(2, 0) || floorAt(0, 2) || floorAt(2, 1) || floorAt(1, 2) || floorAt(2, 2))
-    return Math.min(h, SECOND_ROW_HEIGHT);
+  for (let oz = 0; oz <= 2; oz++)
+    for (let ox = 0; ox <= 2; ox++)
+      if ((ox || oz) && floorAt(ox, oz)) return h * FRONT_WALL_FRACTION;
   return h;
 }
 

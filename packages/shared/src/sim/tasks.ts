@@ -9,7 +9,8 @@ import type { Imp, MatchState, PlayerId, SimEvent, Task, TaskKind, Trap } from '
 
 /**
  * Prioridad de cada tipo de tarea (menor = antes). Llevar cuerpos va primero (salvar a una criatura derrotada y
- * recoger cadáveres); después, sección 6.13: minar/excavar > reclamar > trampas > reforzar > reclamar cerca.
+ * recoger cadáveres); después reclamar > minar/excavar > trampas > reforzar > reclamar cerca. Los Imps eligen primero
+ * la tarea más cercana (ver `assignTasks`): la prioridad solo desempata, y los cuerpos van siempre antes.
  */
 export function taskPriority(task: Task, state?: MatchState): number {
   if (task.auto) return 5;
@@ -19,9 +20,9 @@ export function taskPriority(task: Task, state?: MatchState): number {
       return state && isOwnRescue(state, task) ? -1 : 0;
     case 'bury':
       return 0;
-    case 'dig':
-      return 1;
     case 'claim':
+      return 1;
+    case 'dig':
       return 2;
     case 'buildTrap':
     case 'repairTrap':
@@ -103,7 +104,24 @@ export function canDig(state: MatchState, rules: Rules, tile: number, player: Pl
 const isWall = (def: { walkable: boolean; ownable: boolean }): boolean =>
   !def.walkable && def.ownable;
 
-/** ¿Se puede reclamar este tile? Suelo sin dueño, o suelo enemigo sin sala protegida (Corazón, Portal). */
+/**
+ * ¿Está conectado con el territorio del jugador? Un tile solo se reclama de verdad si toca (en cruz) suelo suyo: uno
+ * ya reclamado o el de su base (Corazón y Portal). Se puede marcar antes; los Imps esperan a que conecte, así que un
+ * pasillo marcado se reclama en cadena desde la base.
+ */
+export function claimConnected(
+  state: MatchState,
+  rules: Rules,
+  tile: number,
+  player: PlayerId,
+): boolean {
+  return hasOwnNeighbor(state, rules, tile, player);
+}
+
+/**
+ * ¿Se puede marcar este tile para reclamar? Suelo sin dueño, o suelo enemigo sin sala protegida (Corazón, Portal).
+ * Para trabajarlo, además, tiene que estar conectado (`claimConnected`).
+ */
 export function canClaim(state: MatchState, rules: Rules, tile: number, player: PlayerId): boolean {
   const def = rules.terrain[state.terrain[tile] as number];
   if (!def) return false;

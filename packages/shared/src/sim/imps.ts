@@ -16,6 +16,7 @@ import { findPath } from './pathfinding';
 import { nextFloat } from './rng';
 import { walkDistances, type Rules } from './rules';
 import {
+  claimConnected,
   completeTask,
   findAutoClaimTile,
   getTask,
@@ -165,6 +166,7 @@ export function nearestObjective(
     if (t.owner !== imp.owner || t.blockedVersion === state.mapVersion) continue;
     const body = t.kind === 'rescue' || t.kind === 'bury';
     if (!body && isMining(state, rules, t) && !hasRoom) continue;
+    if (t.kind === 'claim' && !claimConnected(state, rules, t.tile, t.owner)) continue;
     const tx = t.tile % state.width;
     const ty = Math.floor(t.tile / state.width);
     if (body && Math.hypot(tx - fx, ty - fy) > bodyRadius + EPS) continue;
@@ -307,9 +309,8 @@ function startTask(imp: Imp, task: Task): void {
   imp.work = 0;
 }
 
-/** Paso 3 del tick: los Imps ociosos eligen qué hacer (llevar oro > excavar/minar > reclamar > reforzar > reclamar cerca). */
+/** Paso 3 del tick: los Imps ociosos eligen qué hacer (llevar oro > cuerpos > el trabajo más cercano). */
 export function assignTasks(state: MatchState, rules: Rules): void {
-  const { straightCost, diagonalCost } = rules.data.global.pathfinding;
   const carryMax = rules.data.economy.impCarryGold;
 
   // Limpia tareas que ya no tienen sentido (otro jugador reclamó el tile, ya está excavado...).
@@ -347,48 +348,79 @@ export function assignTasks(state: MatchState, rules: Rules): void {
 
       const here = tileOfPosition(state, imp.x, imp.y);
       const hasRoom = goldRoom(state, rules, player) > EPS && imp.carry < carryMax - EPS;
+      // El trabajo pendiente más cercano por camino (así reclama y excava en cadena): los cuerpos van antes y, a igual
+      // distancia, la prioridad desempata (reclamar antes que excavar). Las distancias se calculan solo si hay algo.
+      let dist: Float64Array | undefined;
       let best: Task | undefined;
-      let bestKey: [number, number, number] | undefined;
+      let bestKey: [number, number, number, number] | undefined;
       for (const t of state.tasks) {
         if (t.owner !== player.id || t.reservedBy !== 0 || t.blockedVersion === state.mapVersion)
           continue;
         if (isMining(state, rules, t) && !hasRoom) continue;
+        const body = t.kind === 'rescue' || t.kind === 'bury';
         // Con oro encima no coge cuerpos: primero lo entrega.
-        if ((t.kind === 'rescue' || t.kind === 'bury') && imp.carry > 0) continue;
+        if (body && imp.carry > 0) continue;
+        // Reclamar espera a que el tile toque suelo propio.
+        if (t.kind === 'claim' && !claimConnected(state, rules, t.tile, t.owner)) continue;
         // Sin ningún suelo caminable pegado todavía (pasillo marcado de una vez): espera su turno.
-        if (workTiles(state, rules, t).length === 0) continue;
-        const key: [number, number, number] = [
+        const work = workTiles(state, rules, t);
+        if (work.length === 0) continue;
+        dist ??= walkDistances(state, rules, here, imp.owner);
+        let d = Infinity;
+        for (const w of work) d = Math.min(d, dist[w] as number);
+        // Sin camino desde aquí: se aparta hasta que cambie el mapa (igual que cuando falla la ruta).
+        if (!Number.isFinite(d)) {
+          t.blockedVersion = state.mapVersion;
+          continue;
+        }
+        const key: [number, number, number, number] = [
+          body ? 0 : 1,
+          d,
           taskPriority(t, state),
-          octile(state, here, t.tile, straightCost, diagonalCost),
           t.id,
         ];
-        if (
-          !bestKey ||
-          key[0] < bestKey[0] ||
-          (key[0] === bestKey[0] &&
-            (key[1] < bestKey[1] || (key[1] === bestKey[1] && key[2] < bestKey[2])))
-        ) {
+        if (better(key, bestKey)) {
           best = t;
           bestKey = key;
+        }
+      }
+      // Suelo sin dueño pegado al propio (reclamar sin marca) si queda más cerca que cualquier tarea no urgente.
+      if (
+        (!bestKey || bestKey[0] === 1) &&
+        imp.autoBlockedVersion !== state.mapVersion &&
+        (best !== undefined || (state.tick + imp.id) % AUTO_CLAIM_SCAN_TICKS === 0)
+      ) {
+        const tile = findAutoClaimTile(state, rules, imp);
+        if (tile === null) imp.autoBlockedVersion = state.mapVersion;
+        else {
+          dist ??= walkDistances(state, rules, here, imp.owner);
+          const d = dist[tile] as number;
+          if (Number.isFinite(d) && (!bestKey || d < bestKey[1] - EPS)) {
+            startTask(imp, setTask(state, player.id, 'claim', tile, true, imp.id));
+            continue;
+          }
+          if (!bestKey && !Number.isFinite(d)) imp.autoBlockedVersion = state.mapVersion;
         }
       }
       if (best) {
         startTask(imp, best);
         continue;
       }
-      if (
-        imp.autoBlockedVersion !== state.mapVersion &&
-        (state.tick + imp.id) % AUTO_CLAIM_SCAN_TICKS === 0
-      ) {
-        const tile = findAutoClaimTile(state, rules, imp);
-        if (tile === null) imp.autoBlockedVersion = state.mapVersion;
-        else startTask(imp, setTask(state, player.id, 'claim', tile, true, imp.id));
-      }
       // Sin nada que hacer: su estado por defecto es pasear (despacio, con pausas).
       if (!strolling && imp.mode === 'idle' && imp.goal === 'none' && imp.carry === 0)
         startIdleWander(state, rules, imp);
     }
   }
+}
+
+/** ¿La clave `a` va antes que `b` (orden lexicográfico; sin `b`, sí)? */
+function better(a: readonly number[], b: readonly number[] | undefined): boolean {
+  if (!b) return true;
+  for (let k = 0; k < a.length; k++) {
+    if (a[k]! < b[k]!) return true;
+    if (a[k]! > b[k]!) return false;
+  }
+  return false;
 }
 
 /** Calcula la ruta del Imp a su destino. Devuelve false si no hay ninguna. */
@@ -690,6 +722,9 @@ export function updateImps(
       const task = getTask(state, imp.taskId);
       if (!task || !isTaskValid(state, rules, task)) {
         if (task) removeTask(state, task.id);
+        resetImp(state, imp);
+      } else if (task.kind === 'claim' && !claimConnected(state, rules, task.tile, task.owner)) {
+        // Se quedó sin suelo propio al lado (se lo reclamó otro): la marca sigue, el Imp la suelta y espera.
         resetImp(state, imp);
       }
     }
