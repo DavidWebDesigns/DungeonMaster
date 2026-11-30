@@ -18,6 +18,7 @@ import {
   dirtPixels,
   earthPixels,
   liquidPixels,
+  veinPixels,
   roughStonePixels,
   stoneBrickPixels,
   TEXTURE_SIZE,
@@ -25,7 +26,7 @@ import {
 import { InstanceSlots } from './instanceSlots';
 import type { Surface, TileStyle } from './tileStyle';
 
-const SURFACES: readonly Surface[] = ['rough', 'earth', 'brick', 'dirt', 'plain'];
+const SURFACES: readonly Surface[] = ['rough', 'earth', 'brick', 'dirt', 'plain', 'vein'];
 
 /** Altura de la lámina de marcas sobre el suelo (evita que parpadee con él). */
 const MARK_LIFT = 0.004;
@@ -73,6 +74,7 @@ export class TerrainView {
       brick: stoneBrickPixels(),
       dirt: dirtPixels(),
       plain: liquidPixels(),
+      vein: veinPixels(),
     };
     const make = (mesh: Mesh, mat: StandardMaterial): Layer => {
       const layer: Layer = { mesh, slots: new InstanceSlots(total) };

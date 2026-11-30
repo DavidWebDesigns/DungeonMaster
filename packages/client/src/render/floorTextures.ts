@@ -282,6 +282,26 @@ export function liquidPixels(size = TEXTURE_SIZE): Uint8Array {
   return out;
 }
 
+/**
+ * Veta (oro o diamante; el color lo pone el tile): roca oscura con grietas y pepitas o cristales claros con un punto de
+ * brillo, para que la veta se distinga de la roca a simple vista.
+ */
+export function veinPixels(size = TEXTURE_SIZE): Uint8Array {
+  const out = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const rock = 0.5 + (fbm(x, y, size, 4, 51) - 0.5) * 0.3;
+      const w = worley(x + 0.5, y + 0.5, size, 6, 53);
+      // Solo algunas celdas tienen pepita (según su id), redonda y con el centro más claro.
+      const nugget = hash(w.id, 0, 57) < 0.55 && w.f1 < 0.32;
+      const crack = w.f2 - w.f1 < 0.05 ? -0.12 : 0;
+      const v = nugget ? 0.95 + (0.32 - w.f1) * 0.15 : rock + crack;
+      put(out, y * size + x, Math.min(1, v), Math.min(1, v), Math.min(1, v));
+    }
+  }
+  return out;
+}
+
 export function meanLevel(px: Uint8Array): number {
   let sum = 0;
   for (let i = 0; i < px.length; i += 4) sum += px[i] as number;

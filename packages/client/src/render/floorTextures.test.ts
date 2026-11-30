@@ -5,6 +5,7 @@ import {
   dirtPixels,
   earthPixels,
   liquidPixels,
+  veinPixels,
   isOwnerBrick,
   meanLevel,
   roughStonePixels,
@@ -23,6 +24,7 @@ describe('texturas del terreno', () => {
     tierra: dirtPixels(),
     muro: earthPixels(),
     liquido: liquidPixels(),
+    veta: veinPixels(),
   };
 
   it('son grises claros y opacos: aclaran u oscurecen poco el color de cada tile', () => {
