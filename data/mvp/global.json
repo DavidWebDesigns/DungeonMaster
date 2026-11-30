@@ -57,7 +57,7 @@
       "hpPerLevel": 0.15,
       "speedPerLevel": 0.04,
       "workPerLevel": 0.05,
-      "xpPerWorkSecond": 1,
+      "xpPerWorkSecond": 1.2,
       "xpPerLevel": 15
     }
   },

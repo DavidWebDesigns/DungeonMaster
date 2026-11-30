@@ -1231,7 +1231,8 @@ export class EntitiesView {
         break;
       }
       case 'library': {
-        // Estanterías de madera con tres baldas de libros de colores.
+        // Estanterías de madera con tres baldas de libros de colores. Cada estantería gira sobre sí misma para que los
+        // lomos den siempre a la cámara (billboard en el eje vertical); los libros son hijos suyos y giran con ella.
         const shelfMat = propMaterial(this.scene, [0.34, 0.22, 0.12]);
         const bookMats = [
           propMaterial(this.scene, [0.3, 0.45, 0.85]),
@@ -1245,16 +1246,19 @@ export class EntitiesView {
           );
           m.material = shelfMat;
           m.position.set(x, 0.57, z);
+          m.billboardMode = BabylonMesh.BILLBOARDMODE_Y;
           for (let row = 0; row < 3; row++) {
-            const book = add(
-              CreateBox(
-                `books${room.id}_${t}_${row}`,
-                { width: 0.66 - row * 0.08, height: 0.18, depth: 0.06 },
-                this.scene,
-              ),
+            // No van a `props`: se liberan con su estantería.
+            const book = CreateBox(
+              `books${room.id}_${t}_${row}`,
+              { width: 0.66 - row * 0.08, height: 0.18, depth: 0.06 },
+              this.scene,
             );
+            book.isPickable = false;
             book.material = bookMats[(row + t) % 3]!;
-            book.position.set(x - row * 0.03, 0.32 + row * 0.25, z + 0.14);
+            book.parent = m;
+            // Con billboard, la cara que ve la cámara es la +z local.
+            book.position.set(-row * 0.03, -0.25 + row * 0.25, 0.14);
           }
         }
         break;
@@ -1474,18 +1478,9 @@ export class EntitiesView {
         break;
       }
     }
-    // La sala crece con su nivel (su número de tiles): accesorios más grandes, torre central, anillo y joya.
+    // La sala crece con su nivel (su número de tiles): accesorios más grandes.
     const def = data.rooms.find((r) => r.id === room.type);
-    if (def?.buildable)
-      this.applyLevelLook(
-        room,
-        color,
-        cx,
-        cz,
-        first,
-        roomLook(room.tiles.length, def.maxTiles ?? 10),
-        tileXY,
-      );
+    if (def?.buildable) this.applyLevelLook(first, roomLook(room.tiles.length, def.maxTiles ?? 10));
     this.mergeStaticProps(first);
   }
 
@@ -1531,75 +1526,14 @@ export class EntitiesView {
     this.props = [...this.props.slice(0, first), ...keep];
   }
 
-  /** Engorda los accesorios ya creados de una sala según su nivel y añade la torre, el anillo y la joya. */
-  private applyLevelLook(
-    room: Room,
-    color: RGB,
-    cx: number,
-    cz: number,
-    first: number,
-    look: ReturnType<typeof roomLook>,
-    tileXY: (t: number) => [number, number],
-  ): void {
+  /** Engorda los accesorios ya creados de una sala según su nivel. */
+  private applyLevelLook(first: number, look: ReturnType<typeof roomLook>): void {
     for (const m of this.props.slice(first)) {
       // Los montones de la Tesorería suben y bajan con el oro: solo engordan.
       const treasury = m.name.startsWith('gold');
       const sy = treasury ? 1 : look.height;
       m.scaling.set(look.girth, m.scaling.y * sy, look.girth);
       if (!treasury) m.position.y += (sy - 1) * m.getBoundingInfo().boundingBox.extendSize.y;
-    }
-    if (!look.tower) return;
-    // La torre se levanta en el tile de la sala más cercano al centro.
-    let best = room.tiles[0] as number;
-    let bestD = Infinity;
-    for (const t of room.tiles) {
-      const [x, z] = tileXY(t);
-      const d = Math.hypot(x - cx, z - cz);
-      if (d < bestD) {
-        bestD = d;
-        best = t;
-      }
-    }
-    const [x, z] = tileXY(best);
-    const tint = mix(color, [1, 1, 1], 0.35);
-    const add = (m: Mesh) => {
-      m.isPickable = false;
-      this.props.push(m);
-      return m;
-    };
-    const tower = add(
-      CreateCylinder(
-        `tower${room.id}`,
-        {
-          height: look.tower.height,
-          diameterTop: look.tower.topDiameter,
-          diameterBottom: look.tower.baseDiameter,
-          tessellation: 8,
-        },
-        this.scene,
-      ),
-    );
-    tower.material = propMaterial(this.scene, tint, 0.15);
-    tower.position.set(x, look.tower.height / 2, z);
-    if (look.ring) {
-      const ring = add(
-        CreateTorus(
-          `towerRing${room.id}`,
-          { diameter: look.tower.baseDiameter * 2.4, thickness: 0.07, tessellation: 20 },
-          this.scene,
-        ),
-      );
-      ring.material = propMaterial(this.scene, [0.95, 0.8, 0.3], 0.5);
-      ring.position.set(x, look.tower.height * 0.55, z);
-      this.spinning.push(ring);
-    }
-    if (look.crown) {
-      const gem = add(
-        CreateSphere(`towerGem${room.id}`, { diameter: 0.34, segments: 8 }, this.scene),
-      );
-      gem.material = propMaterial(this.scene, [1, 0.9, 0.45], 0.9);
-      gem.position.set(x, look.tower.height + 0.22, z);
-      this.pulsing.push(gem);
     }
   }
 }

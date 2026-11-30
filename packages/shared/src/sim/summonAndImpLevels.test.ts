@@ -75,7 +75,9 @@ describe('niveles de los Imps', () => {
     expect(imp).toMatchObject({ level: 1, xp: 0 });
     const base = impMaxHp(rules, imp);
     const events: SimEvent[] = [];
-    gainImpXp(state, rules, imp, 14, events);
+    // 1,2 de experiencia por segundo de trabajo: 12 s dan 14,4 (aún nivel 1) y 13 s, 15,6 (nivel 2).
+    expect(data.global.imps.leveling.xpPerWorkSecond).toBe(1.2);
+    gainImpXp(state, rules, imp, 12, events);
     expect(imp.level).toBe(1);
     gainImpXp(state, rules, imp, 1, events);
     expect(imp.level).toBe(2);
