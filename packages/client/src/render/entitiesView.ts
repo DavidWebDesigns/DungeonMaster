@@ -7,6 +7,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -917,10 +918,51 @@ export class EntitiesView {
     const first = this.props.length;
     switch (room.type) {
       case 'heart': {
-        const m = add(CreateSphere(`heart${room.id}`, { diameter: 1.6, segments: 12 }, this.scene));
+        // Gema facetada que late, sobre un pedestal de piedra de seis lados con cuatro garras de hueso que la sujetan.
+        const m = add(
+          CreateIcoSphere(
+            `heart${room.id}`,
+            { radius: 0.8, subdivisions: 2, flat: true },
+            this.scene,
+          ),
+        );
         m.material = material(this.scene, [0.95, 0.2, 0.25], 0.7);
-        m.position.set(cx, 1, cz);
+        m.position.set(cx, 1.15, cz);
         this.pulsing.push(m);
+        const stone = material(this.scene, [0.28, 0.25, 0.3]);
+        const base = add(
+          CreateCylinder(
+            `heartBase${room.id}`,
+            { diameterTop: 1.3, diameterBottom: 1.8, height: 0.35, tessellation: 6 },
+            this.scene,
+          ),
+        );
+        base.material = stone;
+        base.position.set(cx, 0.28, cz);
+        const rim = add(
+          CreateCylinder(
+            `heartRim${room.id}`,
+            { diameterTop: 1.0, diameterBottom: 1.35, height: 0.14, tessellation: 6 },
+            this.scene,
+          ),
+        );
+        rim.material = material(this.scene, [0.5, 0.12, 0.16], 0.25);
+        rim.position.set(cx, 0.52, cz);
+        const bone = material(this.scene, [0.88, 0.84, 0.74]);
+        for (let k = 0; k < 4; k++) {
+          const a = (k * Math.PI) / 2 + Math.PI / 4;
+          const claw = add(
+            CreateCylinder(
+              `heartClaw${room.id}_${k}`,
+              { diameterTop: 0, diameterBottom: 0.16, height: 1.1, tessellation: 5 },
+              this.scene,
+            ),
+          );
+          claw.material = bone;
+          claw.position.set(cx + Math.cos(a) * 0.62, 1.0, cz + Math.sin(a) * 0.62);
+          // Inclinadas hacia la gema.
+          claw.rotation.set(Math.sin(a) * -0.45, 0, Math.cos(a) * 0.45);
+        }
         break;
       }
       case 'portal': {
@@ -935,6 +977,34 @@ export class EntitiesView {
         m.position.set(cx, 1.1, cz);
         m.rotation.x = Math.PI / 2;
         this.spinning.push(m);
+        // Un corro de piedras rúnicas alrededor del remolino, con una runa que brilla en cada una.
+        const rock = material(this.scene, [0.3, 0.28, 0.34]);
+        const rune = material(this.scene, [0.7, 0.45, 1], 0.9);
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3;
+          const x = cx + Math.cos(a) * 1.25;
+          const z = cz + Math.sin(a) * 1.25;
+          const st = add(
+            CreateBox(
+              `portalStone${room.id}_${k}`,
+              { width: 0.28, height: 0.7 + (k % 2) * 0.2, depth: 0.2 },
+              this.scene,
+            ),
+          );
+          st.material = rock;
+          st.position.set(x, 0.4 + (k % 2) * 0.1, z);
+          st.rotation.y = -a;
+          const r = add(
+            CreateBox(
+              `portalRune${room.id}_${k}`,
+              { width: 0.1, height: 0.18, depth: 0.03 },
+              this.scene,
+            ),
+          );
+          r.material = rune;
+          r.position.set(cx + Math.cos(a) * 1.13, 0.55 + (k % 2) * 0.1, cz + Math.sin(a) * 1.13);
+          r.rotation.y = -a + Math.PI / 2;
+        }
         break;
       }
       case 'treasury':
@@ -948,16 +1018,39 @@ export class EntitiesView {
           this.treasuryBlocks.push({ mesh: m, tile: t, roomId: room.id });
         }
         break;
-      case 'lair':
+      case 'lair': {
+        const bedMat = material(this.scene, [0.7, 0.5, 0.35]);
+        const strawMat = material(this.scene, [0.85, 0.75, 0.45]);
+        const frameMat = material(this.scene, [0.36, 0.24, 0.13]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
             CreateBox(`bed${room.id}_${t}`, { width: 0.6, height: 0.18, depth: 0.8 }, this.scene),
           );
-          m.material = material(this.scene, [0.7, 0.5, 0.35]);
+          m.material = bedMat;
           m.position.set(x, 0.25, z);
+          // Almohada de paja y un borde de madera a los pies.
+          const pillow = add(
+            CreateBox(
+              `pillow${room.id}_${t}`,
+              { width: 0.45, height: 0.1, depth: 0.2 },
+              this.scene,
+            ),
+          );
+          pillow.material = strawMat;
+          pillow.position.set(x, 0.38, z - 0.27);
+          const foot = add(
+            CreateBox(
+              `bedFoot${room.id}_${t}`,
+              { width: 0.66, height: 0.22, depth: 0.08 },
+              this.scene,
+            ),
+          );
+          foot.material = frameMat;
+          foot.position.set(x, 0.3, z + 0.42);
         }
         break;
+      }
       case 'hatchery':
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
