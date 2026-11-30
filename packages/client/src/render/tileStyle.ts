@@ -7,7 +7,7 @@ import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 import { WALL_GROWTH } from './scale';
 
 /** Qué textura lleva el tile: roca en bruto, tierra en terrones, losas de piedra, tierra suelta o liso (agua, lava). */
-export type Surface = 'rough' | 'earth' | 'brick' | 'dirt' | 'plain' | 'vein';
+export type Surface = 'rough' | 'earth' | 'brick' | 'dirt' | 'plain' | 'vein' | 'crystal';
 
 export interface TileStyle {
   height: number;
@@ -30,7 +30,7 @@ const BASE: Readonly<Record<string, BaseStyle>> = {
   // Nivel 2: más oscuro y un poco más alto, para distinguirlo a simple vista.
   reinforcedWall2: { height: 1.15 * WALL_GROWTH, color: [0.29, 0.31, 0.43], surface: 'brick' },
   goldVein: { height: WALL, color: [1, 0.8, 0.16], surface: 'vein' },
-  diamondVein: { height: WALL, color: [0.55, 1, 1], surface: 'vein' },
+  diamondVein: { height: WALL, color: [0.6, 1, 1], surface: 'crystal' },
   neutralFloor: { height: 0.08, color: [0.4, 0.34, 0.3], surface: 'dirt' },
   claimedFloor: { height: 0.1, color: [0.4, 0.37, 0.36], surface: 'brick' },
   water: { height: 0.05, color: [0.2, 0.46, 0.9], surface: 'plain' },

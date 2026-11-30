@@ -302,6 +302,35 @@ export function veinPixels(size = TEXTURE_SIZE): Uint8Array {
   return out;
 }
 
+/**
+ * Cristal (diamante; el color lo pone el tile): facetas planas de distinto brillo, como caras talladas que reciben la
+ * luz cada una a su manera, con aristas claras entre ellas y algún destello. Distinto de las pepitas del oro.
+ */
+export function crystalPixels(size = TEXTURE_SIZE): Uint8Array {
+  const out = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const px = x + 0.5;
+      const py = y + 0.5;
+      const w = worley(px, py, size, 4, 61);
+      // Cada faceta inclina su luz según la dirección a su centro: medio claro, medio oscuro, como un tallado.
+      const dx = px - w.cx;
+      const dy = py - w.cy;
+      const facet = hash(w.id, 1, 63);
+      const tilt = (dx * Math.cos(facet * 6.28) + dy * Math.sin(facet * 6.28)) / (size / 4);
+      let v = 0.62 + facet * 0.22 + tilt * 0.12;
+      // Aristas brillantes entre facetas.
+      if (w.f2 - w.f1 < 0.04) v = 0.98;
+      // Destellos: una pequeña cruz de luz en algunas facetas.
+      if (facet > 0.7 && (Math.abs(dx) < 0.8 || Math.abs(dy) < 0.8) && Math.hypot(dx, dy) < 4)
+        v = 1;
+      v = Math.max(0.35, Math.min(1, v));
+      put(out, y * size + x, v, v, v);
+    }
+  }
+  return out;
+}
+
 export function meanLevel(px: Uint8Array): number {
   let sum = 0;
   for (let i = 0; i < px.length; i += 4) sum += px[i] as number;

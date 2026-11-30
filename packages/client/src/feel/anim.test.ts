@@ -91,3 +91,15 @@ describe('andar y respirar', () => {
     expect(Math.max(...b)).toBeLessThan(1.05);
   });
 });
+
+describe('golpear y trabajar', () => {
+  it('se inclina hacia delante a golpes al combatir o trabajar, y nada si no', async () => {
+    const { actionLean } = await import('./anim');
+    const fight = Array.from({ length: 40 }, (_, k) => actionLean(k * 0.05, 0, 'fight'));
+    expect(Math.max(...fight)).toBeGreaterThan(0.2);
+    expect(Math.min(...fight)).toBe(0);
+    expect(actionLean(1.3, 0, 'none')).toBe(0);
+    const work = Array.from({ length: 40 }, (_, k) => actionLean(k * 0.05, 0, 'work'));
+    expect(Math.max(...work)).toBeGreaterThan(0.2);
+  });
+});

@@ -27,7 +27,7 @@ import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 import { roomLook, treasuryFill } from './roomProps';
 import { IMP_HEIGHT, IMP_RADIUS, UNIT_SCALE as S, WALL_GROWTH } from './scale';
-import { AnimBoard, deathPose, gaitPose } from '../feel/anim';
+import { actionLean, AnimBoard, deathPose, gaitPose } from '../feel/anim';
 import {
   hpColor,
   hpFraction,
@@ -260,7 +260,9 @@ export class EntitiesView {
       const impMoving = Math.hypot(imp.x - prev.x, imp.y - prev.y) > 1e-4 && !imp.held;
       const impGait = gaitPose(timeSeconds, imp.id * 1.7, impMoving, 2.4);
       m.body.rotation.z = lazy ? 0.25 * Math.sin(timeSeconds * 2.5 + imp.id) : impGait.roll;
-      m.body.rotation.x = impGait.lean;
+      // Picando o excavando: golpes rápidos hacia delante.
+      m.body.rotation.x =
+        impGait.lean + actionLean(timeSeconds, imp.id, imp.mode === 'working' ? 'work' : 'none');
       // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más).
       const impHovered = hoverUnit?.kind === 'imp' && hoverUnit.id === imp.id && !imp.held;
       m.body.scaling.setAll(impHovered ? 1.7 : 1);
@@ -482,7 +484,8 @@ export class EntitiesView {
         );
         m.body.scaling.set(base * anim.sx, base * anim.sy * g.breath, base * anim.sx);
         m.body.rotation.z = g.roll;
-        m.body.rotation.x = g.lean;
+        const fighting = (c.goal === 'combat' || c.goal === 'siege') && c.mode === 'acting';
+        m.body.rotation.x = g.lean + actionLean(timeSeconds, c.id, fighting ? 'fight' : 'none');
       }
       m.stars.setEnabled(downed && m.body.isEnabled());
       if (downed) {

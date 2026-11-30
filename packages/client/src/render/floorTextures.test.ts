@@ -6,6 +6,7 @@ import {
   earthPixels,
   liquidPixels,
   veinPixels,
+  crystalPixels,
   isOwnerBrick,
   meanLevel,
   roughStonePixels,
@@ -25,6 +26,7 @@ describe('texturas del terreno', () => {
     muro: earthPixels(),
     liquido: liquidPixels(),
     veta: veinPixels(),
+    cristal: crystalPixels(),
   };
 
   it('son grises claros y opacos: aclaran u oscurecen poco el color de cada tile', () => {
@@ -107,5 +109,15 @@ describe('texturas del terreno', () => {
       expect(max - min).toBeGreaterThan(90);
       expect(warm / (px.length / 4)).toBeGreaterThan(0.8);
     }
+  });
+});
+
+describe('vetas', () => {
+  it('el diamante tiene un patrón distinto al del oro', () => {
+    const gold = veinPixels();
+    const diamond = crystalPixels();
+    let diff = 0;
+    for (let i = 0; i < gold.length; i += 4) diff += Math.abs((gold[i] ?? 0) - (diamond[i] ?? 0));
+    expect(diff / (gold.length / 4)).toBeGreaterThan(20);
   });
 });

@@ -186,3 +186,16 @@ export function gaitPose(t: number, phase: number, moving: boolean, stepsPerSeco
   }
   return { roll: 0, lean: 0, breath: 1 + 0.025 * Math.sin(t * 2.2 + phase) };
 }
+
+/**
+ * Inclinación extra al golpear (criatura combatiendo a tiro) o al trabajar (Imp excavando, minando...): un vaivén
+ * rápido hacia delante, como quien da tajos o picotazos. 0 si no hace nada de eso.
+ */
+export function actionLean(t: number, phase: number, kind: 'fight' | 'work' | 'none'): number {
+  if (kind === 'none') return 0;
+  const speed = kind === 'fight' ? 5 : 7.5;
+  const amp = kind === 'fight' ? 0.32 : 0.38;
+  // Golpe seco hacia delante y vuelta más lenta: la potencia de un seno recortado.
+  const s = Math.max(0, Math.sin(t * speed + phase));
+  return amp * s * s * s;
+}

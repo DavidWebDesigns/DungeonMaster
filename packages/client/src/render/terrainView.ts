@@ -19,6 +19,7 @@ import {
   earthPixels,
   liquidPixels,
   veinPixels,
+  crystalPixels,
   roughStonePixels,
   stoneBrickPixels,
   TEXTURE_SIZE,
@@ -26,7 +27,15 @@ import {
 import { InstanceSlots } from './instanceSlots';
 import type { Surface, TileStyle } from './tileStyle';
 
-const SURFACES: readonly Surface[] = ['rough', 'earth', 'brick', 'dirt', 'plain', 'vein'];
+const SURFACES: readonly Surface[] = [
+  'rough',
+  'earth',
+  'brick',
+  'dirt',
+  'plain',
+  'vein',
+  'crystal',
+];
 
 /** Altura de la lámina de marcas sobre el suelo (evita que parpadee con él). */
 const MARK_LIFT = 0.004;
@@ -75,6 +84,7 @@ export class TerrainView {
       dirt: dirtPixels(),
       plain: liquidPixels(),
       vein: veinPixels(),
+      crystal: crystalPixels(),
     };
     const make = (mesh: Mesh, mat: StandardMaterial): Layer => {
       const layer: Layer = { mesh, slots: new InstanceSlots(total) };
@@ -119,9 +129,19 @@ export class TerrainView {
   animate(timeSeconds: number): void {
     const tex = (this.layers.plain.mesh.material as StandardMaterial | null)?.diffuseTexture as
       Texture | null | undefined;
-    if (!tex) return;
-    tex.uOffset = (timeSeconds * 0.03) % 1;
-    tex.vOffset = (Math.sin(timeSeconds * 0.4) * 0.04 + 1) % 1;
+    if (tex) {
+      tex.uOffset = (timeSeconds * 0.03) % 1;
+      tex.vOffset = (Math.sin(timeSeconds * 0.4) * 0.04 + 1) % 1;
+    }
+    // Oro y diamante relucen: un brillo propio que sube y baja despacio (el diamante, más vivo).
+    const glow = (surface: Surface, base: number, amp: number, speed: number) => {
+      const mat = this.layers[surface].mesh.material as StandardMaterial | null;
+      if (!mat) return;
+      const k = base + amp * (0.5 + 0.5 * Math.sin(timeSeconds * speed));
+      mat.emissiveColor.set(k, k, k);
+    };
+    glow('vein', 0.04, 0.08, 1.6);
+    glow('crystal', 0.08, 0.14, 2.3);
   }
 
   update(changed: readonly number[], styles: readonly TileStyle[]): void {
