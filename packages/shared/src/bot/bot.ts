@@ -372,8 +372,27 @@ export function createBot(
     const cap = treasuryCapacity(state, rules, playerId);
     const vein = (tile: number) => isVeinTerrain(rules.terrain[state.terrain[tile] as number]);
     let path = null;
+    // 0. Con el ejército listo para atacar, primero abrir camino hasta el rival (si no, nunca llega a rematarlo).
+    if (armyReady(state)) {
+      const enemy = nearestEnemyBase(state, data);
+      if (enemy) {
+        const r = enemy;
+        path = planDig(
+          state,
+          data,
+          playerId,
+          (t) => {
+            const x = tileX(state, t);
+            const y = tileY(state, t);
+            return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+          },
+          tieSeed(),
+        );
+      }
+    }
     // 1. Oro mientras haya sitio en la Tesorería.
-    if (cap > 0 && p.gold < cap * 0.85) path = planDig(state, data, playerId, vein, tieSeed());
+    if (!path?.tiles.length && cap > 0 && p.gold < cap * 0.85)
+      path = planDig(state, data, playerId, vein, tieSeed());
     // 2. Mina central, y 3. el enemigo, cuando la base está montada.
     const baseDone = ROOM_ORDER.every((r) => roomCount(state, r) > 0);
     if (!path && (baseDone || state.tick > 6000)) {
@@ -516,13 +535,17 @@ export function createBot(
     return best < 0 ? null : { x: tileX(state, best), y: tileY(state, best), heart: false };
   }
 
+  /** ¿Tiene ejército para atacar? (bastantes de nivel 3 o más, o al menos 4 pasado un tiempo). */
+  function armyReady(state: MatchState): boolean {
+    const army = state.creatures.filter((c) => c.owner === playerId);
+    const strong = army.filter((c) => c.level >= 3).length;
+    return strong >= opts.attackArmy || (state.tick >= opts.attackAfterTicks && army.length >= 4);
+  }
+
   function planAttack(state: MatchState, data: DataSet, p: PlayerState, out: Command[]): void {
     const rules = rulesOf(data);
     const army = state.creatures.filter((c) => c.owner === playerId);
-    const strong = army.filter((c) => c.level >= 3).length;
-    const ready =
-      strong >= opts.attackArmy || (state.tick >= opts.attackAfterTicks && army.length >= 4);
-    if (!ready || state.tick < (mem.regroupUntil ?? 0)) return;
+    if (!armyReady(state) || state.tick < (mem.regroupUntil ?? 0)) return;
     const vis = visibleMask(state, rules, playerId);
     // Sin enemigos a la vista, avanza: marca el tile visible más cercano a la base enemiga, y al llegar
     // las criaturas ven más lejos y encuentran por dónde seguir.

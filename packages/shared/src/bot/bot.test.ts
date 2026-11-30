@@ -182,4 +182,24 @@ describe('el bot', () => {
     const bot = createBot(1, 7, { thinkEveryTicks: 1, mistakeChance: 0 });
     expect(bot.act(state, data)).toContainEqual({ type: 'slap', id: imp.id, kind: 'imp' });
   });
+
+  it('con el ejército listo para atacar, excava primero hacia la base del rival', () => {
+    const state = createMatch({ playerCount: 2 }, data, 3);
+    const rules = rulesOf(data);
+    const heart = state.rooms.find((r) => r.owner === 1 && r.type === 'heart')!;
+    for (let k = 0; k < 8; k++) {
+      const c = newCreature(state, rules, 1, 'goblin', heart.tiles[0]!);
+      c.level = 3;
+      state.creatures.push(c);
+    }
+    const bot = createBot(1, 7, { thinkEveryTicks: 1, mistakeChance: 0, attackArmy: 8 });
+    const dig = bot.act(state, data).find((c) => c.type === 'dig');
+    expect(dig).toBeDefined();
+    const enemy = data.map.bases.find(
+      (b) => b.slot === state.players.find((p) => p.id === 2)!.slot,
+    )!.heart;
+    const tiles = (dig as { tiles: Array<{ x: number; y: number }> }).tiles;
+    const dist = (t: { x: number; y: number }) => Math.abs(t.x - enemy.x) + Math.abs(t.y - enemy.y);
+    expect(dist(tiles.at(-1)!)).toBeLessThan(dist(tiles[0]!));
+  });
 });
