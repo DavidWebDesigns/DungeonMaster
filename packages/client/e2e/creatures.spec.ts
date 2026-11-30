@@ -198,8 +198,9 @@ test('un clic en la lista recoge la criatura y el clic derecho la suelta solo en
   expect(await page.evaluate(() => dm().sandbox.state.players[0]!.hand.length)).toBe(1);
   await expect(page.locator('.chip.hand')).toContainText('Mano 1/10');
   await expect(page.locator('.creature').first()).toBeDisabled(); // ya va en la mano
-  // En un muro (no es suelo reclamado): no se suelta y avisa.
-  const wall = await page.evaluate(() => dm().tileToScreen(12, 6, 1));
+  // En la tapa de un muro (no es suelo reclamado): no se suelta y avisa. Un muro delantero del borde del suelo, que se
+  // ve entero y queda por encima del menú de construir.
+  const wall = await page.evaluate(() => dm().tileToScreen(11, 3, 1));
   await page.mouse.move(wall.x, wall.y);
   await page.mouse.click(wall.x, wall.y, { button: 'right' });
   await advance(page, 1);

@@ -26,6 +26,8 @@ import type { ParticleSim } from '../feel/particleSim';
 import type { Preview } from '../input/inputModel';
 import { TerrainView } from './terrainView';
 import { TerrainStyles } from './terrainStyles';
+import { shownHeight, withNeighbours } from './cutaway';
+import type { TileStyle } from './tileStyle';
 
 export class Renderer {
   readonly engine: Engine;
@@ -39,6 +41,10 @@ export class Renderer {
   private readonly cracks: OverlayView;
   private readonly particles: ParticlesView;
   private lastTick = -1;
+  /** Aspecto dibujado de cada tile: el de `styles` con los muros delanteros bajados (ver cutaway.ts). */
+  private shown: TileStyle[] = [];
+  /** Giro de la cámara con el que se bajaron los muros (−1: primera persona, sin bajar; −2: aún nada). */
+  private shownRotation = -2;
   private visible: Uint8Array | null = null;
 
   constructor(
@@ -92,9 +98,10 @@ export class Renderer {
     return this.visible;
   }
 
-  /** Altura del bloque dibujado en un tile (para saber si es un muro al apuntar con el ratón). */
+  /** Altura del bloque dibujado en un tile (para saber qué toca el ratón): la de los muros delanteros, bajada. */
   tileHeight(x: number, y: number): number | undefined {
-    return this.styles.styles[y * this.data.map.width + x]?.height;
+    const i = y * this.data.map.width + x;
+    return (this.shown[i] ?? this.styles.styles[i])?.height;
   }
 
   /** Aspecto actual de la ventana (ancho / alto). */
@@ -151,6 +158,7 @@ export class Renderer {
       this.camera.orthoBottom = b.bottom;
     }
 
+    let changed: readonly number[] = [];
     if (sandbox.state.tick !== this.lastTick) {
       this.lastTick = sandbox.state.tick;
       const player = sandbox.state.players.find((p) => p.id === this.localPlayer);
@@ -162,11 +170,27 @@ export class Renderer {
             }
           : null;
       this.visible = mask ? mask.visible : null;
-      this.terrain.update(
-        this.styles.sync(sandbox.state, this.data, this.localPlayer, mask),
-        this.styles.styles,
-      );
+      changed = this.styles.sync(sandbox.state, this.data, this.localPlayer, mask);
     }
+    // Muros delanteros bajos: al girar la cámara se recalculan todos; si no, los que cambiaron y sus vecinos.
+    const rotation = firstPerson ? -1 : cam.rotation;
+    const { width, height } = this.data.map;
+    const base = this.styles.styles;
+    const redo =
+      rotation !== this.shownRotation
+        ? base.map((_, i) => i)
+        : changed.length > 0
+          ? withNeighbours(changed, width, height)
+          : [];
+    this.shownRotation = rotation;
+    const heightOf = (i: number) => base[i]?.height;
+    for (const i of redo) {
+      const s = base[i];
+      if (!s) continue;
+      const h = shownHeight(heightOf, width, height, i, rotation);
+      this.shown[i] = h === s.height ? s : { ...s, height: h };
+    }
+    this.terrain.update(redo, this.shown);
     this.terrain.animate(timeSeconds);
     this.entities.update(
       sandbox,
@@ -180,11 +204,8 @@ export class Renderer {
       selectedImpId,
       firstPerson?.creatureId ?? null,
     );
-    this.overlay.set(preview, this.styles.styles);
-    this.cracks.setTiles(
-      crackTiles(sandbox.state, this.data, this.localPlayer),
-      this.styles.styles,
-    );
+    this.overlay.set(preview, this.shown);
+    this.cracks.setTiles(crackTiles(sandbox.state, this.data, this.localPlayer), this.shown);
     this.particles.update(particles);
     this.scene.render();
   }

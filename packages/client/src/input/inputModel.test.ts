@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Command, CommandResult } from '@dm/shared';
 import { loadGameData } from '../data/loadGameData';
 import { LOCAL_PLAYER, Sandbox } from '../sandbox/sandbox';
-import { InputModel } from './inputModel';
+import { InputModel, wantsFloor } from './inputModel';
 import { keyAction, menuOfTool, parentMenu } from './keymap';
 import { newCreature, rulesOf } from '@dm/shared';
 import { errorMessage } from './messages';
@@ -810,5 +810,17 @@ describe('recoger criaturas desde la lista', () => {
     expect(input.pickUpCreature(mine.id)).toBe(false);
     expect(input.pickUpCreature(99999)).toBe(false);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('herramientas de suelo y de muro (para apuntar a la cara de un muro)', () => {
+  it('excavar, reforzar y quitar marca van al muro; lo demás y soltar lo de la mano, al suelo', () => {
+    for (const kind of ['dig', 'reinforce', 'cancelDig'] as const)
+      expect(wantsFloor({ kind }, 0), kind).toBe(false);
+    expect(wantsFloor({ kind: 'build', room: 'lair' }, 0)).toBe(true);
+    expect(wantsFloor({ kind: 'trap', trap: 'basicDoor' }, 0)).toBe(true);
+    expect(wantsFloor({ kind: 'claim' }, 0)).toBe(true);
+    expect(wantsFloor({ kind: 'spell', spell: 'callToArms' }, 0)).toBe(true);
+    expect(wantsFloor({ kind: 'dig' }, 2)).toBe(true);
   });
 });

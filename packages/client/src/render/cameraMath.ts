@@ -23,6 +23,8 @@ export const ISO = {
   hudShift: 0.3,
   /** Altura de un muro de tierra o roca. */
   wallHeight: WALL_GROWTH,
+  /** Altura del bloque más alto que se dibuja (la roca maciza): desde ahí se busca qué toca el rayo. */
+  maxBlockHeight: 1.6 * WALL_GROWTH,
 } as const;
 
 export interface CameraState {
@@ -113,28 +115,91 @@ function hitPlane(origin: Vec3, dir: Vec3, y: number): { x: number; z: number } 
   return { x: origin[0] + dir[0] * t, z: origin[2] + dir[2] * t };
 }
 
+/** Lo que hay bajo un punto de la pantalla. */
+export interface TilePick {
+  /** El primer tile que toca el rayo: la cara (de arriba o de un lado) de un muro, o el suelo. */
+  tile: Point;
+  /**
+   * Si el rayo tocó `tile` por un lado (la cara de un muro, no su tapa) viniendo de un suelo (altura menor que
+   * `FLOOR_MAX`), ese suelo: el que queda justo delante de la cara.
+   */
+  floorBefore: Point | null;
+}
+
+/** Por debajo de esta altura un tile es suelo (las salas y el suelo miden menos de 0,5; los muros, 1 o más). */
+export const FLOOR_MAX = 0.5;
+
 /**
- * Tile bajo un punto de la pantalla. Un muro tapa lo que tiene detrás, así que primero se mira si el rayo
- * toca la cara superior de un muro (a su altura) y, si no, el suelo.
+ * Tile bajo un punto de la pantalla, como se ve: se recorre el rayo tile a tile (de lo más cerca de la cámara a lo más
+ * lejos) y se para en el primero cuyo bloque toca, sea por arriba o por un lado. Así, apuntar a la cara de un muro
+ * elige ese muro y no el suelo escondido detrás. `heightAt` es la altura dibujada de cada tile.
  */
+export function pickTiles(
+  cam: CameraState,
+  nx: number,
+  ny: number,
+  heightAt: (tile: Point) => number,
+  map: { width: number; height: number },
+): TilePick | null {
+  const { origin, direction } = rayAt(cam, nx, ny);
+  const inMap = (p: Point) => p.x >= 0 && p.y >= 0 && p.x < map.width && p.y < map.height;
+  // De la altura del bloque más alto posible hasta el suelo: así no se salta ningún muro.
+  const top = hitPlane(origin, direction, ISO.maxBlockHeight);
+  const ground = hitPlane(origin, direction, 0);
+  if (!top || !ground) return null;
+  const dx = ground.x - top.x;
+  const dz = ground.z - top.z;
+  // La altura del rayo en un punto del recorrido (k de 0 arriba a 1 en el suelo).
+  const yAt = (k: number) => ISO.maxBlockHeight * (1 - k);
+  let tx = Math.floor(top.x);
+  let tz = Math.floor(top.z);
+  const gx = Math.floor(ground.x);
+  const gz = Math.floor(ground.z);
+  const stepX = dx > 0 ? 1 : -1;
+  const stepZ = dz > 0 ? 1 : -1;
+  const inv = (d: number) => (Math.abs(d) < 1e-12 ? Infinity : 1 / Math.abs(d));
+  let nextX = dx > 0 ? (tx + 1 - top.x) * inv(dx) : (top.x - tx) * inv(dx);
+  let nextZ = dz > 0 ? (tz + 1 - top.z) * inv(dz) : (top.z - tz) * inv(dz);
+  const ddx = inv(dx);
+  const ddz = inv(dz);
+  let prevFloor: Point | null = null;
+  let enter = 0;
+  for (let guard = 0; guard < 4096; guard++) {
+    const leave = Math.min(nextX, nextZ, 1);
+    const t = { x: tx, y: tz };
+    if (inMap(t)) {
+      const h = heightAt(t);
+      // El rayo baja dentro de este tile hasta yAt(leave): si queda por debajo de su tapa, lo toca. Si ya entró por
+      // debajo de la tapa, lo tocó por un lado.
+      if (yAt(leave) <= h + 1e-9) {
+        const side = yAt(enter) < h - 1e-9;
+        return { tile: t, floorBefore: side ? prevFloor : null };
+      }
+      prevFloor = h < FLOOR_MAX ? t : null;
+    } else prevFloor = null;
+    enter = leave;
+    if (tx === gx && tz === gz) break;
+    if (nextX < nextZ) {
+      tx += stepX;
+      nextX += ddx;
+    } else {
+      tz += stepZ;
+      nextZ += ddz;
+    }
+  }
+  const t = { x: gx, y: gz };
+  return inMap(t) ? { tile: t, floorBefore: null } : null;
+}
+
+/** El tile que se ve bajo un punto de la pantalla (ver `pickTiles`). */
 export function pickTile(
   cam: CameraState,
   nx: number,
   ny: number,
-  isWall: (tile: Point) => boolean,
+  heightAt: (tile: Point) => number,
   map: { width: number; height: number },
 ): Point | null {
-  const { origin, direction } = rayAt(cam, nx, ny);
-  const inMap = (p: Point) => p.x >= 0 && p.y >= 0 && p.x < map.width && p.y < map.height;
-  const top = hitPlane(origin, direction, ISO.wallHeight);
-  if (top) {
-    const t = { x: Math.floor(top.x), y: Math.floor(top.z) };
-    if (inMap(t) && isWall(t)) return t;
-  }
-  const ground = hitPlane(origin, direction, 0);
-  if (!ground) return null;
-  const t = { x: Math.floor(ground.x), y: Math.floor(ground.z) };
-  return inMap(t) ? t : null;
+  return pickTiles(cam, nx, ny, heightAt, map)?.tile ?? null;
 }
 
 /** Los cuatro puntos del suelo (x, z en tiles) que delimitan lo que se ve en pantalla, para dibujarlo en el minimapa. */

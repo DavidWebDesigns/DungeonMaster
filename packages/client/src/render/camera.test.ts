@@ -10,6 +10,7 @@ import {
   orthoBounds,
   panCamera,
   pickTile,
+  pickTiles,
   rayAt,
   rotateCamera,
   worldToScreen,
@@ -25,7 +26,7 @@ import {
 } from './cameraController';
 
 const map = { width: 64, height: 64 };
-const noWalls = () => false;
+const noWalls = () => 0.1;
 const cam = (over: Partial<CameraState> = {}): CameraState => ({
   ...defaultCamera({ x: 30, y: 30 }),
   ...over,
@@ -76,10 +77,48 @@ describe('seleccionar el tile bajo el ratón', () => {
     const c = cam({ zoom: 10 });
     const wall = { x: 30, y: 30 };
     const s = worldToScreen(c, wall.x + 0.5, ISO.wallHeight, wall.y + 0.5);
-    const isWall = (t: { x: number; y: number }) => t.x === wall.x && t.y === wall.y;
+    const isWall = (t: { x: number; y: number }) =>
+      t.x === wall.x && t.y === wall.y ? ISO.wallHeight : 0.1;
     expect(pickTile(c, s.nx, s.ny, isWall, map)).toEqual(wall);
     // Sin ese muro, el mismo punto de pantalla cae en otro tile del suelo.
     expect(pickTile(c, s.nx, s.ny, noWalls, map)).not.toEqual(wall);
+  });
+
+  it('apuntar a la cara lateral de un muro elige ese muro, no el suelo escondido detrás', () => {
+    const c = cam({ zoom: 10 });
+    const wall = { x: 30, y: 30 };
+    const heights = (t: { x: number; y: number }) =>
+      t.x === wall.x && t.y === wall.y ? ISO.wallHeight : 0.1;
+    // La cara que ve la cámara (giro 0: hacia +x y +z), a media altura y casi arriba.
+    for (const y of [0.3, 0.7, 1.2])
+      for (const [px, pz] of [
+        [wall.x + 1, wall.y + 0.5],
+        [wall.x + 0.5, wall.y + 1],
+      ] as const) {
+        const s = worldToScreen(c, px, y, pz);
+        expect(pickTile(c, s.nx, s.ny, heights, map), `${px},${pz} a ${y}`).toEqual(wall);
+      }
+  });
+
+  it('dice qué suelo cruzó el rayo antes de tocar el muro (el callejón de delante)', () => {
+    const c = cam({ zoom: 10 });
+    // Callejón en z = 31 entre dos filas de muros: z = 30 detrás y z = 32 delante, bajada (como los muros delanteros).
+    const heights = (t: { x: number; y: number }) =>
+      t.y === 30 ? ISO.wallHeight : t.y === 32 ? 0.35 : t.y === 31 ? 0.1 : 0.1;
+    // Apuntando a lo alto de la cara del muro de detrás.
+    const s = worldToScreen(c, 30.5, 1.2, 31);
+    const hit = pickTiles(c, s.nx, s.ny, heights, map)!;
+    expect(hit.tile).toEqual({ x: 30, y: 30 });
+    expect(hit.floorBefore?.y).toBe(31);
+    // Apuntando a la tapa del muro, no hay suelo de delante que valga: se apuntó al muro de verdad.
+    const top = worldToScreen(c, 30.5, ISO.wallHeight, 30.5);
+    expect(pickTiles(c, top.nx, top.ny, heights, map)).toEqual({
+      tile: { x: 30, y: 30 },
+      floorBefore: null,
+    });
+    // Y apuntando al suelo del callejón, el callejón.
+    const f = worldToScreen(c, 30.5, 0.1, 31.5);
+    expect(pickTile(c, f.nx, f.ny, heights, map)).toEqual({ x: 30, y: 31 });
   });
 
   it('fuera del mapa no hay tile', () => {

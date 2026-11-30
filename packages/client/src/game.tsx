@@ -15,7 +15,7 @@ import { deriveEffects, takeSnapshot, type FeelSnapshot, type SoundName } from '
 import { ParticleSim } from './feel/particleSim';
 import { AudioEngine } from './feel/sounds';
 import { DomInput } from './input/domInput';
-import { InputModel, type HoverUnit } from './input/inputModel';
+import { InputModel, wantsFloor, type HoverUnit } from './input/inputModel';
 import { localStatsRows, type EndStatsRow } from './ui/endStats';
 import { keyAction, parentMenu, type Menu } from './input/keymap';
 import { decay, heartHit, initialScreenFx, shakeOffset } from './feel/screenFx';
@@ -42,7 +42,8 @@ import {
   FOLLOW_ZOOM,
   followCamera,
   groundFootprint,
-  pickTile,
+  FLOOR_MAX,
+  pickTiles,
   worldToScreen,
   type CameraState,
 } from './render/cameraMath';
@@ -216,8 +217,21 @@ export class Game {
 
     const map = data.map;
     this.dom = new DomInput(canvas, {
-      pick: (nx, ny) =>
-        pickTile(this.camera, nx, ny, (t) => (this.renderer.tileHeight(t.x, t.y) ?? 0) > 0.9, map),
+      pick: (nx, ny) => {
+        const hit = pickTiles(
+          this.camera,
+          nx,
+          ny,
+          (t) => this.renderer.tileHeight(t.x, t.y) ?? 0,
+          map,
+        );
+        if (!hit) return null;
+        // Con una herramienta de suelo, apuntar a la cara de un muro elige el suelo de delante (el callejón).
+        const onWall = (this.renderer.tileHeight(hit.tile.x, hit.tile.y) ?? 0) >= FLOOR_MAX;
+        return onWall && hit.floorBefore && wantsFloor(this.input.tool, this.input.handSize)
+          ? hit.floorBefore
+          : hit.tile;
+      },
       unitAt: (nx, ny) => this.unitAt(nx, ny),
       move: (t, unit) => this.input.pointerMove(t, unit),
       down: (t, button, shift, unit) => {
@@ -639,10 +653,14 @@ export class Game {
   }
 
   /** Posición en píxeles de la ventana del centro de un tile (para pruebas de navegador y avisos en pantalla).
-   * `height` es la altura a la que se mira: 1 para la cara superior de un muro, ~0,1 para un suelo. */
+   * `height` es la altura a la que se mira (1 para la cara superior de un muro, ~0,1 para un suelo), como mucho la de
+   * la tapa del bloque tal como se dibuja. */
   tileToScreen(x: number, y: number, height = 0.05): { x: number; y: number } {
     const r = this.renderer.canvas.getBoundingClientRect();
-    const s = worldToScreen(this.camera, x + 0.5, height, y + 0.5);
+    // Nunca por encima de la tapa del bloque tal como se dibuja: «la cara superior de un muro» (1) de un muro
+    // delantero bajado o de un suelo es su tapa real, no un punto en el aire.
+    const h = Math.min(height, this.renderer.tileHeight(x, y) ?? height);
+    const s = worldToScreen(this.camera, x + 0.5, h, y + 0.5);
     return { x: r.left + ((s.nx + 1) / 2) * r.width, y: r.top + ((1 - s.ny) / 2) * r.height };
   }
 

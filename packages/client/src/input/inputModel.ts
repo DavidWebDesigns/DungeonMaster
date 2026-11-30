@@ -33,6 +33,16 @@ export type Tool =
   | { kind: 'trap'; trap: string }
   | { kind: 'spell'; spell: string };
 
+/**
+ * ¿Esta herramienta (o soltar lo que hay en la mano) se usa sobre suelo? Excavar, reforzar y quitar marcas van a los
+ * muros; lo demás (salas, trampas, puertas, reclamar, vender, hechizos, soltar), al suelo. Al apuntar a la cara de un
+ * muro con una herramienta de suelo se elige el suelo que hay delante (ver `pickTiles`).
+ */
+export function wantsFloor(tool: Tool, handSize: number): boolean {
+  if (handSize > 0) return true;
+  return tool.kind !== 'dig' && tool.kind !== 'reinforce' && tool.kind !== 'cancelDig';
+}
+
 /** Una criatura o un Imp propios bajo el cursor. */
 export interface HoverUnit {
   kind: 'creature' | 'imp';
