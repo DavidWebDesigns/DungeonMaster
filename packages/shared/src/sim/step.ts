@@ -1,4 +1,5 @@
 import type { DataSet } from '../data';
+import { tickTerrainEvents } from './terrainEvents';
 import { tickAbilityState } from './abilities';
 import { updateAbilities } from './abilityActions';
 import { runQueuedCommands } from './applyCommand';
@@ -38,6 +39,7 @@ export function step(state: MatchState, data: DataSet): SimEvent[] {
   tickPiglets(state, rules);
   tickPortals(state, rules, events);
   tickRevives(state, rules, events);
+  tickTerrainEvents(state, rules, events);
   assignTasks(state, rules);
   tickLairHealing(state, rules);
   tickPassiveRegen(state, rules);

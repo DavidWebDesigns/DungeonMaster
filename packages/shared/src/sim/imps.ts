@@ -485,6 +485,8 @@ export function updateImps(
 ): void {
   for (const imp of state.imps) {
     if (imp.held) continue;
+    // Aturdido por una inundación: ni se mueve ni trabaja.
+    if (state.tick < imp.stunUntil) continue;
     // Con un cuerpo en brazos: sigue valiendo mientras la criatura o el cadáver siga siendo suyo.
     if (imp.goal === 'carry') {
       const task = getTask(state, imp.taskId);

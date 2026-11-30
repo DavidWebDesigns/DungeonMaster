@@ -2,7 +2,7 @@
  * Cómo se ve cada tile: altura del bloque y color. Función pura del estado de la simulación.
  * El tile se dibuja como un cubo estirado: muros altos, suelos casi planos.
  */
-import type { DataSet, MatchState, TaskKind } from '@dm/shared';
+import { apparentTerrain, rulesOf, type DataSet, type MatchState, type TaskKind } from '@dm/shared';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 
 /** Qué textura lleva el tile: roca en bruto, tierra en terrones, losas de piedra, tierra suelta o liso (agua, lava). */
@@ -61,7 +61,8 @@ export function styleForTile(
   /** 1 = a la vista; menos = en la niebla. */
   fog = 1,
 ): TileStyle {
-  const def = data.terrain[state.terrain[tile] as number];
+  // Un pozo de agua o lava sin descubrir se dibuja como la tierra que parece.
+  const def = data.terrain[apparentTerrain(state, rulesOf(data), tile)];
   const base = (def && BASE[def.id]) || FALLBACK;
   let height = base.height;
   let color = base.color;

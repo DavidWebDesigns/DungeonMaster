@@ -832,11 +832,12 @@ export class Game {
     if (state.tick !== this.minimapTick) {
       this.minimapTick = state.tick;
       this.minimap.setPixels(
+        // Por ahora el minimapa lo enseña todo (sin niebla); la vista del juego sí la tiene.
         minimapPixels({
           state,
-          tiles: this.renderer.tileStyles,
+          tiles: this.renderer.minimapTiles,
           me: this.me,
-          visible: this.renderer.visibleMask,
+          visible: null,
         }),
       );
     }

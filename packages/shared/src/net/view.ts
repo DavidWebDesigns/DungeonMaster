@@ -12,6 +12,7 @@
 import type { DataSet } from '../data';
 import type { StatusKind } from '../schemas';
 import { visibleMask } from '../sim/fog';
+import { apparentTerrain } from '../sim/terrainEvents';
 import { rulesOf } from '../sim/rules';
 import type { MatchResult, MatchState, PlayerId, SimEvent } from '../sim/types';
 
@@ -193,7 +194,13 @@ export function eventsFor(
         if (sees(e.x, e.y)) out.push(e);
         break;
       case 'tileDestroyed':
+      case 'poolRevealed':
+      case 'tileFlooded':
         if (vis[e.tile] === 1) out.push(e);
+        break;
+      case 'goldAppeared':
+        // Todos se enteran de que apareció oro (no de dónde: el tile solo lo ve quien lo tiene a la vista).
+        out.push(vis[e.tile] === 1 ? e : { type: 'goldAppeared', tile: -1 });
         break;
       case 'creatureDowned':
       case 'creatureShattered':
@@ -240,7 +247,8 @@ export function computeDelta(
   const seen: number[] = [];
   for (let i = 0; i < vis.length; i++) {
     if (vis[i] !== 1) continue;
-    const t = state.terrain[i] as number;
+    // Un pozo sin descubrir se manda como la tierra que parece.
+    const t = apparentTerrain(state, rules, i);
     const o = state.owner[i] as number;
     const r = state.roomAt[i] as number;
     if (known.terrain[i] !== t || known.owner[i] !== o || known.roomAt[i] !== r) {

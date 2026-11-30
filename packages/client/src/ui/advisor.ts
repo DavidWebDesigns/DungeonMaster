@@ -141,6 +141,33 @@ export function adviceFor(
           cooldownTicks: 100,
         });
         break;
+      case 'tileFlooded':
+        out.push({
+          text:
+            e.liquid === 'lava'
+              ? '¡La lava se desborda por el tile que acabas de excavar!'
+              : '¡El agua inunda el tile excavado y aturde a quien estaba en él!',
+          key: `flood${e.tile}`,
+          cooldownTicks: 50,
+        });
+        break;
+      case 'poolRevealed':
+        out.push({
+          text:
+            e.liquid === 'lava'
+              ? 'Has dado con un pozo de lava: si excavas a su lado, se desbordará.'
+              : 'Has dado con un pozo de agua: si excavas a su lado, se inundará.',
+          key: `pool${e.tile}`,
+          cooldownTicks: 0,
+        });
+        break;
+      case 'goldAppeared':
+        out.push({
+          text: 'Ha aparecido una veta de oro nueva en algún lugar de la mazmorra.',
+          key: 'goldAppeared',
+          cooldownTicks: 100,
+        });
+        break;
       case 'wallBreached':
         out.push({
           text: 'Un rival ha derribado uno de tus muros reforzados.',
@@ -167,7 +194,9 @@ export function adviceFor(
           text:
             e.cause === 'starvation'
               ? `${cap(unOf(e.creatureId))} ha muerto de hambre.`
-              : `${cap(unOf(e.creatureId))} ha muerto. Su cadáver puede enterrarse en un Cementerio.`,
+              : e.cause === 'lava'
+                ? `${cap(unOf(e.creatureId))} ha muerto abrasad${femOf(e.creatureId) ? 'a' : 'o'} por la lava.`
+                : `${cap(unOf(e.creatureId))} ha muerto. Su cadáver puede enterrarse en un Cementerio.`,
           key: `died${e.creatureId}`,
           cooldownTicks: 0,
         });

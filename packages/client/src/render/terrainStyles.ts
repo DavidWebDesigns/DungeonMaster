@@ -18,6 +18,8 @@ const same = (a: TileStyle, b: TileStyle) =>
  */
 export class TerrainStyles {
   readonly styles: TileStyle[] = [];
+  /** Color de cada tile sin la niebla (para el minimapa, que por ahora lo enseña todo). */
+  readonly clear: Array<{ color: TileStyle['color'] }> = [];
 
   /** Recalcula todos los tiles y devuelve los que cambiaron (la primera vez, todos). */
   sync(
@@ -40,6 +42,8 @@ export class TerrainStyles {
             : FOG.unseen
         : 1;
       const next = styleForTile(state, data, i, marks.get(i), f);
+      const c = next.color;
+      this.clear[i] = { color: f === 1 ? c : [c[0] / f, c[1] / f, c[2] / f] };
       const prev = this.styles[i];
       if (!prev || !same(prev, next)) {
         this.styles[i] = next;

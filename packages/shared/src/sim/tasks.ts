@@ -1,4 +1,5 @@
 import { trapMaxHp } from './trapStats';
+import { apparentTerrain, scheduleFlood } from './terrainEvents';
 import { inBounds, neighbors4, octile, tileIndex } from './grid';
 import { doorBlocks, sealedAt, syncDoors } from './doors';
 import { isBodyTaskValid } from './bodies';
@@ -61,7 +62,8 @@ function hasOwnNeighbor(state: MatchState, rules: Rules, tile: number, player: P
 
 /** ¿Se puede excavar este tile (marcarlo para minar)? */
 export function canDig(state: MatchState, rules: Rules, tile: number, player: PlayerId): boolean {
-  const def = rules.terrain[state.terrain[tile] as number];
+  // Un pozo sin descubrir se marca como la tierra que parece (la marca se borra al descubrirlo).
+  const def = rules.terrain[apparentTerrain(state, rules, tile)];
   if (!def?.diggable) return false;
   const owner = state.owner[tile] as number;
   // Un muro reforzado ajeno también se puede excavar, pero despacio (su `digSeconds` es largo). Lo demás ajeno, no.
@@ -292,6 +294,8 @@ export function completeTask(
         events.push({ type: 'wallBreached', playerId: previousOwner, tile: i });
       state.owner[i] = 0;
       state.goldLeft[i] = 0;
+      // Junto a agua o lava, el tile recién abierto se inundará en unos segundos.
+      scheduleFlood(state, rules, i);
     } else if (task.kind === 'claim') {
       if (state.owner[i] !== 0) removeRoomTile(state, rules, i);
       // Quien reclama un suelo enemigo se queda sin las trampas que había en él.

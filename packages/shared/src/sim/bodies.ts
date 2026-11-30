@@ -111,7 +111,7 @@ export function dieDowned(
   rules: Rules,
   c: Creature,
   events: SimEvent[],
-  cause: 'combat' | 'spell' | 'tortured',
+  cause: 'combat' | 'spell' | 'tortured' | 'lava',
 ): void {
   // Si un Imp la llevaba en brazos, lo deja libre.
   if (c.carriedBy) {
@@ -154,7 +154,8 @@ export function dieDowned(
     });
   events.push({ type: 'creatureDied', playerId: c.owner, creatureId: c.id, cause });
   removeCreature(state, c.id);
-  if (!reviving && !shatters) makeCorpse(state, c, c.x, c.y);
+  // La lava no deja cadáver.
+  if (!reviving && !shatters && cause !== 'lava') makeCorpse(state, c, c.x, c.y);
 }
 
 /** Las tareas de Imp que ya no tienen sentido (el cuerpo ya no está disponible o no hay a dónde llevarlo) las limpia `isTaskValid`. */

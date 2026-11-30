@@ -19,6 +19,9 @@ describe('styleForTile', () => {
 
   it('cada tipo de terreno tiene un color distinto', () => {
     const s = fresh();
+    // Lava y agua ya descubiertas (los pozos de la partida salen al azar y ocultos).
+    s.terrain[at(s, 20, 6)] = data.terrain.findIndex((t) => t.id === 'lava');
+    s.terrain[at(s, 41, 7)] = data.terrain.findIndex((t) => t.id === 'water');
     const ids = new Set<string>();
     for (const t of [at(s, 0, 0), at(s, 11, 4), at(s, 14, 4), at(s, 20, 6), at(s, 41, 7)]) {
       ids.add(styleForTile(s, data, t, undefined).color.join(','));
@@ -131,5 +134,27 @@ describe('TerrainStyles', () => {
       auto: false,
     });
     expect(ts.sync(s, data, 1)).toHaveLength(0);
+  });
+});
+
+describe('pozos ocultos y minimapa', () => {
+  it('un pozo sin descubrir se dibuja igual que la tierra', () => {
+    const s = fresh();
+    const pool = s.hiddenPools[0]!;
+    const earth = styleForTile(s, data, at(s, 11, 4), undefined);
+    expect(styleForTile(s, data, pool, undefined)).toEqual(earth);
+    s.hiddenPools = [];
+    expect(styleForTile(s, data, pool, undefined).color).not.toEqual(earth.color);
+  });
+
+  it('los colores del minimapa no llevan la niebla', () => {
+    const s = fresh();
+    const ts = new TerrainStyles();
+    const n = s.width * s.height;
+    ts.sync(s, data, 1, { visible: new Uint8Array(n), seen: new Uint8Array(n) });
+    const plain = styleForTile(s, data, at(s, 11, 4), undefined).color;
+    const clear = ts.clear[at(s, 11, 4)]!.color;
+    clear.forEach((v, k) => expect(v).toBeCloseTo(plain[k]!, 6));
+    expect(ts.styles[at(s, 11, 4)]!.color[0]).toBeLessThan(plain[0]);
   });
 });

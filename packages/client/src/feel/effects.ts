@@ -366,6 +366,16 @@ export function deriveEffects(
       out.push({ type: 'sound', sound: 'trap', volume: 1 });
       continue;
     }
+    if (e.type === 'tileFlooded' || e.type === 'poolRevealed') {
+      // Salpicadura (agua) o chispas (lava) donde sale el líquido.
+      const x = (e.tile % state.width) + 0.5;
+      const z = Math.floor(e.tile / state.width) + 0.5;
+      if (!seesAt(x, z)) continue;
+      const color: [number, number, number] = e.liquid === 'lava' ? [1, 0.45, 0.1] : [0.4, 0.65, 1];
+      burst(x, 0.4, z, color, e.type === 'tileFlooded' ? 26 : 14, 2.2, 2.8, 0.16);
+      out.push({ type: 'sound', sound: 'trap', volume: 0.8 });
+      continue;
+    }
     if (e.type === 'wallBreached') {
       // Solo lo recibe el dueño del muro (el servidor filtra): polvo y un golpe sordo donde estaba.
       const x = (e.tile % state.width) + 0.5;

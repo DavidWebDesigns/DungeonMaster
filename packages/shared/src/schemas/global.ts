@@ -108,6 +108,21 @@ export const GlobalConfig = z.strictObject({
    * Mejora de trampas a nivel 2: pide una sala de cierto nivel (el Taller de nivel 10), cuesta `goldCostFraction` del
    * precio de la trampa y multiplica su vida máxima por `hpMultiplier`.
    */
+  /**
+   * Pozos de agua y lava: cuántos de cada uno (1 tile, ocultos bajo tierra, uno por cada parte del mapa), a qué
+   * distancia mínima de las bases y entre sí, cuánto tarda en inundarse un tile excavado a su lado y cuánto queda
+   * aturdido quien estaba en un tile que inunda el agua.
+   */
+  pools: z.strictObject({
+    water: NonNegativeInt,
+    lava: NonNegativeInt,
+    minDistanceFromBase: PositiveInt,
+    minSpacing: PositiveInt,
+    floodDelaySeconds: Seconds,
+    waterStunSeconds: Seconds,
+  }),
+  /** Cuando no queda oro en el mapa, cada `intervalSeconds` una tierra al azar se vuelve veta de oro. */
+  goldRespawn: z.strictObject({ intervalSeconds: PositiveNumber }),
   /** Poseer: lo que gira por segundo la criatura poseída y su radio para no meterse en los muros. */
   possession: z.strictObject({ turnDegreesPerSecond: PositiveNumber, bodyRadius: PositiveNumber }),
   trapUpgrade: z.strictObject({

@@ -97,6 +97,17 @@
     "durationSeconds": 10,
     "taskRadiusTiles": 5
   },
+  "pools": {
+    "water": 4,
+    "lava": 4,
+    "minDistanceFromBase": 6,
+    "minSpacing": 10,
+    "floodDelaySeconds": 3,
+    "waterStunSeconds": 60
+  },
+  "goldRespawn": {
+    "intervalSeconds": 180
+  },
   "poison": {
     "maxHpFraction": 0.02,
     "intervalSeconds": 3

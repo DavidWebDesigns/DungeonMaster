@@ -76,9 +76,7 @@ const QUADRANT: Array<{
   { ch: CH.rock, rect: { x: 12, y: 12, w: 2, h: 2 } },
   { ch: CH.rock, rect: { x: 18, y: 14, w: 3, h: 2 } },
   { ch: CH.rock, rect: { x: -8, y: 8, w: 2, h: 4 }, fromCenter: { x: true } },
-  // Decoración y obstáculos.
-  { ch: CH.lava, rect: { x: 20, y: 6, w: 3, h: 2 } },
-  { ch: CH.water, rect: { x: 7, y: 21, w: 2, h: 3 } },
+  // El agua y la lava ya no van en el mapa: la partida coloca 8 pozos de 1 tile al azar (sim/terrainEvents.ts).
   // Anillo de roca alrededor de la mina central, con aberturas en los lados.
   { ch: CH.rock, rect: { x: -6, y: -6, w: 3, h: 3 }, fromCenter: { x: true, y: true } },
 ];

@@ -3,6 +3,7 @@
  * los componentes solo lo pintan.
  */
 import {
+  apparentTerrain,
   createImpCost,
   creatureMaxHp,
   impCount,
@@ -536,7 +537,7 @@ function impTaskOf(
   const task = taskId > 0 ? state.tasks.find((t) => t.id === taskId) : undefined;
   if (!task) return undefined;
   if (task.kind === 'dig') {
-    const terrain = rules.data.terrain[state.terrain[task.tile] as number];
+    const terrain = rules.data.terrain[apparentTerrain(state, rules, task.tile)];
     if (terrain?.goldPerTile !== undefined) return 'mine';
   }
   return task.kind;

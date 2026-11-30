@@ -108,6 +108,8 @@ export interface Imp {
   /** Nivel (1 a `imps.leveling.maxLevel`) y experiencia dentro del nivel: suben trabajando. */
   level: number;
   xp: number;
+  /** Aturdido (lo arrastró una inundación de agua) hasta este tick: no se mueve ni trabaja. */
+  stunUntil: number;
 }
 
 /** El cuerpo sin vida de una criatura (suyo o ajeno): los Imps lo llevan al Cementerio y, enterrado, se levanta Esqueleto. */
@@ -310,6 +312,13 @@ export interface Trap {
   level?: number;
 }
 
+/** Un tile recién excavado junto a agua o lava que se inundará en `at`. */
+export interface Flood {
+  tile: number;
+  liquid: 'water' | 'lava';
+  at: number;
+}
+
 /** Un Temblor en marcha: daña poco a poco las estructuras enemigas de un círculo hasta `until`. */
 export interface Quake {
   owner: PlayerId;
@@ -363,6 +372,12 @@ export interface MatchState {
   nextTrapId: number;
   /** Temblores en marcha, por orden de lanzamiento. */
   quakes: Quake[];
+  /** Pozos de agua o lava sin descubrir (parecen tierra), en orden ascendente de tile. */
+  hiddenPools: number[];
+  /** Inundaciones pendientes, por orden de excavación. */
+  floods: Flood[];
+  /** Tick en que aparece la próxima veta de oro (0 = aún queda oro en el mapa). */
+  goldRespawnAt: number;
   nextImpId: number;
   nextCreatureId: number;
   /** Tick del próximo día de pago. */
@@ -433,6 +448,14 @@ export type CommandResult = { ok: true; accepted: number } | { ok: false; error:
 
 export type SimEvent =
   | { type: 'tileChanged'; tile: number }
+  /** Se descubrió un pozo de agua o lava (se excavó a su lado). */
+  | { type: 'poolRevealed'; tile: number; liquid: 'water' | 'lava' }
+  /** Un tile excavado junto a agua o lava se inundó. */
+  | { type: 'tileFlooded'; tile: number; liquid: 'water' | 'lava' }
+  /** La lava se tragó a una criatura. */
+  | { type: 'creatureBurned'; playerId: PlayerId; creatureId: number; tile: number }
+  /** Sin oro en el mapa: apareció una veta nueva. */
+  | { type: 'goldAppeared'; tile: number }
   | { type: 'goldDeposited'; playerId: PlayerId; impId: number; amount: number }
   | { type: 'impSpawned'; playerId: PlayerId; impId: number }
   | { type: 'roomBuilt'; playerId: PlayerId; roomId: number }
@@ -508,7 +531,7 @@ export type SimEvent =
       type: 'creatureDied';
       playerId: PlayerId;
       creatureId: number;
-      cause: 'starvation' | 'combat' | 'spell' | 'eliminated' | 'tortured';
+      cause: 'starvation' | 'combat' | 'spell' | 'eliminated' | 'tortured' | 'lava';
     }
   | { type: 'impDied'; playerId: PlayerId; impId: number }
   | { type: 'trapPlaced'; playerId: PlayerId; trapId: number; trap: string; tile: number }

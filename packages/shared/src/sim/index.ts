@@ -34,3 +34,4 @@ export * from './stats';
 export * from './abilities';
 export * from './abilityActions';
 export { possessorOf } from './possession';
+export { apparentTerrain, isHiddenPool, liquidAt, mapSector } from './terrainEvents';

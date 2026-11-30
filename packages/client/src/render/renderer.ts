@@ -77,9 +77,14 @@ export class Renderer {
     return this.entities.anims;
   }
 
-  /** Aspecto de cada tile (con la niebla ya aplicada), para el minimapa. */
+  /** Aspecto de cada tile (con la niebla ya aplicada). */
   get tileStyles() {
     return this.styles.styles;
+  }
+
+  /** Color de cada tile sin niebla, para el minimapa. */
+  get minimapTiles() {
+    return this.styles.clear;
   }
 
   /** Tiles que se ven ahora (null sin niebla). */

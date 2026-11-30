@@ -8,6 +8,7 @@ import { rulesOf } from '../sim/rules';
 import { step } from '../sim/step';
 import { buildRooms, duel, loadData, run, spawn } from '../sim/testUtils';
 import type { MatchState } from '../sim/types';
+import { apparentTerrain } from '../sim/terrainEvents';
 import { Mirror } from './mirror';
 import { ClientKnowledge, computeDelta, eventsFor } from './view';
 
@@ -36,7 +37,7 @@ class Follower {
     const vis = visibleMask(state, rules, this.pid);
     for (let i = 0; i < vis.length; i++)
       if (vis[i] === 1)
-        this.lastSeen.set(i, [state.terrain[i] as number, state.owner[i] as number]);
+        this.lastSeen.set(i, [apparentTerrain(state, rules, i), state.owner[i] as number]);
     return size;
   }
 }
@@ -487,7 +488,7 @@ describe('vistas por jugador: coherencia', () => {
           // Tiles visibles: iguales a la verdad. No visibles: iguales a lo último que se vio (o desconocidos).
           for (let i = 0; i < vis.length; i++) {
             if (vis[i] === 1) {
-              expect(m.terrain[i]).toBe(state.terrain[i]);
+              expect(m.terrain[i]).toBe(apparentTerrain(state, rules, i));
               expect(m.owner[i]).toBe(state.owner[i]);
               expect(m.roomAt[i]).toBe(state.roomAt[i]);
             } else {

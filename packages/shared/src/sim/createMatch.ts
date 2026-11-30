@@ -1,4 +1,5 @@
 import type { DataSet } from '../data';
+import { placePools } from './terrainEvents';
 import { rulesOf } from './rules';
 import { seedToState, shuffled } from './rng';
 import { tileIndex } from './grid';
@@ -32,6 +33,7 @@ export function makeImp(id: number, owner: number, tileX: number, tileY: number,
     loafUntil: 0,
     loafTile: -1,
     restUntil: 0,
+    stunUntil: 0,
     attackedBy: 0,
     attackedTick: -1000000,
     level: 1,
@@ -70,6 +72,9 @@ export function createMatch(config: MatchConfig, data: DataSet, seed: number): M
     rooms: [],
     traps: [],
     quakes: [],
+    hiddenPools: [],
+    floods: [],
+    goldRespawnAt: 0,
     nextTrapId: 1,
     nextImpId: 1,
     nextCreatureId: 1,
@@ -105,6 +110,8 @@ export function createMatch(config: MatchConfig, data: DataSet, seed: number): M
     for (let y = r.y; y < r.y + r.h; y++)
       for (let x = r.x; x < r.x + r.w; x++) state.terrain[tileIndex(state, x, y)] = rock;
   }
+  // Pozos de agua y lava: 1 tile en cada una de las 8 partes del mapa, ocultos bajo tierra.
+  placePools(state, rules, map);
 
   const addRoom = (
     type: string,
