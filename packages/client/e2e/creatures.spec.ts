@@ -134,6 +134,8 @@ test('B abofetea a la criatura bajo el cursor y baja su ánimo', async ({ page }
     const c = dm().sandbox.state.creatures[0]!;
     c.x = 6.5;
     c.y = 6.5;
+    // Con los tiles más grandes, centra la cámara en ella para que no quede bajo un panel del HUD.
+    dm().camera = { ...dm().camera, targetX: 6.5, targetZ: 6.5 };
   });
   const id = await page.evaluate(() => dm().sandbox.state.creatures[0]!.id);
   const at = await page.evaluate((i) => dm().creatureToScreen(i), id);
@@ -297,6 +299,7 @@ test('una criatura en combate sale bloqueada en la lista y no se puede coger con
     // Marcada como en combate: la simulación la trata así mientras dure el objetivo.
     c.goal = 'combat';
     c.attackedTick = dm().sandbox.state.tick;
+    dm().camera = { ...dm().camera, targetX: 6.5, targetZ: 6.5 };
   });
   await expect(page.locator('.creature').first()).toBeDisabled();
   const at = await page.evaluate(() => dm().creatureToScreen(dm().sandbox.state.creatures[0]!.id));
