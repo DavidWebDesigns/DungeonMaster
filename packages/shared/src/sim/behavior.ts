@@ -87,6 +87,34 @@ function pickCasinoRoom(state: MatchState, rules: Rules, c: Creature): Room | un
 }
 
 /** ¿Está la criatura sobre suelo de otro jugador? (Es lo que la convierte en invasora.) */
+/** Tile atacable del Corazón enemigo más cercano a `radius` tiles o menos (-1 si no hay). */
+function nearestEnemyHeartTile(
+  state: MatchState,
+  rules: Rules,
+  c: Creature,
+  radius: number,
+): number {
+  const cx = Math.floor(c.x);
+  const cy = Math.floor(c.y);
+  let best = -1;
+  let bestD = Infinity;
+  for (const room of state.rooms) {
+    if (room.type !== 'heart' || room.owner === c.owner) continue;
+    for (const t of room.tiles) {
+      const d = Math.hypot((t % state.width) - cx, Math.floor(t / state.width) - cy);
+      if (
+        d <= radius &&
+        (d < bestD || (d === bestD && t < best)) &&
+        attackableTile(state, rules, c.owner, t)
+      ) {
+        bestD = d;
+        best = t;
+      }
+    }
+  }
+  return best;
+}
+
 function inEnemyTerritory(state: MatchState, c: Creature): boolean {
   const owner = state.owner[tileOfPosition(state, c.x, c.y)] as number;
   return owner !== 0 && owner !== c.owner;
@@ -182,6 +210,19 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
   if (def.flags.includes('curesPoison') && !blocked('dispel')) {
     const ally = poisonedAllyFor(state, c);
     if (ally) return { goal: 'dispel', room: 0, targetKind: 'creature', targetId: ally.id };
+  }
+
+  // A por el Corazón: en suelo enemigo, con el Corazón enemigo cerca y sin que la estén atacando, lo asedia antes que
+  // perseguir defensores (si no, los defensores rescatados y curados en su Guarida nunca dejan llegar al Corazón).
+  if (
+    def.base.damage > 0 &&
+    combat.heartSiegeRadius > 0 &&
+    inEnemyTerritory(state, c) &&
+    !blocked('siege')
+  ) {
+    const attacked = state.tick - c.attackedTick < secondsToTicks(rules, combat.retaliationSeconds);
+    const heart = attacked ? -1 : nearestEnemyHeartTile(state, rules, c, combat.heartSiegeRadius);
+    if (heart >= 0) return { goal: 'siege', room: 0, targetKind: 'structure', targetId: heart };
   }
 
   // 3. Combatir: enemigo a la vista (o que la ataca).

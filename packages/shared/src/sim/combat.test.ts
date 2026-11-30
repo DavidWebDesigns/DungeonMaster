@@ -281,6 +281,8 @@ describe('combate completo', () => {
 describe('asedio: salas y Corazón', () => {
   it('una criatura enemiga pegada a una sala la golpea y la sala pierde el tile a los 1.000 de daño', () => {
     const m = duel();
+    // Esta prueba es del asedio a salas: sin la prioridad del Corazón (que está a pocos tiles).
+    m.data.global.combat.heartSiegeRadius = 0;
     noImps(m.state, 1);
     m.state.players[0]!.gold = 50000;
     applyCommand(m.state, m.data, 1, {
@@ -302,6 +304,7 @@ describe('asedio: salas y Corazón', () => {
 
   it('al destruirse un tile de Tesorería baja su capacidad y el oro que no cabe se pierde', () => {
     const m = duel();
+    m.data.global.combat.heartSiegeRadius = 0; // asedio a la Tesorería, no al Corazón cercano
     const tre = baseRoom(m.data, 0, 'treasury');
     noImps(m.state, 1);
     m.state.players[0]!.gold = 9000;

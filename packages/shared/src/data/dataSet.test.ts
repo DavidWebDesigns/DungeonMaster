@@ -536,6 +536,24 @@ describe('errores de referencias cruzadas', () => {
     expect(parseDataSet(bad).ok).toBe(false);
   });
 
+  it('rechaza valores imposibles en los números nuevos (asedio, Imps, obsidiana, Guarida, pozos y oro)', () => {
+    const cases: Array<(r: any) => void> = [
+      (r) => (r.global.combat.heartSiegeRadius = -1),
+      (r) => (r.global.imps.leveling.speedPerLevel = -0.1),
+      (r) => (r.global.imps.leveling.workPerLevel = -0.1),
+      (r) => (r.traps.find((t: any) => t.id === 'obsidianWall').impDamagePerSecond = 0),
+      (r) => (r.rooms.find((x: any) => x.id === 'lair').extraBedsAtMaxLevel = 0),
+      (r) => (r.rooms.find((x: any) => x.id === 'lair').portalSpeedAtMaxLevel = -0.25),
+      (r) => (r.global.pools.minSpacing = 0),
+      (r) => (r.global.goldRespawn.intervalSeconds = 0),
+    ];
+    for (const breakIt of cases) {
+      const raw = realRawData();
+      breakIt(raw);
+      expect(parseDataSet(raw).ok, String(breakIt)).toBe(false);
+    }
+  });
+
   it('exige el tiempo de prisión de la Cámara de tortura y una criatura invocada que exista', () => {
     const raw = realRawData();
     delete (raw.rooms as any).find((r: any) => r.id === 'tortureChamber').prisonSeconds;

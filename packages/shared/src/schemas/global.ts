@@ -157,6 +157,11 @@ export const GlobalConfig = z.strictObject({
     retaliationSeconds: PositiveNumber,
     /** Fracción del alcance a la que se coloca para atacar (menos de 1: se queda un poco dentro del alcance). */
     standoffFactor: Fraction,
+    /**
+     * En suelo enemigo, con un tile del Corazón enemigo a esta distancia (en tiles) o menos y sin haber recibido un golpe
+     * en los últimos `retaliationSeconds`, la criatura va a por el Corazón antes que a por los defensores.
+     */
+    heartSiegeRadius: NonNegativeNumber,
     /** Ventana tras un golpe en la que una criatura dormida se considera atacada y se despierta. */
     wakeOnAttackSeconds: PositiveNumber,
   }),
