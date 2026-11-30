@@ -465,7 +465,10 @@ export function deriveEffects(
       case 'creatureArrived': {
         // Llega por el Portal: estallido morado donde aparece.
         const c = state.creatures.find((k) => k.id === e.creatureId);
-        if (c) burst(c.x, 0.6, c.y, PURPLE, 14, 1.8, 2.8, 0.14);
+        if (c) {
+          burst(c.x, 0.6, c.y, PURPLE, 14, 1.8, 2.8, 0.14);
+          out.push({ type: 'creatureAnim', creatureId: c.id, anim: 'spawn' });
+        }
         out.push({ type: 'sound', sound: 'pop', volume: 1 });
         break;
       }

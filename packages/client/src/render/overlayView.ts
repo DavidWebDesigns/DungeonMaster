@@ -3,7 +3,7 @@
  */
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Scene } from '@babylonjs/core/scene';
@@ -76,7 +76,8 @@ export class OverlayView {
     const max = width * height;
     this.matrices = new Float32Array(max * 16);
     this.colors = new Float32Array(max * 4);
-    const box = CreateBox(name, { size: 1 }, scene);
+    // Un cuadrado plano (2 triángulos) por tile, no una caja (12): solo se ve la cara de arriba.
+    const box = CreateGround(name, { width: 1, height: 1 }, scene);
     const mat = new StandardMaterial(`${name}Mat`, scene);
     // El color de cada instancia tiñe el difuso (no el emisivo): se deja un poco de emisivo para que se vea con poca luz.
     mat.diffuseColor = new Color3(1, 1, 1);
@@ -90,6 +91,8 @@ export class OverlayView {
     box.alwaysSelectAsActiveMesh = true;
     box.thinInstanceSetBuffer('matrix', this.matrices, 16, false);
     box.thinInstanceSetBuffer('color', this.colors, 4, false);
+    // Solo se dibujan las instancias en uso (al menos una, oculta, para que el material conserve los colores).
+    box.thinInstanceCount = 1;
     this.mesh = box;
   }
 
@@ -100,8 +103,8 @@ export class OverlayView {
   setTiles(tiles: readonly OverlayTile[], styles: readonly TileStyle[]): void {
     if (tiles.length === 0 && this.lastCount === 0) return;
     const n = Math.min(tiles.length, this.matrices.length / 16);
-    // Las instancias sobrantes se ocultan con matrices a cero. No se cambia thinInstanceCount: si valiera 0 al
-    // compilar el material, este quedaría sin soporte de colores por instancia.
+    // Las instancias sobrantes se ocultan con matrices a cero y no se dibujan (thinInstanceCount). Nunca baja de 1: si
+    // valiera 0 al compilar el material, este quedaría sin soporte de colores por instancia.
     this.matrices.fill(0, n * 16, Math.max(n, this.lastCount) * 16);
     for (let k = 0; k < n; k++) {
       const { tile, color, alpha } = tiles[k] as OverlayTile;
@@ -109,7 +112,7 @@ export class OverlayView {
       const m = k * 16;
       this.matrices.fill(0, m, m + 16);
       this.matrices[m] = 0.96;
-      this.matrices[m + 5] = 0.04;
+      this.matrices[m + 5] = 1;
       this.matrices[m + 10] = 0.96;
       this.matrices[m + 12] = tile.x + 0.5;
       this.matrices[m + 13] = top + 0.03;
@@ -121,6 +124,7 @@ export class OverlayView {
       this.colors[k * 4 + 3] = alpha ?? 0.55;
     }
     this.lastCount = n;
+    this.mesh.thinInstanceCount = Math.max(1, n);
     this.mesh.thinInstanceBufferUpdated('matrix');
     this.mesh.thinInstanceBufferUpdated('color');
   }

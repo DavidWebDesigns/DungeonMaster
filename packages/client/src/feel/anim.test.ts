@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activityPose,
   AnimBoard,
   ANIM_SECONDS,
   crackStage,
@@ -101,5 +102,54 @@ describe('golpear y trabajar', () => {
     expect(actionLean(1.3, 0, 'none')).toBe(0);
     const work = Array.from({ length: 40 }, (_, k) => actionLean(k * 0.05, 0, 'work'));
     expect(Math.max(...work)).toBeGreaterThan(0.2);
+  });
+});
+
+describe('activityPose: cada actividad con su postura', () => {
+  const ts = Array.from({ length: 400 }, (_, i) => i * 0.05);
+
+  it('quieta: a ratos mira a los lados y a ratos no', () => {
+    const yaws = ts.map((t) => Math.abs(activityPose(t, 0.7, 'idle').yaw));
+    expect(Math.max(...yaws)).toBeGreaterThan(0.25);
+    expect(yaws.filter((y) => y < 0.01).length).toBeGreaterThan(20);
+    expect(Math.max(...yaws)).toBeLessThanOrEqual(0.55 + 1e-9);
+  });
+
+  it('peleando: se aplasta en el golpe (más ancha y más baja a la vez)', () => {
+    const peak = ts
+      .map((t) => activityPose(t, 0, 'fight'))
+      .reduce((a, b) => (b.lean > a.lean ? b : a));
+    expect(peak.lean).toBeGreaterThan(0.3);
+    expect(peak.sx).toBeGreaterThan(1.05);
+    expect(peak.sy).toBeLessThan(0.93);
+  });
+
+  it('durmiendo: encogida y ladeada; celebrando y entrenando: salta', () => {
+    for (const t of ts) {
+      const p = activityPose(t, 1, 'sleep');
+      expect(p.sy).toBeLessThan(0.9);
+      expect(p.roll).toBeGreaterThan(0.2);
+    }
+    expect(Math.max(...ts.map((t) => activityPose(t, 0, 'cheer').lift))).toBeGreaterThan(0.1);
+    expect(Math.max(...ts.map((t) => activityPose(t, 0, 'train').lift))).toBeGreaterThan(0.04);
+    expect(Math.max(...ts.map((t) => activityPose(t, 0, 'eat').lean))).toBeGreaterThan(0.35);
+  });
+
+  it('nada se sale de rango: giros pequeños y escalas cercanas a 1', () => {
+    for (const a of ['idle', 'walk', 'fight', 'eat', 'sleep', 'train', 'cheer'] as const)
+      for (const t of ts) {
+        const p = activityPose(t, 2.3, a);
+        expect(Math.abs(p.roll)).toBeLessThan(0.5);
+        expect(Math.abs(p.lean)).toBeLessThan(0.5);
+        expect(p.sx).toBeGreaterThan(0.7);
+        expect(p.sy).toBeGreaterThan(0.7);
+        expect(p.sy).toBeLessThan(1.2);
+      }
+  });
+
+  it('aparición por el Portal: brota pequeña, se pasa de tamaño y acaba normal', () => {
+    expect(sampleAnim('spawn', 0).sy).toBeLessThan(0.3);
+    expect(sampleAnim('spawn', 0.16).sy).toBeGreaterThan(1.2);
+    expect(sampleAnim('spawn', 0.5)).toEqual({ sx: 1, sy: 1, glow: 0 });
   });
 });

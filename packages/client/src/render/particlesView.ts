@@ -22,9 +22,10 @@ export class ParticlesView {
     box.material = mat;
     box.isPickable = false;
     box.alwaysSelectAsActiveMesh = true;
-    // Siempre se declaran todas las instancias (las libres van a escala 0); ver OverlayView.
+    // Se declaran todas las instancias (las libres van a escala 0), pero solo se dibujan las vivas; ver OverlayView.
     box.thinInstanceSetBuffer('matrix', this.matrices, 16, false);
     box.thinInstanceSetBuffer('color', this.colors, 4, false);
+    box.thinInstanceCount = 1;
     this.mesh = box;
   }
 
@@ -52,6 +53,7 @@ export class ParticlesView {
       this.colors[k * 4 + 3] = 1;
     }
     this.lastCount = n;
+    this.mesh.thinInstanceCount = Math.max(1, n);
     this.mesh.thinInstanceBufferUpdated('matrix');
     this.mesh.thinInstanceBufferUpdated('color');
   }

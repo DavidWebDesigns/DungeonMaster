@@ -19,6 +19,7 @@ import {
   creatureMaxHp,
   rulesOf,
   trapMaxHp,
+  type Creature,
   type DataSet,
   type MatchState,
   type Room,
@@ -27,7 +28,14 @@ import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 import { roomLook, treasuryFill } from './roomProps';
 import { IMP_HEIGHT, IMP_RADIUS, UNIT_SCALE as S, WALL_GROWTH } from './scale';
-import { actionLean, AnimBoard, deathPose, gaitPose } from '../feel/anim';
+import {
+  actionLean,
+  activityPose,
+  AnimBoard,
+  deathPose,
+  gaitPose,
+  type Activity,
+} from '../feel/anim';
 import {
   hpColor,
   hpFraction,
@@ -132,6 +140,26 @@ function turnToward(current: number, dx: number, dz: number): number {
   return current + diff * 0.3;
 }
 
+/** Qué hace una criatura, para su postura: pelear, comer, dormir, entrenar, celebrar, andar o estar quieta. */
+function creatureActivity(c: Creature, moving: boolean): Activity {
+  if (c.mode === 'acting')
+    switch (c.goal) {
+      case 'combat':
+      case 'siege':
+        return 'fight';
+      case 'hatchery':
+      case 'piglet':
+        return 'eat';
+      case 'bed':
+        return 'sleep';
+      case 'training':
+        return 'train';
+      case 'casino':
+        return 'cheer';
+    }
+  return moving ? 'walk' : 'idle';
+}
+
 export class EntitiesView {
   private readonly imps = new Map<number, ImpMesh>();
   private readonly creatures = new Map<number, CreatureMesh>();
@@ -142,7 +170,7 @@ export class EntitiesView {
   private props: AbstractMesh[] = [];
   private pulsing: Mesh[] = [];
   private spinning: Mesh[] = [];
-  private treasuryBlocks: Array<{ mesh: Mesh; tile: number; roomId: number }> = [];
+  private treasuryBlocks: Array<{ mesh: Mesh; tile: number; roomId: number; girth?: number }> = [];
   private readonly goldMat: StandardMaterial;
 
   constructor(private readonly scene: Scene) {
@@ -199,7 +227,13 @@ export class EntitiesView {
       if (!m) {
         const capsule = CreateCapsule(
           `impCore${imp.id}`,
-          { height: IMP_HEIGHT, radius: IMP_RADIUS },
+          {
+            height: IMP_HEIGHT,
+            radius: IMP_RADIUS,
+            tessellation: 8,
+            capSubdivisions: 3,
+            subdivisions: 1,
+          },
           this.scene,
         );
         const { body } = this.buildModel(
@@ -212,7 +246,7 @@ export class EntitiesView {
         // Sombra del color del jugador bajo los pies: ayuda a ver al Imp aunque sea pequeño.
         const shadow = CreateDisc(
           `impShadow${imp.id}`,
-          { radius: 0.2 * S, tessellation: 16 },
+          { radius: 0.2 * S, tessellation: 10 },
           this.scene,
         );
         shadow.material = material(this.scene, playerColor(imp.owner), 0.5);
@@ -282,20 +316,24 @@ export class EntitiesView {
       const impMoving = Math.hypot(imp.x - prev.x, imp.y - prev.y) > 1e-4 && !imp.held;
       const impGait = gaitPose(timeSeconds, imp.id * 1.7, impMoving, 2.4);
       m.body.rotation.z = lazy ? 0.25 * Math.sin(timeSeconds * 2.5 + imp.id) : impGait.roll;
-      // Picando o excavando: golpes rápidos hacia delante.
+      // Picando o excavando: golpes rápidos hacia delante. Cargado de oro: echado hacia atrás por el peso del saco.
+      const loaded = imp.carry > 0 && impMoving;
       m.body.rotation.x =
-        impGait.lean + actionLean(timeSeconds, imp.id, imp.mode === 'working' ? 'work' : 'none');
-      // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más).
+        (loaded ? -0.12 : impGait.lean) +
+        actionLean(timeSeconds, imp.id, imp.mode === 'working' ? 'work' : 'none');
+      // Quieto y sin trabajo: mira a un lado y a otro de vez en cuando.
+      if (!imp.held && !impMoving && imp.mode !== 'working')
+        m.body.rotation.y = m.heading + activityPose(timeSeconds, imp.id * 1.7, 'idle').yaw;
+      // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más). Cargado, algo achaparrado.
       const impHovered = hoverUnit?.kind === 'imp' && hoverUnit.id === imp.id && !imp.held;
-      m.body.scaling.setAll(impHovered ? 1.7 : 1);
+      const impScale = impHovered ? 1.7 : 1;
+      m.body.scaling.set(impScale, impScale * (loaded ? 0.93 : impGait.breath), impScale);
       const impSelected = selectedImpId === imp.id;
       const impMat = m.body.material as StandardMaterial | null;
       if (impMat)
-        impMat.emissiveColor = impSelected
-          ? selectedGlow(timeSeconds)
-          : impHovered
-            ? HOVER_GLOW
-            : NO_GLOW;
+        impMat.emissiveColor.copyFrom(
+          impSelected ? selectedGlow(timeSeconds) : impHovered ? HOVER_GLOW : NO_GLOW,
+        );
     }
     for (const [id, m] of this.imps) {
       if (!alive.has(id)) {
@@ -341,12 +379,22 @@ export class EntitiesView {
     this.syncProps(state, data);
     for (const p of this.pulsing) p.scaling.setAll(1 + 0.06 * Math.sin(timeSeconds * 3));
     for (const s of this.spinning) s.rotation.y = timeSeconds * 0.8;
+    // Una vez por sala, no por montón.
+    const fills = new Map<number, number>();
     for (const b of this.treasuryBlocks) {
-      const room = state.rooms.find((r) => r.id === b.roomId);
-      if (!room) continue;
-      const fill = treasuryFill(state, data, room);
-      const h = Math.max(0.02, fill * 0.55);
-      b.mesh.scaling.y = h / 0.5;
+      let fill = fills.get(b.roomId);
+      if (fill === undefined) {
+        const room = state.rooms.find((r) => r.id === b.roomId);
+        fill = room ? treasuryFill(state, data, room) : 0;
+        fills.set(b.roomId, fill);
+      }
+      // Vacía: sin montón (antes quedaba una placa amarilla plana). Con poco oro, un montoncito estrecho que se ensancha
+      // y sube a medida que se llena.
+      b.mesh.setEnabled(fill > 0.01);
+      b.girth ??= b.mesh.scaling.x;
+      const h = Math.max(0.1, fill * 0.55);
+      const w = b.girth * (0.3 + 0.7 * Math.sqrt(fill));
+      b.mesh.scaling.set(w, h / 0.5, w);
       b.mesh.position.y = 0.16 + h / 2;
     }
   }
@@ -376,7 +424,13 @@ export class EntitiesView {
     const look = lookOf(type);
     const capsule = CreateCapsule(
       `creatureCore${id}`,
-      { height: look.height, radius: look.radius },
+      {
+        height: look.height,
+        radius: look.radius,
+        tessellation: 8,
+        capSubdivisions: 3,
+        subdivisions: 1,
+      },
       this.scene,
     );
     const { body, glowMat } = this.buildModel(
@@ -389,7 +443,7 @@ export class EntitiesView {
     // Disco del color del jugador bajo los pies: distingue a los tuyos de los del rival.
     const ring = CreateDisc(
       `creatureRing${id}`,
-      { radius: look.radius + 0.12 * S, tessellation: 20 },
+      { radius: look.radius + 0.12 * S, tessellation: 12 },
       this.scene,
     );
     ring.material = material(this.scene, playerColor(owner), 0.6);
@@ -399,7 +453,7 @@ export class EntitiesView {
     ring.isPickable = false;
     const moodMat = new StandardMaterial(`mood${id}`, this.scene);
     moodMat.disableLighting = true;
-    const mood = CreateSphere(`moodIcon${id}`, { diameter: 0.22 * S, segments: 6 }, this.scene);
+    const mood = CreateSphere(`moodIcon${id}`, { diameter: 0.22 * S, segments: 4 }, this.scene);
     mood.material = moodMat;
     mood.parent = body;
     mood.position.y = look.height / 2 + 0.3 * S;
@@ -501,15 +555,21 @@ export class EntitiesView {
         m.body.rotation.z = 0;
         m.body.rotation.x = 0;
       } else {
-        const g = gaitPose(
+        const pose = activityPose(
           timeSeconds,
           c.id * 1.3,
-          !c.held && Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4,
+          creatureActivity(c, !c.held && Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4),
         );
-        m.body.scaling.set(base * anim.sx, base * anim.sy * g.breath, base * anim.sx);
-        m.body.rotation.z = g.roll;
-        const fighting = (c.goal === 'combat' || c.goal === 'siege') && c.mode === 'acting';
-        m.body.rotation.x = g.lean + actionLean(timeSeconds, c.id, fighting ? 'fight' : 'none');
+        m.body.scaling.set(
+          base * anim.sx * pose.sx,
+          base * anim.sy * pose.sy,
+          base * anim.sx * pose.sx,
+        );
+        m.body.rotation.z = pose.roll;
+        m.body.rotation.x = pose.lean;
+        m.body.rotation.y = m.heading + pose.yaw;
+        // Más baja si se encoge (dormida) para no flotar, y más alta si salta.
+        m.body.position.y += m.height * ((pose.sy - 1) / 2 + pose.lift);
       }
       m.stars.setEnabled(downed && m.body.isEnabled());
       if (downed) {
@@ -527,7 +587,7 @@ export class EntitiesView {
           selectedId === c.id ? selectedGlow(timeSeconds) : hovered ? HOVER_GLOW : NO_GLOW;
         // Envenenada: late en verde.
         const [pr, pg, pb] = poisonGlow(c.poisonedSince >= 0 && !downed, timeSeconds);
-        bodyMat.emissiveColor = new Color3(
+        bodyMat.emissiveColor.set(
           glow.r + anim.glow * 0.8 + pr,
           glow.g + anim.glow * 0.7 + pg,
           glow.b + anim.glow * 0.2 + pb,
@@ -545,7 +605,7 @@ export class EntitiesView {
       }
       m.mood.setEnabled(showsMoodOverHead(c.band, c.owner, localPlayer) && !downed);
       const cloud = moodCloudOf(c.band, timeSeconds);
-      m.moodMat.emissiveColor = new Color3(...cloud.color);
+      m.moodMat.emissiveColor.set(...cloud.color);
       m.mood.scaling.set(cloud.scale.x, cloud.scale.y, cloud.scale.x);
     }
     for (const [id, m] of this.creatures) {
@@ -613,7 +673,13 @@ export class EntitiesView {
           const look = lookOf(b.type);
           mesh = CreateCapsule(
             `corpse${b.id}`,
-            { height: look.height, radius: look.radius },
+            {
+              height: look.height,
+              radius: look.radius,
+              tessellation: 8,
+              capSubdivisions: 3,
+              subdivisions: 1,
+            },
             this.scene,
           );
           mesh.material = material(this.scene, mix(look.color, [0.55, 0.55, 0.58], 0.65));
@@ -621,7 +687,7 @@ export class EntitiesView {
           // Una marca del color de quien era, para saber de quién fue.
           const tag = CreateDisc(
             `corpseTag${b.id}`,
-            { radius: look.radius + 0.1 * S, tessellation: 16 },
+            { radius: look.radius + 0.1 * S, tessellation: 10 },
             this.scene,
           );
           tag.material = material(this.scene, playerColor(b.origin), 0.5);
@@ -888,7 +954,7 @@ export class EntitiesView {
       if ((t.level ?? 1) >= 2 && !entry.ring) {
         const ring = CreateTorus(
           `trapRing${t.id}`,
-          { diameter: 0.86, thickness: 0.05, tessellation: 24 },
+          { diameter: 0.86, thickness: 0.05, tessellation: 14 },
           this.scene,
         );
         const ringMat = new StandardMaterial(`trapRingMat${t.id}`, this.scene);
@@ -943,7 +1009,7 @@ export class EntitiesView {
     if (!this.rally) {
       const ring = CreateTorus(
         'rally',
-        { diameter: 1.1, thickness: 0.12, tessellation: 24 },
+        { diameter: 1.1, thickness: 0.12, tessellation: 14 },
         this.scene,
       );
       ring.material = material(this.scene, [0.4, 0.65, 1], 0.9);
@@ -1036,7 +1102,7 @@ export class EntitiesView {
         const m = add(
           CreateTorus(
             `portal${room.id}`,
-            { diameter: 1.9, thickness: 0.3, tessellation: 24 },
+            { diameter: 1.9, thickness: 0.3, tessellation: 14 },
             this.scene,
           ),
         );
@@ -1133,7 +1199,7 @@ export class EntitiesView {
           const m = add(
             CreateTorus(
               `nest${room.id}_${t}`,
-              { diameter: 0.5, thickness: 0.16, tessellation: 8 },
+              { diameter: 0.5, thickness: 0.16, tessellation: 6 },
               this.scene,
             ),
           );
@@ -1141,7 +1207,7 @@ export class EntitiesView {
           m.position.set(x, 0.22, z);
           for (const k of [0, 1]) {
             const egg = add(
-              CreateSphere(`egg${room.id}_${t}_${k}`, { diameter: 0.16, segments: 4 }, this.scene),
+              CreateSphere(`egg${room.id}_${t}_${k}`, { diameter: 0.16, segments: 2 }, this.scene),
             );
             egg.material = eggMat;
             egg.scaling.y = 1.3;
@@ -1157,7 +1223,11 @@ export class EntitiesView {
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
-            CreateCylinder(`post${room.id}_${t}`, { diameter: 0.35, height: 0.9 }, this.scene),
+            CreateCylinder(
+              `post${room.id}_${t}`,
+              { diameter: 0.35, height: 0.9, tessellation: 8 },
+              this.scene,
+            ),
           );
           m.material = dummyMat;
           m.position.set(x, 0.6, z);
@@ -1172,7 +1242,7 @@ export class EntitiesView {
           armsBar.material = woodMat;
           armsBar.position.set(x, 0.85, z);
           const head = add(
-            CreateSphere(`dummyHead${room.id}_${t}`, { diameter: 0.3, segments: 5 }, this.scene),
+            CreateSphere(`dummyHead${room.id}_${t}`, { diameter: 0.3, segments: 3 }, this.scene),
           );
           head.material = sackMat;
           head.position.set(x, 1.15, z);
@@ -1200,7 +1270,11 @@ export class EntitiesView {
           rack.material = propMaterial(this.scene, [0.35, 0.2, 0.15]);
           rack.position.set(x, 0.3, z);
           const bar = add(
-            CreateCylinder(`rackbar${room.id}_${t}`, { diameter: 0.1, height: 0.9 }, this.scene),
+            CreateCylinder(
+              `rackbar${room.id}_${t}`,
+              { diameter: 0.1, height: 0.9, tessellation: 8 },
+              this.scene,
+            ),
           );
           bar.material = steelMat;
           bar.rotation.z = Math.PI / 2;
@@ -1338,7 +1412,7 @@ export class EntitiesView {
           const cap = add(
             CreateCylinder(
               `tombCap${room.id}_${t}`,
-              { diameter: 0.45, height: 0.14, tessellation: 10 },
+              { diameter: 0.45, height: 0.14, tessellation: 8 },
               this.scene,
             ),
           );
@@ -1387,7 +1461,7 @@ export class EntitiesView {
             const chip = add(
               CreateCylinder(
                 `casinoChip${room.id}_${t}_${k}`,
-                { diameter: 0.14, height: 0.03 + 0.03 * k, tessellation: 10 },
+                { diameter: 0.14, height: 0.03 + 0.03 * k, tessellation: 6 },
                 this.scene,
               ),
             );

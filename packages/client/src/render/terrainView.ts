@@ -63,6 +63,17 @@ function texture(scene: Scene, name: string, pixels: Uint8Array): RawTexture {
   return tex;
 }
 
+/**
+ * Cubo de lado 1 sin la cara de abajo (que nunca se ve): 10 triángulos por tile en vez de 12. En CreateBox las caras
+ * van en orden delante, detrás, derecha, izquierda, arriba y abajo, 6 índices cada una.
+ */
+function openBox(scene: Scene, name: string) {
+  const box = CreateBox(name, { size: 1 }, scene);
+  const idx = box.getIndices();
+  if (idx && idx.length === 36) box.setIndices(Array.from(idx).slice(0, 30));
+  return box;
+}
+
 export class TerrainView {
   /** El cubo de cada superficie (el de la roca primero). */
   readonly meshes: Mesh[];
@@ -104,7 +115,7 @@ export class TerrainView {
       mat.specularColor = new Color3(0, 0, 0);
       const px = pixels[surface];
       if (px) mat.diffuseTexture = texture(scene, `terrainTex-${surface}`, px);
-      return [surface, make(CreateBox(`terrain-${surface}`, { size: 1 }, scene), mat)] as const;
+      return [surface, make(openBox(scene, `terrain-${surface}`), mat)] as const;
     });
     this.layers = Object.fromEntries(entries) as Record<Surface, Layer>;
     this.meshes = entries.map(([, l]) => l.mesh);

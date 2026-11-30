@@ -25,29 +25,31 @@ export function paint(mesh: Mesh, c: RGB): void {
 /** Malla de una pieza en su sitio (sin padre): figura de tamaño 1 escalada, o el aro con sus medidas. */
 export function partMesh(scene: Scene, name: string, p: ModelPart): Mesh {
   let mesh: Mesh;
-  // Las piezas pequeñas (pupilas, remaches, garras) con menos caras: no se nota y ahorra vértices.
-  const small = Math.max(p.size[0], p.size[1], p.size[2]) < 0.06;
+  // Cuantas menos caras mejor: las piezas pequeñas (pupilas, remaches, garras) con el mínimo, las medianas con algo
+  // más y solo las grandes (cuerpos, cabezas) con las suficientes para no verse cuadradas. Estilo low-poly facetado.
+  const big = Math.max(p.size[0], p.size[1], p.size[2]);
+  const tier = big < 0.06 ? 0 : big < 0.2 ? 1 : 2;
   switch (p.shape) {
     case 'sphere':
-      mesh = CreateSphere(name, { diameter: 1, segments: small ? 4 : 10 }, scene);
+      mesh = CreateSphere(name, { diameter: 1, segments: [1, 2, 4][tier] }, scene);
       break;
     case 'box':
       mesh = CreateBox(name, { size: 1 }, scene);
       break;
     case 'cylinder':
-      mesh = CreateCylinder(name, { diameter: 1, height: 1, tessellation: small ? 6 : 14 }, scene);
+      mesh = CreateCylinder(name, { diameter: 1, height: 1, tessellation: [4, 6, 8][tier] }, scene);
       break;
     case 'cone':
       mesh = CreateCylinder(
         name,
-        { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: small ? 5 : 10 },
+        { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: [3, 5, 6][tier] },
         scene,
       );
       break;
     case 'torus':
       mesh = CreateTorus(
         name,
-        { diameter: p.size[0], thickness: p.size[1], tessellation: 16 },
+        { diameter: p.size[0], thickness: p.size[1], tessellation: 8 },
         scene,
       );
       break;

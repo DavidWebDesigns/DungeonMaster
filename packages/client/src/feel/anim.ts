@@ -2,7 +2,7 @@
  * Animaciones de "game feel" de las criaturas, en funciones puras de tiempo: aplastar y estirar, destello al subir de
  * nivel, caída al morir, números flotantes y etapas de grieta al excavar. El dibujo las aplica; no cambian la partida.
  */
-export type CreatureAnimKind = 'slap' | 'drop' | 'levelUp' | 'hit';
+export type CreatureAnimKind = 'slap' | 'drop' | 'levelUp' | 'hit' | 'spawn';
 
 export interface AnimSample {
   /** Multiplicadores de escala. Al aplastarse se ensancha (x, z) y baja (y), y al estirarse al revés. */
@@ -36,6 +36,13 @@ const KEYFRAMES: Readonly<
     [0.07, 1.04, 0.96, 0.5],
     [0.18, 1, 1, 0],
   ],
+  // Llegar por el Portal: brota pequeña, se estira de más, rebota y se asienta, con un destello.
+  spawn: [
+    [0, 0.2, 0.2, 1],
+    [0.16, 1.12, 1.28, 0.8],
+    [0.3, 0.92, 0.88, 0.3],
+    [0.46, 1, 1, 0],
+  ],
   // Subir de nivel: crece un poco y destella.
   levelUp: [
     [0, 1, 1, 1],
@@ -49,6 +56,7 @@ export const ANIM_SECONDS: Readonly<Record<CreatureAnimKind, number>> = {
   drop: 0.18,
   levelUp: 0.6,
   hit: 0.18,
+  spawn: 0.46,
 };
 
 /** Valores de una animación `age` segundos después de empezar. Pasado su final, la forma normal. */
@@ -205,4 +213,95 @@ export function actionLean(t: number, phase: number, kind: 'fight' | 'work' | 'n
   // Golpe seco hacia delante y vuelta más lenta: la potencia de un seno recortado.
   const s = Math.max(0, Math.sin(t * speed + phase));
   return amp * s * s * s;
+}
+
+/** Lo que está haciendo una criatura, para elegir su postura. */
+export type Activity = 'idle' | 'walk' | 'fight' | 'eat' | 'sleep' | 'train' | 'cheer';
+
+/** Postura completa de una actividad: se suma al modelo cada fotograma. */
+export interface ActivityPose {
+  /** Giro lateral (radianes, eje z). */
+  roll: number;
+  /** Inclinación hacia delante (radianes, eje x). */
+  lean: number;
+  /** Giro extra de la cabeza y el cuerpo (radianes, eje y): mirar alrededor. */
+  yaw: number;
+  /** Escalas: ancho (x, z) y alto (y). */
+  sx: number;
+  sy: number;
+  /** Salto, en fracciones de la altura del modelo. */
+  lift: number;
+}
+
+const smooth = (x: number) => {
+  const k = Math.max(0, Math.min(1, x));
+  return k * k * (3 - 2 * k);
+};
+
+/**
+ * Postura de cada actividad, pura y solo en función del tiempo (`phase` separa a unas criaturas de otras):
+ * - quieta: respira y de vez en cuando mira a un lado y a otro;
+ * - andando: contoneo de un pie a otro, algo inclinada;
+ * - peleando: tajo seco hacia delante que la aplasta en el golpe y la estira al recoger;
+ * - comiendo: picotazos rápidos con la cabeza;
+ * - durmiendo: encogida y ladeada, con respiración lenta y honda;
+ * - entrenando: golpes al muñeco con saltitos;
+ * - celebrando (Casino): saltos con contoneo.
+ */
+export function activityPose(t: number, phase: number, activity: Activity): ActivityPose {
+  const pose: ActivityPose = { roll: 0, lean: 0, yaw: 0, sx: 1, sy: 1, lift: 0 };
+  switch (activity) {
+    case 'idle': {
+      pose.sy = 1 + 0.025 * Math.sin(t * 2.2 + phase);
+      // Mira alrededor solo a ratos: una ventana lenta que se abre y se cierra.
+      const look = smooth((Math.sin(t * 0.31 + phase * 1.7) - 0.35) / 0.4);
+      pose.yaw = look * 0.55 * Math.sin(t * 0.9 + phase);
+      break;
+    }
+    case 'walk': {
+      const g = gaitPose(t, phase, true);
+      pose.roll = g.roll;
+      pose.lean = g.lean;
+      break;
+    }
+    case 'fight': {
+      const s = Math.max(0, Math.sin(t * 5 + phase));
+      const strike = s * s * s;
+      pose.lean = 0.32 * strike;
+      // En el golpe se aplasta; al recoger el brazo, se estira un poco.
+      pose.sx = 1 + 0.08 * strike;
+      pose.sy = 1 - 0.1 * strike + 0.04 * Math.max(0, -Math.sin(t * 5 + phase));
+      break;
+    }
+    case 'eat': {
+      const s = Math.max(0, Math.sin(t * 9 + phase));
+      pose.lean = 0.12 + 0.3 * s * s;
+      pose.sy = 1 - 0.04 * s;
+      break;
+    }
+    case 'sleep': {
+      const b = Math.sin(t * 1.1 + phase);
+      pose.roll = 0.32;
+      pose.lean = 0.18;
+      pose.sx = 1.08 + 0.03 * b;
+      pose.sy = 0.78 + 0.06 * b;
+      break;
+    }
+    case 'train': {
+      const w = t * 6 + phase;
+      const s = Math.max(0, Math.sin(w));
+      pose.lean = 0.28 * s * s;
+      pose.roll = 0.08 * Math.sin(w * 0.5);
+      pose.lift = 0.06 * Math.abs(Math.sin(w * 0.5));
+      break;
+    }
+    case 'cheer': {
+      const w = t * 4.2 + phase;
+      pose.lift = 0.12 * Math.abs(Math.sin(w));
+      pose.roll = 0.12 * Math.sin(w);
+      pose.sy = 1 + 0.06 * Math.sin(w * 2);
+      break;
+    }
+  }
+  return pose;
 }
