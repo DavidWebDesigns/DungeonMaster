@@ -46,7 +46,7 @@ describe('datos reales de /data/mvp', () => {
       'banditArcher',
       'assassin',
     ]);
-    expect(result.data.spells).toHaveLength(7);
+    expect(result.data.spells).toHaveLength(8);
     expect(result.data.traps.map((t) => t.id)).toEqual([
       'spikeTrap',
       'boulderTrap',

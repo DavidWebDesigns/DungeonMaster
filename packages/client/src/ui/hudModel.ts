@@ -440,6 +440,8 @@ export function buildHudModel(
       'Hace temblar la tierra 30 s: las trampas, puertas y muros enemigos de un círculo de 10 tiles pierden hasta la mitad de su vida. No toca salas ni el Corazón.',
     callToArms:
       'Todas tus criaturas disponibles acuden al punto marcado durante 20 s. Se puede cancelar (Y, o su tecla otra vez) para que sigan con lo suyo.',
+    retreat:
+      'Tus criaturas en un círculo de 12 tiles dejan de combatir y vuelven al Corazón (hasta 30 s). Cancela la Llamada a las armas.',
     haste: 'Una criatura propia se mueve y ataca un 50 % más rápido durante 20 s.',
     heal: 'Cura el 40 % de la vida máxima de una criatura propia en 3 s.',
     lightning: 'Daña con 600 a los enemigos en 1,5 tiles. No toca salas ni el Corazón.',

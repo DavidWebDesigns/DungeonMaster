@@ -93,5 +93,18 @@
       "room": "temple",
       "minLevel": 10
     }
+  },
+  {
+    "id": "retreat",
+    "name": "Retirada",
+    "mana": 300,
+    "cooldownSeconds": 20,
+    "target": "visibleTile",
+    "effect": {
+      "type": "retreat",
+      "radius": 6,
+      "durationSeconds": 30
+    },
+    "availableFromStart": true
   }
 ]

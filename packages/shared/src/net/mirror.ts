@@ -219,6 +219,7 @@ export class Mirror {
         if ('bd' in rec) c.beds = [...(rec['bd'] as number[])];
         if ('su' in rec) c.slapUntil = num(rec['su']);
         if ('ha' in rec) c.hasteUntil = num(rec['ha']);
+        if ('rt' in rec) c.retreatUntil = num(rec['rt']);
         if ('fc' in rec) c.facing = num(rec['fc']);
         if ('st' in rec)
           c.statuses = (rec['st'] as number[][]).map(([k, until, value]) => ({

@@ -201,6 +201,9 @@ export function deriveEffects(
       } else if (e.spell === 'callToArms') {
         burst(e.x, 0.8, e.y, [0.5, 0.7, 1], 16, 1.8, 3, 0.14);
         out.push({ type: 'sound', sound: 'horn', volume: 1 });
+      } else if (e.spell === 'retreat') {
+        burst(e.x, 0.8, e.y, [1, 0.85, 0.35], 16, 1.8, 3, 0.14);
+        out.push({ type: 'sound', sound: 'horn', volume: 0.8 });
       } else if (e.spell === 'haste') {
         burst(e.x, 0.8, e.y, [0.5, 0.8, 1], 10, 1.2, 2, 0.1);
       } else if (e.spell === 'heal') {

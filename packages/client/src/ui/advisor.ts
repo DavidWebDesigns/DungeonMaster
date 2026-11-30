@@ -44,6 +44,10 @@ export function adviceFor(
   /** Adjetivo con la terminación del género: "descontent" + o/a. */
   const adj = (id: number, stem: string) => `${stem}${femOf(id) ? 'a' : 'o'}`;
   const out: Advice[] = [];
+  // Los que estallan en huesos (Esqueletos) desaparecen sin cadáver ni cuerpo derrotado: no hay nada que avisar.
+  const shattered = new Set(
+    events.flatMap((e) => (e.type === 'creatureShattered' ? [e.creatureId] : [])),
+  );
 
   for (const e of events) {
     // Solo lo mío; salvo cuando me quitan una criatura (conversión o tortura), que también me afecta.
@@ -190,6 +194,7 @@ export function adviceFor(
         });
         break;
       case 'creatureDied':
+        if (shattered.has(e.creatureId)) break;
         out.push({
           text:
             e.cause === 'starvation'

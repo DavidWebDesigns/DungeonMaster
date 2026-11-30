@@ -60,10 +60,10 @@ test('contra un bot: hay dos jugadores, niebla y el bot juega por su cuenta sin 
   expect(errors).toEqual([]);
 });
 
-test('el menú E muestra los siete hechizos y su número elige uno', async ({ page }) => {
+test('el menú E muestra los ocho hechizos y su número elige uno', async ({ page }) => {
   await open(page);
   await openMenu(page, 'spells');
-  await expect(page.locator('.panel.spells .btn')).toHaveCount(7);
+  await expect(page.locator('.panel.spells .btn')).toHaveCount(8);
   await page.keyboard.press('5');
   await expect(page.locator('.panel.spells .btn.active')).toContainText('Rayo');
 });

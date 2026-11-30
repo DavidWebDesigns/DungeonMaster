@@ -156,6 +156,12 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
     }
   }
 
+  // Retirada: vuelve al Corazón sin pararse a combatir (acaba al llegar o al pasar su tiempo).
+  if (c.retreatUntil > 0) {
+    if (state.tick < c.retreatUntil && !blocked('retreat')) return { goal: 'retreat', room: 0 };
+    c.retreatUntil = 0;
+  }
+
   // La puerta que le cortaba el paso ya no está (rota o vendida): vuelve a su camino.
   if (c.doorTarget >= 0 && !attackableTile(state, rules, c.owner, c.doorTarget)) c.doorTarget = -1;
 
@@ -389,6 +395,19 @@ function goalTiles(state: MatchState, rules: Rules, c: Creature): Set<number> {
       if (p && p.rallyTile >= 0) tiles.add(p.rallyTile);
       break;
     }
+    case 'retreat':
+      // El Corazón y el suelo pegado a él.
+      for (const r of roomsOf(state, c.owner, 'heart'))
+        for (const t of r.tiles)
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++) {
+              const x = (t % state.width) + dx;
+              const y = Math.floor(t / state.width) + dy;
+              if (x < 0 || y < 0 || x >= state.width || y >= state.height) continue;
+              const i = y * state.width + x;
+              if (rules.walkable[state.terrain[i] as number]) tiles.add(i);
+            }
+      break;
     case 'combat':
     case 'dispel': {
       const t = targetPoint(state, c);
@@ -465,6 +484,13 @@ function arrive(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]
     case 'portal':
     case 'rally':
       c.mode = 'acting'; // espera donde le dijeron
+      return;
+    case 'retreat':
+      // Ya está a salvo junto al Corazón: la retirada termina y vuelve a lo suyo.
+      c.retreatUntil = 0;
+      c.goal = 'none';
+      c.mode = 'idle';
+      c.path = [];
       return;
     case 'combat':
     case 'siege':

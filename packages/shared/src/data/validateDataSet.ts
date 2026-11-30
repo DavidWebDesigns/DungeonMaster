@@ -50,7 +50,14 @@ const REQUIRED_TERRAIN = [
   'lava',
 ] as const;
 
-const REQUIRED_SPELL_EFFECTS = ['spawnImp', 'rallyPoint', 'haste', 'heal', 'areaDamage'] as const;
+const REQUIRED_SPELL_EFFECTS = [
+  'spawnImp',
+  'rallyPoint',
+  'retreat',
+  'haste',
+  'heal',
+  'areaDamage',
+] as const;
 
 function duplicates(ids: readonly string[]): string[] {
   const seen = new Set<string>();

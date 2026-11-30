@@ -140,6 +140,7 @@ export function newCreature(
     assaultKind: 'none',
     assaultId: 0,
     hasteUntil: 0,
+    retreatUntil: 0,
     healTicksLeft: 0,
     healPerTick: 0,
     attackedByKind: 'none',

@@ -167,6 +167,8 @@ export type CreatureGoal =
   | 'flee'
   /** Acude al punto de Llamada a las armas. */
   | 'rally'
+  /** Se retira al Corazón (hechizo Retirada) sin combatir. */
+  | 'retreat'
   /** Ángel caído: va a quitarle el veneno a una criatura aliada (targetId). */
   | 'dispel';
 export type CreatureMode = 'idle' | 'needPath' | 'moving' | 'acting';
@@ -257,6 +259,8 @@ export interface Creature {
   assaultId: number;
   /** Acelerada hasta este tick. */
   hasteUntil: number;
+  /** En retirada (hechizo Retirada) hasta este tick: vuelve al Corazón sin combatir; 0 = no. */
+  retreatUntil: number;
   /** Curación en marcha: ticks que quedan y cuánta vida por tick. */
   healTicksLeft: number;
   healPerTick: number;

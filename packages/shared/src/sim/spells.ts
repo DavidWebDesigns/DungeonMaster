@@ -5,7 +5,7 @@ import { startPossession } from './possession';
 import type { Rules } from './rules';
 import type { MatchState, PlayerState, SimEvent } from './types';
 
-/** Efectos de hechizo ya validados (Acelerar, Curar, Rayo y Llamada a las armas). */
+/** Efectos de hechizo ya validados (Acelerar, Curar, Rayo, Llamada a las armas y Retirada). */
 export function castEffect(
   state: MatchState,
   rules: Rules,
@@ -22,6 +22,28 @@ export function castEffect(
   const y = Math.floor(tile / state.width) + 0.5;
   const e = spell.effect;
   switch (e.type) {
+    case 'retreat': {
+      // Las propias cerca del punto dejan lo que hacían (también el combate) y vuelven al Corazón.
+      const until = state.tick + Math.round(e.durationSeconds * rate);
+      for (const c of state.creatures) {
+        if (c.owner !== player.id || c.held || c.downedUntil > 0 || c.prisonerOf !== 0) continue;
+        if (c.id === player.possessId) continue;
+        if (Math.hypot(c.x - x, c.y - y) > e.radius) continue;
+        c.retreatUntil = until;
+        c.assaultKind = 'none';
+        c.assaultId = 0;
+        c.doorTarget = -1;
+        c.targetKind = 'none';
+        c.targetId = 0;
+      }
+      // Y la Llamada a las armas en marcha se cancela.
+      if (player.rallyTile >= 0) {
+        player.rallyTile = -1;
+        player.rallyUntil = 0;
+        events.push({ type: 'rallyCancelled', playerId: player.id });
+      }
+      break;
+    }
     case 'rallyPoint':
       player.rallyTile = tile;
       player.rallyUntil = state.tick + Math.round(e.durationSeconds * rate);

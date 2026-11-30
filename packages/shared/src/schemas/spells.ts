@@ -10,6 +10,15 @@ export const SpellEffect = z.discriminatedUnion('type', [
   /** Poseer: el jugador controla a la criatura en primera persona hasta salir (sim/possession.ts). */
   z.strictObject({ type: z.literal('possess') }),
   z.strictObject({ type: z.literal('rallyPoint'), durationSeconds: PositiveNumber }),
+  /**
+   * Retirada: las criaturas propias a `radius` tiles o menos del punto dejan de combatir y vuelven al Corazón; la
+   * retirada acaba al llegar o pasados `durationSeconds`. Cancela la Llamada a las armas en marcha.
+   */
+  z.strictObject({
+    type: z.literal('retreat'),
+    radius: PositiveNumber,
+    durationSeconds: PositiveNumber,
+  }),
   z.strictObject({
     type: z.literal('haste'),
     moveSpeedBonus: PositiveNumber,

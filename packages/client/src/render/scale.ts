@@ -2,11 +2,11 @@
  * Proporciones del dibujo. Un tile mide 1 unidad. Los tiles se veían pequeños junto a los personajes, así que los
  * personajes (Imps y criaturas, con sus barras, iconos y sombras) se dibujan a `UNIT_SCALE` de su tamaño base y la
  * cámara se acerca esa misma proporción (ver `ISO` en cameraMath): en pantalla los personajes miden lo mismo que antes
- * y los tiles un 168 % más (un 30 %, después otro 25 %, otro 20 %, otro 10 % y otro 25 %).
+ * y los tiles un 194 % más de lado (un 30 %, otro 25 %, otro 20 %, otro 10 %, otro 25 % y otro 9,5 %: un 20 % más de área).
  */
 
-/** Cuántas veces más grande se ve un tile respecto a los personajes (1,3 × 1,25 × 1,2 × 1,1 × 1,25 ≈ 2,68). */
-export const TILE_GROWTH = 1.3 * 1.25 * 1.2 * 1.1 * 1.25;
+/** Cuántas veces más grande se ve un tile respecto a los personajes (1,3 × 1,25 × 1,2 × 1,1 × 1,25 × √1,2 ≈ 2,94). */
+export const TILE_GROWTH = 1.3 * 1.25 * 1.2 * 1.1 * 1.25 * Math.sqrt(1.2);
 /** Cuánto más altos son los muros (y las puertas y muros construidos) que al principio: un 40 %. */
 export const WALL_GROWTH = 1.4;
 /** Escala de todo lo que es un personaje (no un tile). */

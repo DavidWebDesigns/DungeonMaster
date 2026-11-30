@@ -133,6 +133,15 @@ describe('el consejero', () => {
     expect(t('combat')).not.toContain('de hambre');
   });
 
+  it('un Esqueleto que estalla en huesos no avisa de cadáver ni de nada', () => {
+    expect(
+      advise([
+        { type: 'creatureShattered', playerId: 1, creatureId: 9, x: 5, y: 5 },
+        { type: 'creatureDied', playerId: 1, creatureId: 9, cause: 'combat' },
+      ]),
+    ).toEqual([]);
+  });
+
   it('avisa de que han derribado un muro reforzado propio, y no de los ajenos', () => {
     const e = { type: 'wallBreached', playerId: 1, tile: 7 } as const;
     expect(advise([e])[0]!.text).toContain('derribado uno de tus muros');
