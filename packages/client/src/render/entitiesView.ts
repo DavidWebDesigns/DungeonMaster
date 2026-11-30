@@ -1115,8 +1115,10 @@ export class EntitiesView {
         }
         break;
       }
-      case 'tortureChamber':
+      case 'tortureChamber': {
         // Potros: una tabla con un travesaño por tile.
+        const steelMat = material(this.scene, [0.6, 0.6, 0.65]);
+        const woodMat = material(this.scene, [0.3, 0.18, 0.12]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const rack = add(
@@ -1127,11 +1129,34 @@ export class EntitiesView {
           const bar = add(
             CreateCylinder(`rackbar${room.id}_${t}`, { diameter: 0.1, height: 0.9 }, this.scene),
           );
-          bar.material = material(this.scene, [0.6, 0.6, 0.65]);
+          bar.material = steelMat;
           bar.rotation.z = Math.PI / 2;
           bar.position.set(x, 0.42, z);
+          // Ruedas de tensar a los lados y patas.
+          for (const side of [-1, 1]) {
+            const wheel = add(
+              CreateTorus(
+                `rackWheel${room.id}_${t}_${side}`,
+                { diameter: 0.28, thickness: 0.05, tessellation: 8 },
+                this.scene,
+              ),
+            );
+            wheel.material = steelMat;
+            wheel.rotation.z = Math.PI / 2;
+            wheel.position.set(x + side * 0.45, 0.42, z);
+            const leg = add(
+              CreateBox(
+                `rackLeg${room.id}_${t}_${side}`,
+                { width: 0.08, height: 0.25, depth: 0.4 },
+                this.scene,
+              ),
+            );
+            leg.material = woodMat;
+            leg.position.set(x + side * 0.33, 0.17, z);
+          }
         }
         break;
+      }
       case 'library': {
         // Estanterías de madera con tres baldas de libros de colores.
         const shelfMat = material(this.scene, [0.34, 0.22, 0.12]);
@@ -1161,8 +1186,11 @@ export class EntitiesView {
         }
         break;
       }
-      case 'workshop':
+      case 'workshop': {
         // Yunques: un bloque oscuro con una base por tile.
+        const anvilMat = material(this.scene, [0.5, 0.52, 0.58]);
+        const woodMat = material(this.scene, [0.42, 0.28, 0.15]);
+        const ironMat = material(this.scene, [0.3, 0.3, 0.34]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const base = add(
@@ -1181,10 +1209,43 @@ export class EntitiesView {
               this.scene,
             ),
           );
-          top.material = material(this.scene, [0.5, 0.52, 0.58]);
+          top.material = anvilMat;
           top.position.set(x, 0.43, z);
+          // Cuerno del yunque y un martillo apoyado encima.
+          const horn = add(
+            CreateCylinder(
+              `anvilHorn${room.id}_${t}`,
+              { diameterTop: 0, diameterBottom: 0.17, height: 0.28, tessellation: 6 },
+              this.scene,
+            ),
+          );
+          horn.material = anvilMat;
+          horn.rotation.z = Math.PI / 2;
+          horn.position.set(x + 0.48, 0.45, z);
+          const handle = add(
+            CreateCylinder(
+              `hammer${room.id}_${t}`,
+              { diameter: 0.05, height: 0.4, tessellation: 5 },
+              this.scene,
+            ),
+          );
+          handle.material = woodMat;
+          handle.rotation.x = Math.PI / 2;
+          handle.rotation.y = 0.5;
+          handle.position.set(x - 0.1, 0.56, z + 0.02);
+          const head = add(
+            CreateBox(
+              `hammerHead${room.id}_${t}`,
+              { width: 0.1, height: 0.1, depth: 0.2 },
+              this.scene,
+            ),
+          );
+          head.material = ironMat;
+          head.rotation.y = 0.5;
+          head.position.set(x - 0.2, 0.56, z - 0.15);
         }
         break;
+      }
       case 'graveyard': {
         // Lápidas: una losa vertical por tile.
         const tombMat = material(this.scene, [0.55, 0.58, 0.56]);
