@@ -327,6 +327,16 @@ export function createBot(
     return true;
   }
 
+  /** Un Imp que holgazanea mientras hay trabajo marcado se lleva una bofetada (lo despierta y trabaja más rápido). */
+  function planSlap(state: MatchState, p: PlayerState, out: Command[]): void {
+    if (state.tick < p.slapReadyTick) return;
+    if (!state.tasks.some((t) => t.owner === playerId && t.reservedBy === 0)) return;
+    const lazy = state.imps.find(
+      (i) => i.owner === playerId && !i.held && i.loafUntil > state.tick,
+    );
+    if (lazy) out.push({ type: 'slap', id: lazy.id, kind: 'imp' });
+  }
+
   function planImps(state: MatchState, data: DataSet, p: PlayerState, out: Command[]): void {
     const rules = rulesOf(data);
     if (impCount(state, playerId) >= opts.targetImps) return;
@@ -590,6 +600,7 @@ export function createBot(
       planHeal(state, data, p, out);
       if (!planRetreat(state, data, p, out)) planAttack(state, data, p, out);
       planImps(state, data, p, out);
+      planSlap(state, p, out);
       planRooms(state, data, p, out);
       planGrowth(state, data, p, out);
       planDefense(state, data, p, out);

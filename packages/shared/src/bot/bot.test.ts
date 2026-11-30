@@ -167,4 +167,21 @@ describe('el bot', () => {
     expect(cmds.some((c) => c.type === 'castSpell' && c.spell === 'retreat')).toBe(true);
     expect(bot.memory().regroupUntil).toBeGreaterThan(state.tick);
   });
+
+  it('abofetea a un Imp que holgazanea si hay trabajo marcado sin hacer', () => {
+    const state = createMatch({ playerCount: 2 }, data, 3);
+    const imp = state.imps.find((i) => i.owner === 1)!;
+    imp.loafUntil = state.tick + 500;
+    state.tasks.push({
+      id: state.nextTaskId++,
+      owner: 1,
+      kind: 'dig',
+      tile: 0,
+      reservedBy: 0,
+      blockedVersion: -1,
+      auto: false,
+    });
+    const bot = createBot(1, 7, { thinkEveryTicks: 1, mistakeChance: 0 });
+    expect(bot.act(state, data)).toContainEqual({ type: 'slap', id: imp.id, kind: 'imp' });
+  });
 });
