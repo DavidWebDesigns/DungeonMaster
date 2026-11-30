@@ -1077,10 +1077,16 @@ export class EntitiesView {
       case 'treasury':
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
+          // Un montón de monedas (pirámide truncada de 7 caras, girada al azar por tile) que sube con el oro.
           const m = add(
-            CreateBox(`gold${room.id}_${t}`, { width: 0.7, height: 0.5, depth: 0.7 }, this.scene),
+            CreateCylinder(
+              `gold${room.id}_${t}`,
+              { diameterTop: 0.28, diameterBottom: 0.82, height: 0.5, tessellation: 7 },
+              this.scene,
+            ),
           );
           m.material = this.goldMat;
+          m.rotation.y = (t * 1.7) % (Math.PI * 2);
           m.position.set(x, 0.3, z);
           this.treasuryBlocks.push({ mesh: m, tile: t, roomId: room.id });
         }
@@ -1343,41 +1349,130 @@ export class EntitiesView {
         }
         break;
       }
-      case 'casino':
-        // Mesas de juego: un tablero verde plano con una ficha dorada por tile.
+      case 'casino': {
+        // Mesas de juego: tablero verde con borde de madera, patas, fichas apiladas de colores y un par de cartas.
+        const feltMat = propMaterial(this.scene, [0.1, 0.5, 0.28]);
+        const rimMat = propMaterial(this.scene, [0.34, 0.2, 0.1]);
+        const cardMat = propMaterial(this.scene, [0.95, 0.94, 0.9]);
+        const chipMats = [
+          this.goldMat,
+          propMaterial(this.scene, [0.8, 0.15, 0.15], 0.2),
+          propMaterial(this.scene, [0.15, 0.3, 0.85], 0.2),
+        ];
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
+          const rim = add(
+            CreateBox(
+              `casinoRim${room.id}_${t}`,
+              { width: 0.86, height: 0.1, depth: 0.86 },
+              this.scene,
+            ),
+          );
+          rim.material = rimMat;
+          rim.position.set(x, 0.14, z);
           const table = add(
             CreateBox(
               `casinoTable${room.id}_${t}`,
-              { width: 0.8, height: 0.14, depth: 0.8 },
+              { width: 0.76, height: 0.06, depth: 0.76 },
               this.scene,
             ),
           );
-          table.material = propMaterial(this.scene, [0.1, 0.5, 0.28]);
-          table.position.set(x, 0.18, z);
-          const chip = add(
-            CreateCylinder(
-              `casinoChip${room.id}_${t}`,
-              { diameter: 0.22, height: 0.06 },
-              this.scene,
-            ),
-          );
-          chip.material = this.goldMat;
-          chip.position.set(x, 0.28, z);
+          table.material = feltMat;
+          table.position.set(x, 0.2, z);
+          for (let k = 0; k < 3; k++) {
+            const chip = add(
+              CreateCylinder(
+                `casinoChip${room.id}_${t}_${k}`,
+                { diameter: 0.14, height: 0.03 + 0.03 * k, tessellation: 10 },
+                this.scene,
+              ),
+            );
+            chip.material = chipMats[k]!;
+            chip.position.set(x - 0.2 + k * 0.16, 0.245 + 0.015 * k, z - 0.18);
+          }
+          for (let k = 0; k < 2; k++) {
+            const card = add(
+              CreateBox(
+                `casinoCard${room.id}_${t}_${k}`,
+                { width: 0.12, height: 0.01, depth: 0.17 },
+                this.scene,
+              ),
+            );
+            card.material = cardMat;
+            card.rotation.y = 0.3 + k * 0.5;
+            card.position.set(x + 0.08 + k * 0.1, 0.235, z + 0.15);
+          }
         }
         break;
-      case 'temple':
-        // Columnas: un cilindro claro por tile.
-        for (const t of room.tiles) {
+      }
+      case 'temple': {
+        // Columnas con basa y capitel; cada dos tiles, un brasero con su llama.
+        const stoneMat = propMaterial(this.scene, [0.62, 0.55, 0.7]);
+        const darkMat = propMaterial(this.scene, [0.38, 0.33, 0.44]);
+        const flameMat = propMaterial(this.scene, [1, 0.55, 0.15], 1);
+        room.tiles.forEach((t, k) => {
           const [x, z] = tileXY(t);
-          const m = add(
-            CreateCylinder(`column${room.id}_${t}`, { diameter: 0.4, height: 1.3 }, this.scene),
-          );
-          m.material = propMaterial(this.scene, [0.62, 0.55, 0.7]);
-          m.position.set(x, 0.75, z);
-        }
+          if (k % 2 === 0) {
+            const base = add(
+              CreateBox(
+                `colBase${room.id}_${t}`,
+                { width: 0.5, height: 0.12, depth: 0.5 },
+                this.scene,
+              ),
+            );
+            base.material = darkMat;
+            base.position.set(x, 0.16, z);
+            const m = add(
+              CreateCylinder(
+                `column${room.id}_${t}`,
+                { diameter: 0.34, height: 1.2, tessellation: 8 },
+                this.scene,
+              ),
+            );
+            m.material = stoneMat;
+            m.position.set(x, 0.8, z);
+            const cap = add(
+              CreateBox(
+                `colCap${room.id}_${t}`,
+                { width: 0.48, height: 0.1, depth: 0.48 },
+                this.scene,
+              ),
+            );
+            cap.material = darkMat;
+            cap.position.set(x, 1.45, z);
+          } else {
+            const bowl = add(
+              CreateCylinder(
+                `brazier${room.id}_${t}`,
+                { diameterTop: 0.42, diameterBottom: 0.18, height: 0.22, tessellation: 8 },
+                this.scene,
+              ),
+            );
+            bowl.material = darkMat;
+            bowl.position.set(x, 0.5, z);
+            const stand = add(
+              CreateCylinder(
+                `brazierStand${room.id}_${t}`,
+                { diameter: 0.08, height: 0.4, tessellation: 6 },
+                this.scene,
+              ),
+            );
+            stand.material = darkMat;
+            stand.position.set(x, 0.25, z);
+            const flame = add(
+              CreateCylinder(
+                `brazierFlame${room.id}_${t}`,
+                { diameterTop: 0, diameterBottom: 0.28, height: 0.36, tessellation: 6 },
+                this.scene,
+              ),
+            );
+            flame.material = flameMat;
+            flame.position.set(x, 0.78, z);
+            this.pulsing.push(flame);
+          }
+        });
         break;
+      }
     }
     // La sala crece con su nivel (su número de tiles): accesorios más grandes, torre central, anillo y joya.
     const def = data.rooms.find((r) => r.id === room.type);

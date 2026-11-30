@@ -2,7 +2,7 @@
  * Animaciones de "game feel" de las criaturas, en funciones puras de tiempo: aplastar y estirar, destello al subir de
  * nivel, caída al morir, números flotantes y etapas de grieta al excavar. El dibujo las aplica; no cambian la partida.
  */
-export type CreatureAnimKind = 'slap' | 'drop' | 'levelUp';
+export type CreatureAnimKind = 'slap' | 'drop' | 'levelUp' | 'hit';
 
 export interface AnimSample {
   /** Multiplicadores de escala. Al aplastarse se ensancha (x, z) y baja (y), y al estirarse al revés. */
@@ -30,6 +30,12 @@ const KEYFRAMES: Readonly<
     [0, 1.3, 0.7, 0],
     [0.18, 1, 1, 0],
   ],
+  // Recibir un golpe: se encoge un instante y destella.
+  hit: [
+    [0, 1.12, 0.86, 0.9],
+    [0.07, 1.04, 0.96, 0.5],
+    [0.18, 1, 1, 0],
+  ],
   // Subir de nivel: crece un poco y destella.
   levelUp: [
     [0, 1, 1, 1],
@@ -42,6 +48,7 @@ export const ANIM_SECONDS: Readonly<Record<CreatureAnimKind, number>> = {
   slap: 0.38,
   drop: 0.18,
   levelUp: 0.6,
+  hit: 0.18,
 };
 
 /** Valores de una animación `age` segundos después de empezar. Pasado su final, la forma normal. */

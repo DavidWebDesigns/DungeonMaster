@@ -542,3 +542,29 @@ describe('habilidades', () => {
     expect(SOUND_RECIPES['ability'].length).toBeGreaterThan(0);
   });
 });
+
+describe('destello al recibir un golpe', () => {
+  it('la criatura golpeada (la más cercana al impacto, del dueño del golpe) se encoge y destella', () => {
+    const sb = new Sandbox(data, 1);
+    const c = newCreature(sb.state, rulesOf(data), 1, 'goblin', 9 * 64 + 9);
+    sb.state.creatures.push(c);
+    const fx = deriveEffects(
+      takeSnapshot(sb.state),
+      sb.state,
+      data,
+      [
+        {
+          type: 'hit',
+          attackerOwner: 2,
+          targetOwner: 1,
+          targetKind: 'creature',
+          damage: 40,
+          x: c.x + 0.2,
+          y: c.y,
+        },
+      ],
+      LOCAL_PLAYER,
+    );
+    expect(fx).toContainEqual({ type: 'creatureAnim', creatureId: c.id, anim: 'hit' });
+  });
+});

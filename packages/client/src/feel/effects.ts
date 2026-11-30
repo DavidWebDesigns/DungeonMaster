@@ -165,6 +165,16 @@ export function deriveEffects(
         heart ? 0.16 : 0.1,
       );
       out.push({ type: 'sound', sound: 'hit', volume: 0.6 });
+      // La criatura golpeada se encoge y destella (la del dueño del golpe más cercana al punto del impacto).
+      if (e.targetKind === 'creature') {
+        let best: { id: number; d: number } | null = null;
+        for (const c of state.creatures) {
+          if (c.owner !== e.targetOwner) continue;
+          const d = Math.hypot(c.x - e.x, c.y - e.y);
+          if (d < 0.75 && (!best || d < best.d)) best = { id: c.id, d };
+        }
+        if (best) out.push({ type: 'creatureAnim', creatureId: best.id, anim: 'hit' });
+      }
       continue;
     }
     if (e.type === 'tileDestroyed') {
