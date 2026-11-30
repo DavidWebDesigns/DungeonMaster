@@ -53,6 +53,28 @@ function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
   return m;
 }
 
+/** Materiales de los accesorios de sala ya creados, por escena y color. */
+const PROP_MATERIALS = new WeakMap<Scene, Map<string, StandardMaterial>>();
+
+/**
+ * Material liso compartido para los accesorios de las salas: se reconstruyen cada vez que cambia una sala y, si cada
+ * vez crearan materiales nuevos, se acumularían sin fin. No se debe modificar ni liberar el que devuelve (los
+ * accesorios se liberan sin sus materiales).
+ */
+function propMaterial(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
+  let cache = PROP_MATERIALS.get(scene);
+  if (!cache) {
+    cache = new Map();
+    PROP_MATERIALS.set(scene, cache);
+  }
+  const key = `${color.map((c) => c.toFixed(3)).join(',')}|${emissive}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const m = material(scene, color, emissive);
+  cache.set(key, m);
+  return m;
+}
+
 const HOVER_GLOW = new Color3(0.4, 0.4, 0.3);
 /** Marco de la barra de vida de la criatura seleccionada. */
 const SELECTED_FRAME: RGB = [1, 1, 1];
@@ -277,7 +299,9 @@ export class EntitiesView {
     }
     for (const [id, m] of this.imps) {
       if (!alive.has(id)) {
-        m.body.dispose();
+        // Con sus materiales (son suyos), salvo el del oro, que es compartido: ese se suelta antes.
+        m.gold.dispose();
+        m.body.dispose(false, true);
         this.imps.delete(id);
       }
     }
@@ -736,8 +760,8 @@ export class EntitiesView {
     }
     for (const [id, bar] of this.heartBars) {
       if (!alive.has(id)) {
-        bar.back.dispose();
-        bar.fill.dispose();
+        bar.back.dispose(false, true);
+        bar.fill.dispose(false, true);
         this.heartBars.delete(id);
       }
     }
@@ -899,7 +923,8 @@ export class EntitiesView {
     }
     for (const [id, e] of this.trapMeshes) {
       if (!alive.has(id)) {
-        e.mesh.dispose();
+        // Con sus materiales: el modelo, los aros y la barra son propios de esta trampa.
+        e.mesh.dispose(false, true);
         this.trapMeshes.delete(id);
       }
     }
@@ -968,10 +993,10 @@ export class EntitiesView {
             this.scene,
           ),
         );
-        m.material = material(this.scene, [0.95, 0.2, 0.25], 0.7);
+        m.material = propMaterial(this.scene, [0.95, 0.2, 0.25], 0.7);
         m.position.set(cx, 1.15, cz);
         this.pulsing.push(m);
-        const stone = material(this.scene, [0.28, 0.25, 0.3]);
+        const stone = propMaterial(this.scene, [0.28, 0.25, 0.3]);
         const base = add(
           CreateCylinder(
             `heartBase${room.id}`,
@@ -988,9 +1013,9 @@ export class EntitiesView {
             this.scene,
           ),
         );
-        rim.material = material(this.scene, [0.5, 0.12, 0.16], 0.25);
+        rim.material = propMaterial(this.scene, [0.5, 0.12, 0.16], 0.25);
         rim.position.set(cx, 0.52, cz);
-        const bone = material(this.scene, [0.88, 0.84, 0.74]);
+        const bone = propMaterial(this.scene, [0.88, 0.84, 0.74]);
         for (let k = 0; k < 4; k++) {
           const a = (k * Math.PI) / 2 + Math.PI / 4;
           const claw = add(
@@ -1015,13 +1040,13 @@ export class EntitiesView {
             this.scene,
           ),
         );
-        m.material = material(this.scene, [0.65, 0.35, 0.95], 0.6);
+        m.material = propMaterial(this.scene, [0.65, 0.35, 0.95], 0.6);
         m.position.set(cx, 1.1, cz);
         m.rotation.x = Math.PI / 2;
         this.spinning.push(m);
         // Un corro de piedras rúnicas alrededor del remolino, con una runa que brilla en cada una.
-        const rock = material(this.scene, [0.3, 0.28, 0.34]);
-        const rune = material(this.scene, [0.7, 0.45, 1], 0.9);
+        const rock = propMaterial(this.scene, [0.3, 0.28, 0.34]);
+        const rune = propMaterial(this.scene, [0.7, 0.45, 1], 0.9);
         for (let k = 0; k < 6; k++) {
           const a = (k * Math.PI) / 3;
           const x = cx + Math.cos(a) * 1.25;
@@ -1061,9 +1086,9 @@ export class EntitiesView {
         }
         break;
       case 'lair': {
-        const bedMat = material(this.scene, [0.7, 0.5, 0.35]);
-        const strawMat = material(this.scene, [0.85, 0.75, 0.45]);
-        const frameMat = material(this.scene, [0.36, 0.24, 0.13]);
+        const bedMat = propMaterial(this.scene, [0.7, 0.5, 0.35]);
+        const strawMat = propMaterial(this.scene, [0.85, 0.75, 0.45]);
+        const frameMat = propMaterial(this.scene, [0.36, 0.24, 0.13]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
@@ -1095,8 +1120,8 @@ export class EntitiesView {
       }
       case 'hatchery': {
         // Nidos de paja con dos huevos moteados.
-        const strawMat = material(this.scene, mix(color, [0.8, 0.65, 0.35], 0.6));
-        const eggMat = material(this.scene, [0.92, 0.88, 0.78]);
+        const strawMat = propMaterial(this.scene, mix(color, [0.8, 0.65, 0.35], 0.6));
+        const eggMat = propMaterial(this.scene, [0.92, 0.88, 0.78]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
@@ -1120,9 +1145,9 @@ export class EntitiesView {
         break;
       }
       case 'trainingRoom': {
-        const dummyMat = material(this.scene, [0.75, 0.45, 0.3]);
-        const woodMat = material(this.scene, [0.42, 0.28, 0.15]);
-        const sackMat = material(this.scene, [0.8, 0.7, 0.5]);
+        const dummyMat = propMaterial(this.scene, [0.75, 0.45, 0.3]);
+        const woodMat = propMaterial(this.scene, [0.42, 0.28, 0.15]);
+        const sackMat = propMaterial(this.scene, [0.8, 0.7, 0.5]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
@@ -1159,14 +1184,14 @@ export class EntitiesView {
       }
       case 'tortureChamber': {
         // Potros: una tabla con un travesaño por tile.
-        const steelMat = material(this.scene, [0.6, 0.6, 0.65]);
-        const woodMat = material(this.scene, [0.3, 0.18, 0.12]);
+        const steelMat = propMaterial(this.scene, [0.6, 0.6, 0.65]);
+        const woodMat = propMaterial(this.scene, [0.3, 0.18, 0.12]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const rack = add(
             CreateBox(`rack${room.id}_${t}`, { width: 0.8, height: 0.12, depth: 0.45 }, this.scene),
           );
-          rack.material = material(this.scene, [0.35, 0.2, 0.15]);
+          rack.material = propMaterial(this.scene, [0.35, 0.2, 0.15]);
           rack.position.set(x, 0.3, z);
           const bar = add(
             CreateCylinder(`rackbar${room.id}_${t}`, { diameter: 0.1, height: 0.9 }, this.scene),
@@ -1201,11 +1226,11 @@ export class EntitiesView {
       }
       case 'library': {
         // Estanterías de madera con tres baldas de libros de colores.
-        const shelfMat = material(this.scene, [0.34, 0.22, 0.12]);
+        const shelfMat = propMaterial(this.scene, [0.34, 0.22, 0.12]);
         const bookMats = [
-          material(this.scene, [0.3, 0.45, 0.85]),
-          material(this.scene, [0.7, 0.2, 0.2]),
-          material(this.scene, [0.25, 0.55, 0.3]),
+          propMaterial(this.scene, [0.3, 0.45, 0.85]),
+          propMaterial(this.scene, [0.7, 0.2, 0.2]),
+          propMaterial(this.scene, [0.25, 0.55, 0.3]),
         ];
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
@@ -1230,9 +1255,9 @@ export class EntitiesView {
       }
       case 'workshop': {
         // Yunques: un bloque oscuro con una base por tile.
-        const anvilMat = material(this.scene, [0.5, 0.52, 0.58]);
-        const woodMat = material(this.scene, [0.42, 0.28, 0.15]);
-        const ironMat = material(this.scene, [0.3, 0.3, 0.34]);
+        const anvilMat = propMaterial(this.scene, [0.5, 0.52, 0.58]);
+        const woodMat = propMaterial(this.scene, [0.42, 0.28, 0.15]);
+        const ironMat = propMaterial(this.scene, [0.3, 0.3, 0.34]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const base = add(
@@ -1242,7 +1267,7 @@ export class EntitiesView {
               this.scene,
             ),
           );
-          base.material = material(this.scene, [0.25, 0.22, 0.22]);
+          base.material = propMaterial(this.scene, [0.25, 0.22, 0.22]);
           base.position.set(x, 0.2, z);
           const top = add(
             CreateBox(
@@ -1290,8 +1315,8 @@ export class EntitiesView {
       }
       case 'graveyard': {
         // Lápidas: una losa vertical por tile.
-        const tombMat = material(this.scene, [0.55, 0.58, 0.56]);
-        const moundMat = material(this.scene, [0.36, 0.27, 0.18]);
+        const tombMat = propMaterial(this.scene, [0.55, 0.58, 0.56]);
+        const moundMat = propMaterial(this.scene, [0.36, 0.27, 0.18]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
@@ -1329,7 +1354,7 @@ export class EntitiesView {
               this.scene,
             ),
           );
-          table.material = material(this.scene, [0.1, 0.5, 0.28]);
+          table.material = propMaterial(this.scene, [0.1, 0.5, 0.28]);
           table.position.set(x, 0.18, z);
           const chip = add(
             CreateCylinder(
@@ -1349,7 +1374,7 @@ export class EntitiesView {
           const m = add(
             CreateCylinder(`column${room.id}_${t}`, { diameter: 0.4, height: 1.3 }, this.scene),
           );
-          m.material = material(this.scene, [0.62, 0.55, 0.7]);
+          m.material = propMaterial(this.scene, [0.62, 0.55, 0.7]);
           m.position.set(x, 0.75, z);
         }
         break;
@@ -1366,6 +1391,49 @@ export class EntitiesView {
         roomLook(room.tiles.length, def.maxTiles ?? 10),
         tileXY,
       );
+    this.mergeStaticProps(first);
+  }
+
+  /**
+   * Junta en una sola malla, por material, los accesorios fijos de la sala recién construida (desde `first`): muchas
+   * piezas pequeñas iguales cuestan una sola llamada de dibujo. Lo que se anima (latir, girar, montones de oro) queda
+   * aparte.
+   */
+  private mergeStaticProps(first: number): void {
+    const animated = new Set<AbstractMesh>([
+      ...this.pulsing,
+      ...this.spinning,
+      ...this.treasuryBlocks.map((b) => b.mesh),
+    ]);
+    const mine = this.props.slice(first);
+    const groups = new Map<unknown, Mesh[]>();
+    const keep: AbstractMesh[] = [];
+    for (const m of mine) {
+      if (
+        !(m instanceof BabylonMesh) ||
+        animated.has(m) ||
+        !m.material ||
+        m.getChildren().length > 0
+      )
+        keep.push(m);
+      else {
+        const g = groups.get(m.material) ?? [];
+        g.push(m);
+        groups.set(m.material, g);
+      }
+    }
+    for (const g of groups.values()) {
+      if (g.length < 2) {
+        keep.push(...g);
+        continue;
+      }
+      const merged = BabylonMesh.MergeMeshes(g, true, true);
+      if (merged) {
+        merged.isPickable = false;
+        keep.push(merged);
+      } else keep.push(...g);
+    }
+    this.props = [...this.props.slice(0, first), ...keep];
   }
 
   /** Engorda los accesorios ya creados de una sala según su nivel y añade la torre, el anillo y la joya. */
@@ -1416,7 +1484,7 @@ export class EntitiesView {
         this.scene,
       ),
     );
-    tower.material = material(this.scene, tint, 0.15);
+    tower.material = propMaterial(this.scene, tint, 0.15);
     tower.position.set(x, look.tower.height / 2, z);
     if (look.ring) {
       const ring = add(
@@ -1426,7 +1494,7 @@ export class EntitiesView {
           this.scene,
         ),
       );
-      ring.material = material(this.scene, [0.95, 0.8, 0.3], 0.5);
+      ring.material = propMaterial(this.scene, [0.95, 0.8, 0.3], 0.5);
       ring.position.set(x, look.tower.height * 0.55, z);
       this.spinning.push(ring);
     }
@@ -1434,7 +1502,7 @@ export class EntitiesView {
       const gem = add(
         CreateSphere(`towerGem${room.id}`, { diameter: 0.34, segments: 8 }, this.scene),
       );
-      gem.material = material(this.scene, [1, 0.9, 0.45], 0.9);
+      gem.material = propMaterial(this.scene, [1, 0.9, 0.45], 0.9);
       gem.position.set(x, look.tower.height + 0.22, z);
       this.pulsing.push(gem);
     }
