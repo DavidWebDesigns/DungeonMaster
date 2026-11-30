@@ -1051,26 +1051,70 @@ export class EntitiesView {
         }
         break;
       }
-      case 'hatchery':
+      case 'hatchery': {
+        // Nidos de paja con dos huevos moteados.
+        const strawMat = material(this.scene, mix(color, [0.8, 0.65, 0.35], 0.6));
+        const eggMat = material(this.scene, [0.92, 0.88, 0.78]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
-            CreateSphere(`nest${room.id}_${t}`, { diameter: 0.55, segments: 6 }, this.scene),
+            CreateTorus(
+              `nest${room.id}_${t}`,
+              { diameter: 0.5, thickness: 0.16, tessellation: 8 },
+              this.scene,
+            ),
           );
-          m.material = material(this.scene, color);
-          m.position.set(x, 0.35, z);
+          m.material = strawMat;
+          m.position.set(x, 0.22, z);
+          for (const k of [0, 1]) {
+            const egg = add(
+              CreateSphere(`egg${room.id}_${t}_${k}`, { diameter: 0.16, segments: 4 }, this.scene),
+            );
+            egg.material = eggMat;
+            egg.scaling.y = 1.3;
+            egg.position.set(x - 0.05 + k * 0.1, 0.26, z + (k ? 0.04 : -0.03));
+          }
         }
         break;
-      case 'trainingRoom':
+      }
+      case 'trainingRoom': {
+        const dummyMat = material(this.scene, [0.75, 0.45, 0.3]);
+        const woodMat = material(this.scene, [0.42, 0.28, 0.15]);
+        const sackMat = material(this.scene, [0.8, 0.7, 0.5]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
             CreateCylinder(`post${room.id}_${t}`, { diameter: 0.35, height: 0.9 }, this.scene),
           );
-          m.material = material(this.scene, [0.75, 0.45, 0.3]);
+          m.material = dummyMat;
           m.position.set(x, 0.6, z);
+          // Muñeco de práctica: brazos de travesaño, cabeza de saco y peana.
+          const armsBar = add(
+            CreateBox(
+              `dummyArms${room.id}_${t}`,
+              { width: 0.75, height: 0.09, depth: 0.09 },
+              this.scene,
+            ),
+          );
+          armsBar.material = woodMat;
+          armsBar.position.set(x, 0.85, z);
+          const head = add(
+            CreateSphere(`dummyHead${room.id}_${t}`, { diameter: 0.3, segments: 5 }, this.scene),
+          );
+          head.material = sackMat;
+          head.position.set(x, 1.15, z);
+          const foot = add(
+            CreateCylinder(
+              `dummyFoot${room.id}_${t}`,
+              { diameter: 0.55, height: 0.1, tessellation: 6 },
+              this.scene,
+            ),
+          );
+          foot.material = woodMat;
+          foot.position.set(x, 0.18, z);
         }
         break;
+      }
       case 'tortureChamber':
         // Potros: una tabla con un travesaño por tile.
         for (const t of room.tiles) {
@@ -1088,16 +1132,35 @@ export class EntitiesView {
           bar.position.set(x, 0.42, z);
         }
         break;
-      case 'library':
+      case 'library': {
+        // Estanterías de madera con tres baldas de libros de colores.
+        const shelfMat = material(this.scene, [0.34, 0.22, 0.12]);
+        const bookMats = [
+          material(this.scene, [0.3, 0.45, 0.85]),
+          material(this.scene, [0.7, 0.2, 0.2]),
+          material(this.scene, [0.25, 0.55, 0.3]),
+        ];
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
-            CreateBox(`shelf${room.id}_${t}`, { width: 0.8, height: 0.8, depth: 0.3 }, this.scene),
+            CreateBox(`shelf${room.id}_${t}`, { width: 0.8, height: 0.85, depth: 0.3 }, this.scene),
           );
-          m.material = material(this.scene, [0.3, 0.45, 0.85]);
-          m.position.set(x, 0.55, z);
+          m.material = shelfMat;
+          m.position.set(x, 0.57, z);
+          for (let row = 0; row < 3; row++) {
+            const book = add(
+              CreateBox(
+                `books${room.id}_${t}_${row}`,
+                { width: 0.66 - row * 0.08, height: 0.18, depth: 0.06 },
+                this.scene,
+              ),
+            );
+            book.material = bookMats[(row + t) % 3]!;
+            book.position.set(x - row * 0.03, 0.32 + row * 0.25, z + 0.14);
+          }
         }
         break;
+      }
       case 'workshop':
         // Yunques: un bloque oscuro con una base por tile.
         for (const t of room.tiles) {
@@ -1122,17 +1185,36 @@ export class EntitiesView {
           top.position.set(x, 0.43, z);
         }
         break;
-      case 'graveyard':
+      case 'graveyard': {
         // Lápidas: una losa vertical por tile.
+        const tombMat = material(this.scene, [0.55, 0.58, 0.56]);
+        const moundMat = material(this.scene, [0.36, 0.27, 0.18]);
         for (const t of room.tiles) {
           const [x, z] = tileXY(t);
           const m = add(
             CreateBox(`tomb${room.id}_${t}`, { width: 0.45, height: 0.7, depth: 0.14 }, this.scene),
           );
-          m.material = material(this.scene, [0.55, 0.58, 0.56]);
+          m.material = tombMat;
           m.position.set(x, 0.45, z);
+          // Remate redondeado y un montículo de tierra delante.
+          const cap = add(
+            CreateCylinder(
+              `tombCap${room.id}_${t}`,
+              { diameter: 0.45, height: 0.14, tessellation: 10 },
+              this.scene,
+            ),
+          );
+          cap.material = tombMat;
+          cap.rotation.x = Math.PI / 2;
+          cap.position.set(x, 0.8, z);
+          const mound = add(
+            CreateBox(`mound${room.id}_${t}`, { width: 0.4, height: 0.1, depth: 0.5 }, this.scene),
+          );
+          mound.material = moundMat;
+          mound.position.set(x, 0.2, z + 0.33);
         }
         break;
+      }
       case 'casino':
         // Mesas de juego: un tablero verde plano con una ficha dorada por tile.
         for (const t of room.tiles) {
