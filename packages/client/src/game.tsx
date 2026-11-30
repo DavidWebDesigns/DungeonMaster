@@ -397,6 +397,14 @@ export class Game {
       this.feelSnapshot = takeSnapshot(state);
       this.lastFeelTick = state.tick;
     }
+    // Polvo en el aire alrededor de lo que se mira (ambiente; no en primera persona).
+    if (!this.possessing())
+      this.particles.ambient(
+        this.camera.targetX,
+        this.camera.targetZ,
+        this.camera.zoom * 1.2,
+        dtSeconds,
+      );
     this.particles.step(dtSeconds);
     this.applyScreenFx(dtSeconds);
     this.drawFloaters();

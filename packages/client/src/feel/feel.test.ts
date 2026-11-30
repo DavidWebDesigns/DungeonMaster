@@ -568,3 +568,20 @@ describe('destello al recibir un golpe', () => {
     expect(fx).toContainEqual({ type: 'creatureAnim', creatureId: c.id, anim: 'hit' });
   });
 });
+
+describe('motas de polvo', () => {
+  it('flotan sin caer, salen alrededor del punto pedido y se apagan con el tiempo', () => {
+    const sim = new ParticleSim(3);
+    sim.ambient(10, 10, 4, 1);
+    expect(sim.particles.length).toBeGreaterThanOrEqual(9);
+    for (const p of sim.particles) {
+      expect(Math.hypot(p.x - 10, p.z - 10)).toBeLessThanOrEqual(4 + 1e-9);
+      expect(p.gravity).toBe(0);
+    }
+    const y0 = sim.particles.map((p) => p.y);
+    sim.step(0.5);
+    sim.particles.forEach((p, i) => expect(p.y).toBeGreaterThanOrEqual(y0[i]!));
+    sim.step(6);
+    expect(sim.particles).toHaveLength(0);
+  });
+});
