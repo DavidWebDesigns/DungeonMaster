@@ -104,10 +104,18 @@ test('se recoge una criatura con el ratón, aparece en la mano y se suelta con c
   await advance(page, 61);
   const id = await page.evaluate(() => dm().sandbox.state.creatures[0]!.id);
   await page.evaluate(() => {
-    // Quieta mientras se prueba el ratón, y con la cámara encima (que no quede bajo un panel del HUD).
-    const c = dm().sandbox.state.creatures[0]!;
+    // Quieta mientras se prueba el ratón (aturdida: con la máquina cargada echaba a andar antes del clic), y con la
+    // cámara encima (que no quede bajo un panel del HUD).
+    const c = dm().sandbox.state.creatures[0]! as unknown as {
+      x: number;
+      y: number;
+      path: unknown[];
+      statuses: Array<{ kind: string; until: number; value: number }>;
+    };
     c.x = 6.5;
     c.y = 6.5;
+    c.path = [];
+    c.statuses.push({ kind: 'stun', until: dm().sandbox.state.tick + 600, value: 0 });
     dm().camera = { ...dm().camera, targetX: 6.5, targetZ: 6.5 };
   });
   const at = await page.evaluate((i) => dm().creatureToScreen(i), id);
