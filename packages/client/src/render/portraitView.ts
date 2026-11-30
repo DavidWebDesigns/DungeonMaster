@@ -13,8 +13,9 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { lookOf } from './creatureStyle';
 import { playerColor } from './palette';
-import { buildModelMesh } from './modelMesh';
-import { creatureParts, impParts } from './models';
+import { applyLimbPose, buildModelMesh, type ModelRig } from './modelMesh';
+import { creatureParts, impParts, rigOf } from './models';
+import { limbPose } from '../feel/anim';
 import { idlePose, portraitFraming } from './portrait';
 import { IMP_HEIGHT, IMP_RADIUS } from './scale';
 
@@ -23,6 +24,7 @@ export class PortraitView {
   private readonly scene: Scene;
   private readonly camera: FreeCamera;
   private model: Mesh | null = null;
+  private rig: ModelRig | null = null;
   private key = '';
   private seed = 0;
   private framing = { targetY: 0, distance: 2 };
@@ -50,14 +52,20 @@ export class PortraitView {
     if (key === this.key) return;
     this.key = key;
     this.model?.dispose(false, true);
+    this.rig?.skeleton.dispose();
     const look = kind === 'imp' ? null : lookOf(type);
     const core = look
       ? CreateCapsule('portraitCore', { height: look.height, radius: look.radius }, this.scene)
       : CreateCapsule('portraitCore', { height: IMP_HEIGHT, radius: IMP_RADIUS }, this.scene);
     const color = look ? look.color : playerColor(owner);
     const parts = kind === 'imp' ? impParts() : creatureParts(type);
-    const { body } = buildModelMesh(this.scene, 'portraitModel', core, color, parts, owner);
+    const shape = look ?? { color, radius: IMP_RADIUS, height: IMP_HEIGHT };
+    const { body, rig } = buildModelMesh(this.scene, 'portraitModel', core, color, parts, owner, {
+      rig: rigOf(shape),
+      look: shape,
+    });
     this.model = body;
+    this.rig = rig;
     body.refreshBoundingInfo();
     const box = body.getBoundingInfo().boundingBox;
     this.framing = portraitFraming(box.minimum.y, box.maximum.y, this.camera.fov);
@@ -66,7 +74,9 @@ export class PortraitView {
   private frame(): void {
     const m = this.model;
     if (m) {
-      const pose = idlePose(performance.now() / 1000, this.seed);
+      const t = performance.now() / 1000;
+      const pose = idlePose(t, this.seed);
+      if (this.rig) applyLimbPose(this.rig, limbPose(t, this.seed, 'idle'));
       m.rotation.y = pose.yaw;
       m.rotation.z = pose.tilt;
       m.scaling.set(1, pose.breathe, 1);

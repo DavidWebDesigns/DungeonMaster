@@ -3,8 +3,12 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { loadGameData } from '../data/loadGameData';
 import { lookOf } from './creatureStyle';
 import {
+  BONES,
+  boneOf,
   creatureParts,
   hasCreatureModel,
+  headWeight,
+  rigOf,
   hasTrapModel,
   impParts,
   segment,
@@ -12,7 +16,7 @@ import {
   trapModelOf,
   type ModelPart,
 } from './models';
-import { IMP_HEIGHT } from './scale';
+import { IMP_HEIGHT, IMP_RADIUS } from './scale';
 
 const data = loadGameData();
 const creatureTypes = data.creatures.filter((c) => c.id !== 'imp').map((c) => c.id);
@@ -158,5 +162,103 @@ describe('modelos de las trampas, puertas y muros', () => {
     for (const id of ['frostTrap', 'fireTrap', 'lightningTrap'])
       expect(glows(trapModelOf(id).parts), id).toBe(true);
     expect(glows(trapModelOf('stoneWall').parts)).toBe(false);
+  });
+});
+
+describe('esqueleto: cabeza, brazos y pies que se animan por separado', () => {
+  const bonesOf = (type: string) => {
+    const l = lookOf(type);
+    const rig = rigOf(l);
+    return creatureParts(type).map((p) => ({ p, bone: boneOf(p, rig, l) }));
+  };
+
+  it('los puntos de giro: cuello por encima de la cadera, hombros a los lados y caderas abajo', () => {
+    for (const type of creatureTypes) {
+      const l = lookOf(type);
+      const { pivots, neckY } = rigOf(l);
+      expect(pivots.head[1]).toBe(neckY);
+      expect(neckY).toBeGreaterThan(pivots.legL[1]);
+      expect(neckY).toBeLessThan(l.height / 2);
+      expect(pivots.armL[0]).toBeLessThan(0);
+      expect(pivots.armR[0]).toBeGreaterThan(0);
+      expect(pivots.legL[1]).toBeLessThan(0);
+      expect(pivots.legR[0]).toBe(-pivots.legL[0]);
+    }
+  });
+
+  it('la piel de la cápsula pasa suave del cuerpo a la cabeza en el cuello', () => {
+    const rig = rigOf(lookOf('goblin'));
+    expect(headWeight(rig.neckY - rig.neckBlend * 2, rig)).toBe(0);
+    expect(headWeight(rig.neckY + rig.neckBlend * 2, rig)).toBe(1);
+    expect(headWeight(rig.neckY, rig)).toBeCloseTo(0.5);
+    expect(headWeight(rig.neckY + rig.neckBlend * 0.5, rig)).toBeGreaterThan(0.5);
+  });
+
+  it('cada criatura tiene cabeza, dos brazos y el cuerpo; los ojos van en la cabeza', () => {
+    for (const type of creatureTypes) {
+      const bones = new Set(bonesOf(type).map((b) => b.bone));
+      for (const b of ['root', 'head', 'armL', 'armR'] as const)
+        expect(bones, `${type} ${b}`).toContain(b);
+      for (const { p, bone } of bonesOf(type))
+        if (
+          (p.glow ?? 0) > 0 &&
+          p.shape === 'sphere' &&
+          Math.abs(p.at[0]) < lookOf(type).radius * 0.6 &&
+          p.at[1] > lookOf(type).height * 0.2
+        )
+          expect(bone, `${type}: ojo`).toBe('head');
+    }
+  });
+
+  it('las que tienen pies o botas los mueven con su pierna, cada uno en su lado', () => {
+    let withFeet = 0;
+    for (const type of creatureTypes) {
+      const legs = bonesOf(type).filter((b) => b.bone === 'legL' || b.bone === 'legR');
+      if (legs.length > 0) withFeet++;
+      for (const { p, bone } of legs)
+        expect(Math.sign(p.at[0]), type).toBe(bone === 'legL' ? -1 : 1);
+    }
+    expect(withFeet).toBeGreaterThanOrEqual(creatureTypes.length - 4);
+  });
+
+  it('las armas y escudos van con el brazo que los sujeta', () => {
+    // Garrote del Troll, bastón del Brujo, hacha del Verdugo: piezas a la derecha y fuera del cuerpo.
+    for (const type of ['troll', 'warlock', 'executioner', 'darkKnight', 'goblin']) {
+      const l = lookOf(type);
+      const r = rigOf(l);
+      const right = bonesOf(type).filter(
+        (b) => b.p.at[0] > l.radius * 1.1 && b.p.at[1] > r.pivots.legR[1] + l.radius,
+      );
+      expect(right.length, type).toBeGreaterThan(0);
+      for (const { bone } of right) expect(['armR', 'head'], type).toContain(bone);
+    }
+    // Escudos y arco a la izquierda.
+    for (const type of ['skeleton', 'darkKnight', 'banditArcher']) {
+      const shield = bonesOf(type).filter(
+        (b) => b.p.color === 'owner' && b.p.at[0] < -lookOf(type).radius,
+      );
+      if (type !== 'banditArcher') expect(shield.length, type).toBeGreaterThan(0);
+      for (const { bone } of shield) expect(bone, type).toBe('armL');
+    }
+  });
+
+  it('el Imp lleva el pico en la mano derecha y los pies en sus piernas', () => {
+    const l = {
+      color: [0, 0, 0] as [number, number, number],
+      radius: IMP_RADIUS,
+      height: IMP_HEIGHT,
+    };
+    const rig = rigOf(l);
+    const bones = impParts().map((p) => ({ p, bone: boneOf(p, rig, l) }));
+    // El pico: hierro a la derecha, por encima de la mano.
+    const pick = bones.filter(
+      (b) => b.p.at[0] > IMP_RADIUS && b.p.at[1] > 0 && b.p.color !== 'owner',
+    );
+    expect(pick.length).toBeGreaterThan(0);
+    for (const { bone } of pick) expect(['armR', 'head']).toContain(bone);
+    expect(bones.some((b) => b.bone === 'armR')).toBe(true);
+    expect(bones.some((b) => b.bone === 'legL')).toBe(true);
+    expect(bones.some((b) => b.bone === 'legR')).toBe(true);
+    expect(BONES).toHaveLength(6);
   });
 });

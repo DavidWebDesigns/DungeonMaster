@@ -305,3 +305,145 @@ export function activityPose(t: number, phase: number, activity: Activity): Acti
   }
   return pose;
 }
+
+/** Giro (radianes en x, y, z, como `rotation` de Babylon) de cada articulación del esqueleto de `models.ts`. */
+export type Turn = [number, number, number];
+export interface LimbPose {
+  head: Turn;
+  armL: Turn;
+  armR: Turn;
+  legL: Turn;
+  legR: Turn;
+}
+
+/**
+ * Lo que hace el cuerpo para mover las extremidades: las actividades de las criaturas y, además, las del Imp
+ * (`work` picando, `carry` con el oro en alto), en la mano del jugador (`held`, pataleando) y derrotada (`downed`).
+ */
+export type LimbActivity = Activity | 'work' | 'carry' | 'held' | 'downed';
+
+/**
+ * Postura de las extremidades, pura y solo en función del tiempo. Convenios: en x, negativo lleva el brazo o el pie
+ * hacia delante (−π/2, el brazo en horizontal; −π, hacia arriba); en z, `s·z` positivo abre el lado `s` (derecho
+ * +1, izquierdo −1). `stride` es la velocidad del paso (radianes por segundo, la misma que el bote al andar) y
+ * `moving` hace andar los pies aunque los brazos estén ocupados (cargando oro, por ejemplo).
+ * - quieta: brazos que respiran y la cabeza que mira a un lado y a otro a ratos;
+ * - andando: pies que se alternan y brazos que se balancean al revés que su pie;
+ * - peleando: tajo con el brazo derecho (alzado atrás y golpe seco delante), el izquierdo en guardia, pies abiertos;
+ * - comiendo: las dos manos a la boca por turnos, cabeceando;
+ * - durmiendo: brazos caídos, cabeza colgando de lado;
+ * - entrenando: puñetazos alternos con saltitos;
+ * - celebrando: brazos arriba ondeando;
+ * - Imp picando: golpes con el pico; cargando: el oro sujeto con las dos manos sobre la cabeza;
+ * - en la mano: patalea y agita los brazos; derrotada: despatarrada.
+ */
+export function limbPose(
+  t: number,
+  phase: number,
+  activity: LimbActivity,
+  moving = activity === 'walk',
+  stride = 10,
+): LimbPose {
+  const p: LimbPose = {
+    head: [0, 0, 0],
+    armL: [0, 0, 0],
+    armR: [0, 0, 0],
+    legL: [0, 0, 0],
+    legR: [0, 0, 0],
+  };
+  const w = t * stride + phase;
+  const breath = Math.sin(t * 2.2 + phase);
+  // Brazos quietos: un poco abiertos y respirando.
+  p.armL = [0.05 * breath, 0, -(0.1 + 0.03 * breath)];
+  p.armR = [0.05 * breath, 0, 0.1 + 0.03 * breath];
+  const walking = moving && activity !== 'held' && activity !== 'downed' && activity !== 'sleep';
+  if (walking) {
+    p.legL = [-0.55 * Math.sin(w), 0, 0];
+    p.legR = [0.55 * Math.sin(w), 0, 0];
+    p.head = [0.05 + 0.04 * Math.sin(w * 2), 0, 0.05 * Math.sin(w)];
+  }
+  switch (activity) {
+    case 'idle': {
+      const look = smooth((Math.sin(t * 0.31 + phase * 1.7) - 0.35) / 0.4);
+      p.head = [0.04 * breath, look * 0.7 * Math.sin(t * 0.9 + phase), 0];
+      break;
+    }
+    case 'walk':
+      p.armL = [0.6 * Math.sin(w), 0, -0.12];
+      p.armR = [-0.6 * Math.sin(w), 0, 0.12];
+      break;
+    case 'fight': {
+      const k = t * 5 + phase;
+      const s = Math.max(0, Math.sin(k));
+      const strike = s * s * s;
+      // Recoge el brazo despacio (atrás y arriba) y lo descarga de golpe.
+      p.armR = [-2.3 + 1.9 * strike, 0, 0.15];
+      p.armL = [-1.0 - 0.15 * strike, 0, -0.3];
+      p.legL = [-0.35, 0, -0.1];
+      p.legR = [0.3, 0, 0.1];
+      p.head = [0.12 + 0.12 * strike, 0, 0];
+      break;
+    }
+    case 'eat': {
+      const a = Math.max(0, Math.sin(t * 9 + phase));
+      const b = Math.max(0, Math.sin(t * 9 + phase + Math.PI));
+      p.armR = [-1.5 - 0.5 * a, 0, -0.35];
+      p.armL = [-1.5 - 0.5 * b, 0, 0.35];
+      p.head = [0.15 + 0.25 * Math.max(a, b), 0, 0];
+      break;
+    }
+    case 'sleep': {
+      p.armL = [0.15, 0, -0.3];
+      p.armR = [0.15, 0, 0.3];
+      p.head = [0.4 + 0.05 * Math.sin(t * 1.1 + phase), 0, 0.3];
+      break;
+    }
+    case 'train': {
+      const k = t * 6 + phase;
+      const a = Math.max(0, Math.sin(k));
+      const b = Math.max(0, -Math.sin(k));
+      p.armR = [-0.6 - 1.0 * a * a, 0, 0.05];
+      p.armL = [-0.6 - 1.0 * b * b, 0, -0.05];
+      p.legL = [-0.25 * Math.abs(Math.sin(k * 0.5)), 0, 0];
+      p.legR = [0.2 * Math.abs(Math.sin(k * 0.5)), 0, 0];
+      break;
+    }
+    case 'cheer': {
+      const k = t * 4.2 + phase;
+      p.armL = [-2.7, 0, -0.35 - 0.3 * Math.sin(k * 2)];
+      p.armR = [-2.7, 0, 0.35 + 0.3 * Math.sin(k * 2 + 1)];
+      p.head = [-0.2, 0, 0.12 * Math.sin(k)];
+      break;
+    }
+    case 'work': {
+      const k = t * 7.5 + phase;
+      const s = Math.max(0, Math.sin(k));
+      p.armR = [-2.0 + 1.8 * s * s * s, 0, 0.1];
+      p.armL = [-0.9, 0, -0.2];
+      p.head = [0.2, 0, 0];
+      break;
+    }
+    case 'carry':
+      p.armL = [-2.75, 0, 0.25];
+      p.armR = [-2.75, 0, -0.25];
+      p.head = [-0.1, 0, 0];
+      break;
+    case 'held': {
+      const k = t * 12 + phase;
+      p.legL = [0.7 * Math.sin(k), 0, -0.2];
+      p.legR = [-0.7 * Math.sin(k), 0, 0.2];
+      p.armL = [-2.1 + 0.6 * Math.sin(k * 0.9 + 2), 0, -0.5];
+      p.armR = [-2.1 + 0.6 * Math.sin(k * 0.9), 0, 0.5];
+      p.head = [-0.15, 0, 0.2 * Math.sin(k * 0.5)];
+      break;
+    }
+    case 'downed':
+      p.armL = [0, 0, -1.3];
+      p.armR = [0, 0, 1.3];
+      p.legL = [0, 0, -0.45];
+      p.legR = [0, 0, 0.45];
+      p.head = [0, 0, 0.3];
+      break;
+  }
+  return p;
+}

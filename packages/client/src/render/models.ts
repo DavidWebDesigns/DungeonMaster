@@ -27,9 +27,81 @@ export interface ModelPart {
   color: PartColor;
   /** Brillo propio (0 a 1): ojos, llamas, cristales. */
   glow?: number;
+  /** Hueso que la mueve (ver `boneOf`; si falta, se deduce de dónde está). */
+  bone?: BoneName;
 }
 
 type V3 = readonly [number, number, number];
+
+// ---------------------------------------------------------------- esqueleto
+
+/**
+ * Esqueleto de todas las criaturas y del Imp: seis huesos rígidos, pensado para animar fácil y con gracia (estilo
+ * «judía con extremidades»): el cuerpo, la cabeza (la mitad de arriba de la cápsula, con la cara, el pelo y el
+ * sombrero), dos brazos que giran en el hombro (con lo que lleven en la mano) y dos pies que giran en la cadera.
+ */
+export const BONES = ['root', 'head', 'armL', 'armR', 'legL', 'legR'] as const;
+export type BoneName = (typeof BONES)[number];
+
+export interface Rig {
+  /** Punto de giro de cada hueso, en el espacio del modelo. */
+  pivots: Readonly<Record<BoneName, V3>>;
+  /** Altura del cuello: por encima, la cápsula es cabeza; por debajo, cuerpo (con un tramo de mezcla). */
+  neckY: number;
+  /** Medio ancho del tramo del cuello donde la piel pasa del cuerpo a la cabeza. */
+  neckBlend: number;
+}
+
+/** Esqueleto de un modelo con la cápsula `l` (los hombros, donde salen los brazos de `arms`). */
+export function rigOf(l: CreatureLook): Rig {
+  const r = l.radius;
+  const h = l.height;
+  const neckY = h / 2 - r * 1.55;
+  const hipY = -h / 2 + r * 0.6;
+  return {
+    pivots: {
+      root: [0, 0, 0],
+      head: [0, neckY, 0],
+      armL: armJoints(l, -1).shoulder,
+      armR: armJoints(l, 1).shoulder,
+      legL: [-r * 0.45, hipY, 0],
+      legR: [r * 0.45, hipY, 0],
+    },
+    neckY,
+    neckBlend: r * 0.3,
+  };
+}
+
+/** Peso de la cabeza (0 a 1) para un punto de la cápsula a la altura `y`: suave en el cuello. */
+export function headWeight(y: number, rig: Rig): number {
+  const k = Math.max(0, Math.min(1, (y - rig.neckY + rig.neckBlend) / (2 * rig.neckBlend)));
+  return k * k * (3 - 2 * k);
+}
+
+/** Marca unas piezas con su hueso (armas y escudos en la mano, por ejemplo). */
+const on = (bone: BoneName, parts: readonly ModelPart[]): ModelPart[] =>
+  parts.map((p) => ({ ...p, bone }));
+
+/**
+ * Hueso de una pieza: el suyo si lo trae; si no, por dónde está. Lo que cuelga de un hombro (hombreras) se queda en el
+ * cuerpo; lo que está junto a una mano va con ese brazo; lo de arriba del cuello (pelo, orejas, cuernos, sombreros),
+ * con la cabeza; lo que pisa el suelo a un lado (rodilleras, pies), con ese pie; lo demás, con el cuerpo.
+ */
+export function boneOf(p: ModelPart, rig: Rig, l: CreatureLook): BoneName {
+  if (p.bone) return p.bone;
+  const r = l.radius;
+  const [x, y, z] = p.at;
+  const near = (q: V3, d: number) => Math.hypot(x - q[0], y - q[1], z - q[2]) < d;
+  const side = x < 0 ? 'L' : 'R';
+  if (near(rig.pivots.armL, r * 0.35) || near(rig.pivots.armR, r * 0.35)) return 'root';
+  for (const s of [-1, 1]) {
+    const hand = armJoints(l, s).hand;
+    if (near(hand, r * 0.3)) return s < 0 ? 'armL' : 'armR';
+  }
+  if (y > rig.neckY + rig.neckBlend * 0.5) return 'head';
+  if (y < -l.height / 2 + r * 0.62 && Math.abs(x) > r * 0.2) return `leg${side}`;
+  return 'root';
+}
 
 const HALF_PI = Math.PI / 2;
 
@@ -115,15 +187,23 @@ const eyeY = (l: CreatureLook) => l.height / 2 - l.radius * 0.85;
 const mouthY = (l: CreatureLook) => l.height / 2 - l.radius * 1.3;
 
 /** Dos ojos brillantes en la parte alta de la cara. */
-function eyes(l: CreatureLook, color: RGB, glow = 0.9, size = 0.24, spread = 0.36): ModelPart[] {
+function eyesParts(
+  l: CreatureLook,
+  color: RGB,
+  glow = 0.9,
+  size = 0.24,
+  spread = 0.36,
+): ModelPart[] {
   const r = l.radius;
   return [-1, 1].map((s) =>
     ball([s * r * spread, eyeY(l), r * 0.9], [r * size, r * size, r * size * 0.7], color, glow),
   );
 }
 
+const eyes = (...a: Parameters<typeof eyesParts>): ModelPart[] => on('head', eyesParts(...a));
+
 /** Pupilas (o rendijas, `slit`) delante de los ojos: la mirada. */
-function pupils(l: CreatureLook, size = 0.24, spread = 0.36, slit = false): ModelPart[] {
+function pupilsParts(l: CreatureLook, size = 0.24, spread = 0.36, slit = false): ModelPart[] {
   const r = l.radius;
   return [-1, 1].map((s) =>
     ball(
@@ -136,8 +216,10 @@ function pupils(l: CreatureLook, size = 0.24, spread = 0.36, slit = false): Mode
   );
 }
 
+const pupils = (...a: Parameters<typeof pupilsParts>): ModelPart[] => on('head', pupilsParts(...a));
+
 /** Cejas inclinadas (el extremo de dentro más bajo: cara de pocos amigos). */
-function brows(
+function browsParts(
   l: CreatureLook,
   color: PartColor,
   spread = 0.36,
@@ -154,8 +236,10 @@ function brows(
   }));
 }
 
+const brows = (...a: Parameters<typeof browsParts>): ModelPart[] => on('head', browsParts(...a));
+
 /** Boca: una raja oscura. */
-function mouth(l: CreatureLook, width = 0.5, color: PartColor = DARK, drop = 0): ModelPart {
+function mouthParts(l: CreatureLook, width = 0.5, color: PartColor = DARK, drop = 0): ModelPart {
   const r = l.radius;
   return {
     shape: 'box',
@@ -165,8 +249,13 @@ function mouth(l: CreatureLook, width = 0.5, color: PartColor = DARK, drop = 0):
   };
 }
 
+const mouth = (...a: Parameters<typeof mouthParts>): ModelPart => ({
+  ...mouthParts(...a),
+  bone: 'head',
+});
+
 /** Colmillos que bajan (`up` = false) o suben desde la boca. */
-function fangs(
+function fangsParts(
   l: CreatureLook,
   spread: number,
   len = 0.2,
@@ -185,8 +274,10 @@ function fangs(
   });
 }
 
+const fangs = (...a: Parameters<typeof fangsParts>): ModelPart[] => on('head', fangsParts(...a));
+
 /** Nariz que sale hacia delante (un cono) o redonda (una bola). */
-function nose(l: CreatureLook, color: PartColor, len = 0.35, round = false): ModelPart {
+function noseParts(l: CreatureLook, color: PartColor, len = 0.35, round = false): ModelPart {
   const r = l.radius;
   const y = l.height / 2 - r * 1.08;
   if (round) return ball([0, y, r * 0.98], r * len, color);
@@ -198,6 +289,11 @@ function nose(l: CreatureLook, color: PartColor, len = 0.35, round = false): Mod
     color,
   );
 }
+
+const nose = (...a: Parameters<typeof noseParts>): ModelPart => ({
+  ...noseParts(...a),
+  bone: 'head',
+});
 
 // ---------------------------------------------------------------- cuerpo
 
@@ -271,14 +367,17 @@ function arms(l: CreatureLook, color: PartColor, style: ArmStyle = {}): ModelPar
             style.claws,
           ),
         );
-    return out;
+    return on(s < 0 ? 'armL' : 'armR', out);
   });
 }
 
 /** Manos sueltas a los lados del cuerpo (solo el modelo de reserva). */
 function hands(l: CreatureLook, color: PartColor = 'body', size = 0.42): ModelPart[] {
   const r = l.radius;
-  return [-1, 1].map((s) => ball([s * r * 1.05, -l.height * 0.05, r * 0.2], r * size, color));
+  return [-1, 1].map((s) => ({
+    ...ball([s * r * 1.05, -l.height * 0.05, r * 0.2], r * size, color),
+    bone: s < 0 ? ('armL' as const) : ('armR' as const),
+  }));
 }
 
 /** Pies asomando por delante (solo el modelo de reserva). */
@@ -289,6 +388,7 @@ function feet(l: CreatureLook, color: PartColor = DARK): ModelPart[] {
     size: [r * 0.42, r * 0.22, r * 0.6] as const,
     at: [s * r * 0.45, -l.height / 2 + r * 0.1, r * 0.35] as const,
     color,
+    bone: s < 0 ? ('legL' as const) : ('legR' as const),
   }));
 }
 
@@ -296,26 +396,28 @@ function feet(l: CreatureLook, color: PartColor = DARK): ModelPart[] {
 function boots(l: CreatureLook, color: PartColor, sole: PartColor = DARK, tall = 0.5): ModelPart[] {
   const r = l.radius;
   const floor = -l.height / 2;
-  return [-1, 1].flatMap((s): ModelPart[] => [
-    {
-      shape: 'cylinder',
-      size: [r * 0.52, r * tall, r * 0.56],
-      at: [s * r * 0.42, floor + r * tall * 0.5, r * 0.12],
-      color,
-    },
-    {
-      shape: 'box',
-      size: [r * 0.46, r * 0.2, r * 0.5],
-      at: [s * r * 0.42, floor + r * 0.1, r * 0.48],
-      color,
-    },
-    {
-      shape: 'box',
-      size: [r * 0.5, r * 0.06, r * 0.86],
-      at: [s * r * 0.42, floor + r * 0.03, r * 0.3],
-      color: sole,
-    },
-  ]);
+  return [-1, 1].flatMap((s): ModelPart[] =>
+    on(s < 0 ? 'legL' : 'legR', [
+      {
+        shape: 'cylinder',
+        size: [r * 0.52, r * tall, r * 0.56],
+        at: [s * r * 0.42, floor + r * tall * 0.5, r * 0.12],
+        color,
+      },
+      {
+        shape: 'box',
+        size: [r * 0.46, r * 0.2, r * 0.5],
+        at: [s * r * 0.42, floor + r * 0.1, r * 0.48],
+        color,
+      },
+      {
+        shape: 'box',
+        size: [r * 0.5, r * 0.06, r * 0.86],
+        at: [s * r * 0.42, floor + r * 0.03, r * 0.3],
+        color: sole,
+      },
+    ]),
+  );
 }
 
 /** Pies desnudos con dedos (garras opcionales). */
@@ -337,7 +439,7 @@ function bareFeet(l: CreatureLook, color: PartColor, claws?: PartColor, width = 
             claws,
           ),
         );
-    return out;
+    return on(s < 0 ? 'legL' : 'legR', out);
   });
 }
 
@@ -382,7 +484,7 @@ function skirt(
 }
 
 /** Capucha o sombrero puntiagudo. */
-function pointedHat(l: CreatureLook, color: PartColor, width = 2.1, tall = 1.1): ModelPart {
+function pointedHatParts(l: CreatureLook, color: PartColor, width = 2.1, tall = 1.1): ModelPart {
   const r = l.radius;
   return {
     shape: 'cone',
@@ -391,6 +493,11 @@ function pointedHat(l: CreatureLook, color: PartColor, width = 2.1, tall = 1.1):
     color,
   };
 }
+
+const pointedHat = (...a: Parameters<typeof pointedHatParts>): ModelPart => ({
+  ...pointedHatParts(...a),
+  bone: 'head',
+});
 
 // ---------------------------------------------------------------- armas
 
@@ -415,7 +522,7 @@ function sword(
   const at = (k: number) => add(hand, mul(dir, r * k));
   const blade = opts.blade ?? STEEL;
   const end = 0.22 + len / r;
-  return [
+  return on(s < 0 ? 'armL' : 'armR', [
     ball(at(-0.32), r * 0.16, opts.guard ?? IRON),
     segment('cylinder', at(-0.28), at(0.18), r * 0.11, opts.hilt ?? DARK_WOOD),
     {
@@ -427,7 +534,7 @@ function sword(
     },
     segment('box', at(0.22), at(end), [r * 0.06, r * 0.24], blade, opts.glow),
     segment('cone', at(end), at(end + 0.28), [r * 0.06, r * 0.24], blade, opts.glow),
-  ];
+  ]);
 }
 
 type Builder = (l: CreatureLook) => ModelPart[];
@@ -490,21 +597,23 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
         color: GOLD,
       },
       // Escudo redondo pequeño en el brazo izquierdo, con su tachón.
-      {
-        shape: 'cylinder',
-        size: [r * 0.95, r * 0.08, r * 0.95],
-        at: add(armJoints(l, -1).elbow, [-r * 0.22, -r * 0.05, r * 0.15]),
-        rot: [0, 0, HALF_PI],
-        color: DARK_WOOD,
-      },
-      {
-        shape: 'cylinder',
-        size: [r * 1.0, r * 0.04, r * 1.0],
-        at: add(armJoints(l, -1).elbow, [-r * 0.24, -r * 0.05, r * 0.15]),
-        rot: [0, 0, HALF_PI],
-        color: IRON,
-      },
-      ball(add(armJoints(l, -1).elbow, [-r * 0.3, -r * 0.05, r * 0.15]), r * 0.2, STEEL),
+      ...on('armL', [
+        {
+          shape: 'cylinder',
+          size: [r * 0.95, r * 0.08, r * 0.95],
+          at: add(armJoints(l, -1).elbow, [-r * 0.22, -r * 0.05, r * 0.15]),
+          rot: [0, 0, HALF_PI],
+          color: DARK_WOOD,
+        },
+        {
+          shape: 'cylinder',
+          size: [r * 1.0, r * 0.04, r * 1.0],
+          at: add(armJoints(l, -1).elbow, [-r * 0.24, -r * 0.05, r * 0.15]),
+          rot: [0, 0, HALF_PI],
+          color: IRON,
+        },
+        ball(add(armJoints(l, -1).elbow, [-r * 0.3, -r * 0.05, r * 0.15]), r * 0.2, STEEL),
+      ]),
       // Rodilleras.
       ...[-1, 1].map((side) =>
         ball(
@@ -581,24 +690,26 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       },
       ...bareFeet(l, 'body', BONE, 0.6),
       // Garrote con clavos.
-      segment('cylinder', add(hand, mul(dir, -r * 0.3)), clubHead, r * 0.2, WOOD),
-      ball(clubHead, [r * 0.55, r * 0.7, r * 0.55], WOOD),
-      ...[-1, 1].map((s) =>
+      ...on('armR', [
+        segment('cylinder', add(hand, mul(dir, -r * 0.3)), clubHead, r * 0.2, WOOD),
+        ball(clubHead, [r * 0.55, r * 0.7, r * 0.55], WOOD),
+        ...[-1, 1].map((s) =>
+          segment(
+            'cone',
+            add(clubHead, [s * r * 0.2, 0, 0]),
+            add(clubHead, [s * r * 0.48, r * 0.05, 0]),
+            r * 0.1,
+            IRON,
+          ),
+        ),
         segment(
           'cone',
-          add(clubHead, [s * r * 0.2, 0, 0]),
-          add(clubHead, [s * r * 0.48, r * 0.05, 0]),
+          add(clubHead, [0, r * 0.1, r * 0.2]),
+          add(clubHead, [0, r * 0.15, r * 0.45]),
           r * 0.1,
           IRON,
         ),
-      ),
-      segment(
-        'cone',
-        add(clubHead, [0, r * 0.1, r * 0.2]),
-        add(clubHead, [0, r * 0.15, r * 0.45]),
-        r * 0.1,
-        IRON,
-      ),
+      ]),
     ];
   },
   warlock: (l) => {
@@ -650,28 +761,30 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ).map(([x, y]) => ball([r * x, h * y, r * 0.92], r * 0.14, GOLD, 0.6)),
       ...arms(l, robe, { hand: PALE, cuff: GOLD }),
       // Bastón con anillos, garras y orbe.
-      {
-        shape: 'cylinder',
-        size: [r * 0.12, h * 1.05, r * 0.12],
-        at: [staffX, 0, r * 0.32],
-        color: WOOD,
-      },
-      ...[0.2, 0.42].map((y): ModelPart => ({
-        shape: 'torus',
-        size: [r * 0.2, r * 0.06, 0],
-        at: [staffX, h * y, r * 0.32],
-        color: GOLD,
-      })),
-      ...[-1, 1].map((s) =>
-        segment(
-          'cone',
-          [staffX + s * r * 0.08, h * 0.48, r * 0.32],
-          [staffX + s * r * 0.24, h * 0.62, r * 0.32],
-          r * 0.07,
-          GOLD,
+      ...on('armR', [
+        {
+          shape: 'cylinder',
+          size: [r * 0.12, h * 1.05, r * 0.12],
+          at: [staffX, 0, r * 0.32],
+          color: WOOD,
+        },
+        ...[0.2, 0.42].map((y): ModelPart => ({
+          shape: 'torus',
+          size: [r * 0.2, r * 0.06, 0],
+          at: [staffX, h * y, r * 0.32],
+          color: GOLD,
+        })),
+        ...[-1, 1].map((s) =>
+          segment(
+            'cone',
+            [staffX + s * r * 0.08, h * 0.48, r * 0.32],
+            [staffX + s * r * 0.24, h * 0.62, r * 0.32],
+            r * 0.07,
+            GOLD,
+          ),
         ),
-      ),
-      ball([staffX, h * 0.56, r * 0.32], r * 0.42, [0.6, 0.4, 1], 1),
+        ball([staffX, h * 0.56, r * 0.32], r * 0.42, [0.6, 0.4, 1], 1),
+      ]),
     ];
   },
   bileDemon: (l) => {
@@ -763,43 +876,45 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ...arms(l, skin, { thick: 0.4, handSize: 0.48, cuff: LEATHER }),
       ...boots(l, LEATHER, DARK, 0.6),
       // Hacha enorme de doble hoja.
-      {
-        shape: 'cylinder',
-        size: [r * 0.14, h * 1.1, r * 0.14],
-        at: [haftX, 0, r * 0.32],
-        color: WOOD,
-      },
-      ...[-0.25, -0.05].map((y): ModelPart => ({
-        shape: 'torus',
-        size: [r * 0.2, r * 0.05, 0],
-        at: [haftX, h * y, r * 0.32],
-        color: LEATHER,
-      })),
-      {
-        shape: 'box',
-        size: [r * 0.1, r * 0.95, r * 0.75],
-        at: [haftX, bladeY, r * 0.72],
-        color: STEEL,
-      },
-      {
-        shape: 'box',
-        size: [r * 0.08, r * 0.7, r * 0.45],
-        at: [haftX, bladeY, -r * 0.05],
-        color: STEEL,
-      },
-      {
-        shape: 'box',
-        size: [r * 0.16, r * 0.3, r * 0.3],
-        at: [haftX, bladeY, r * 0.32],
-        color: IRON,
-      },
-      segment(
-        'cone',
-        [haftX, h * 0.55, r * 0.32],
-        [haftX, h * 0.55 + r * 0.35, r * 0.32],
-        r * 0.1,
-        IRON,
-      ),
+      ...on('armR', [
+        {
+          shape: 'cylinder',
+          size: [r * 0.14, h * 1.1, r * 0.14],
+          at: [haftX, 0, r * 0.32],
+          color: WOOD,
+        },
+        ...[-0.25, -0.05].map((y): ModelPart => ({
+          shape: 'torus',
+          size: [r * 0.2, r * 0.05, 0],
+          at: [haftX, h * y, r * 0.32],
+          color: LEATHER,
+        })),
+        {
+          shape: 'box',
+          size: [r * 0.1, r * 0.95, r * 0.75],
+          at: [haftX, bladeY, r * 0.72],
+          color: STEEL,
+        },
+        {
+          shape: 'box',
+          size: [r * 0.08, r * 0.7, r * 0.45],
+          at: [haftX, bladeY, -r * 0.05],
+          color: STEEL,
+        },
+        {
+          shape: 'box',
+          size: [r * 0.16, r * 0.3, r * 0.3],
+          at: [haftX, bladeY, r * 0.32],
+          color: IRON,
+        },
+        segment(
+          'cone',
+          [haftX, h * 0.55, r * 0.32],
+          [haftX, h * 0.55 + r * 0.35, r * 0.32],
+          r * 0.1,
+          IRON,
+        ),
+      ]),
     ];
   },
   torturer: (l) => {
@@ -855,20 +970,22 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ...arms(l, 'body', { cuff: IRON }),
       ...boots(l, DARK, IRON),
       // Látigo enrollado en la izquierda y cuchillo en la derecha.
-      {
-        shape: 'torus',
-        size: [r * 0.6, r * 0.1, 0],
-        at: [-r * 1.15, -h * 0.12, r * 0.3],
-        rot: [0, 0, HALF_PI],
-        color: WOOD,
-      },
-      segment(
-        'cylinder',
-        [-r * 1.12, -h * 0.08, r * 0.32],
-        [-r * 1.12, -h * 0.2, r * 0.45],
-        r * 0.1,
-        DARK_WOOD,
-      ),
+      ...on('armL', [
+        {
+          shape: 'torus',
+          size: [r * 0.6, r * 0.1, 0],
+          at: [-r * 1.15, -h * 0.12, r * 0.3],
+          rot: [0, 0, HALF_PI],
+          color: WOOD,
+        },
+        segment(
+          'cylinder',
+          [-r * 1.12, -h * 0.08, r * 0.32],
+          [-r * 1.12, -h * 0.2, r * 0.45],
+          r * 0.1,
+          DARK_WOOD,
+        ),
+      ]),
       ...sword(l, r * 0.55, { tilt: 0.6, hilt: DARK, guard: IRON }),
     ];
   },
@@ -965,21 +1082,23 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ...bareFeet(l, BONE, undefined, 0.42),
       ...sword(l, r * 1.2, { blade: [0.6, 0.6, 0.62], hilt: rust, guard: rust }),
       // Escudo redondo con el color del dueño, borde y umbo.
-      {
-        shape: 'cylinder',
-        size: [r * 1.0, r * 0.1, r * 1.0],
-        at: [-r * 1.2, -h * 0.05, r * 0.3],
-        rot: [0, 0, HALF_PI],
-        color: 'owner',
-      },
-      {
-        shape: 'torus',
-        size: [r * 1.0, r * 0.1, 0],
-        at: [-r * 1.2, -h * 0.05, r * 0.3],
-        rot: [0, 0, HALF_PI],
-        color: rust,
-      },
-      ball([-r * 1.28, -h * 0.05, r * 0.3], r * 0.24, IRON),
+      ...on('armL', [
+        {
+          shape: 'cylinder',
+          size: [r * 1.0, r * 0.1, r * 1.0],
+          at: [-r * 1.2, -h * 0.05, r * 0.3],
+          rot: [0, 0, HALF_PI],
+          color: 'owner',
+        },
+        {
+          shape: 'torus',
+          size: [r * 1.0, r * 0.1, 0],
+          at: [-r * 1.2, -h * 0.05, r * 0.3],
+          rot: [0, 0, HALF_PI],
+          color: rust,
+        },
+        ball([-r * 1.28, -h * 0.05, r * 0.3], r * 0.24, IRON),
+      ]),
     ];
   },
   witch: (l) => {
@@ -1070,25 +1189,27 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ),
       ...arms(l, 'body', { hand: skin, claws: DARK }),
       // Escoba con atadura.
-      segment(
-        'cylinder',
-        [r * 1.15, -h * 0.42, r * 0.2],
-        [r * 1.15, h * 0.5, r * 0.36],
-        r * 0.1,
-        WOOD,
-      ),
-      {
-        shape: 'cone',
-        size: [r * 0.6, r * 0.75, r * 0.6],
-        at: [r * 1.15, -h * 0.47, r * 0.18],
-        color: [0.75, 0.6, 0.3],
-      },
-      {
-        shape: 'torus',
-        size: [r * 0.35, r * 0.07, 0],
-        at: [r * 1.15, -h * 0.36, r * 0.2],
-        color: [0.55, 0.15, 0.5],
-      },
+      ...on('armR', [
+        segment(
+          'cylinder',
+          [r * 1.15, -h * 0.42, r * 0.2],
+          [r * 1.15, h * 0.5, r * 0.36],
+          r * 0.1,
+          WOOD,
+        ),
+        {
+          shape: 'cone',
+          size: [r * 0.6, r * 0.75, r * 0.6],
+          at: [r * 1.15, -h * 0.47, r * 0.18],
+          color: [0.75, 0.6, 0.3],
+        },
+        {
+          shape: 'torus',
+          size: [r * 0.35, r * 0.07, 0],
+          at: [r * 1.15, -h * 0.36, r * 0.2],
+          color: [0.55, 0.15, 0.5],
+        },
+      ]),
     ];
   },
   vampire: (l) => {
@@ -1230,19 +1351,21 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ...arms(l, IRON, { thick: 0.38, handSize: 0.44, cuff: plate }),
       ...boots(l, IRON, DARK, 0.65),
       // Escudo del color del dueño con borde y umbo, y espada.
-      {
-        shape: 'box',
-        size: [r * 0.14, r * 1.25, r * 1.0],
-        at: [-r * 1.22, -h * 0.05, r * 0.3],
-        color: 'owner',
-      },
-      {
-        shape: 'box',
-        size: [r * 0.12, r * 1.35, r * 1.1],
-        at: [-r * 1.19, -h * 0.05, r * 0.3],
-        color: trim,
-      },
-      ball([-r * 1.32, -h * 0.05, r * 0.3], r * 0.3, IRON),
+      ...on('armL', [
+        {
+          shape: 'box',
+          size: [r * 0.14, r * 1.25, r * 1.0],
+          at: [-r * 1.22, -h * 0.05, r * 0.3],
+          color: 'owner',
+        },
+        {
+          shape: 'box',
+          size: [r * 0.12, r * 1.35, r * 1.1],
+          at: [-r * 1.19, -h * 0.05, r * 0.3],
+          color: trim,
+        },
+        ball([-r * 1.32, -h * 0.05, r * 0.3], r * 0.3, IRON),
+      ]),
       ...sword(l, r * 1.5, { guard: trim, hilt: DARK }),
     ];
   },
@@ -1256,34 +1379,36 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
     return [
       ...(CREATURE_BUILDERS['bandit'] as Builder)(l),
       // Arco: tres tramos curvados y la cuerda.
-      segment(
-        'cylinder',
-        [hx, hy + h * 0.32, hz - r * 0.15],
-        [hx, hy + h * 0.12, hz + r * 0.12],
-        r * 0.1,
-        WOOD,
-      ),
-      segment(
-        'cylinder',
-        [hx, hy + h * 0.12, hz + r * 0.12],
-        [hx, hy - h * 0.12, hz + r * 0.12],
-        r * 0.11,
-        WOOD,
-      ),
-      segment(
-        'cylinder',
-        [hx, hy - h * 0.12, hz + r * 0.12],
-        [hx, hy - h * 0.32, hz - r * 0.15],
-        r * 0.1,
-        WOOD,
-      ),
-      segment(
-        'cylinder',
-        [hx, hy + h * 0.32, hz - r * 0.15],
-        [hx, hy - h * 0.32, hz - r * 0.15],
-        r * 0.025,
-        [0.9, 0.88, 0.8],
-      ),
+      ...on('armL', [
+        segment(
+          'cylinder',
+          [hx, hy + h * 0.32, hz - r * 0.15],
+          [hx, hy + h * 0.12, hz + r * 0.12],
+          r * 0.1,
+          WOOD,
+        ),
+        segment(
+          'cylinder',
+          [hx, hy + h * 0.12, hz + r * 0.12],
+          [hx, hy - h * 0.12, hz + r * 0.12],
+          r * 0.11,
+          WOOD,
+        ),
+        segment(
+          'cylinder',
+          [hx, hy - h * 0.12, hz + r * 0.12],
+          [hx, hy - h * 0.32, hz - r * 0.15],
+          r * 0.1,
+          WOOD,
+        ),
+        segment(
+          'cylinder',
+          [hx, hy + h * 0.32, hz - r * 0.15],
+          [hx, hy - h * 0.32, hz - r * 0.15],
+          r * 0.025,
+          [0.9, 0.88, 0.8],
+        ),
+      ]),
       // Aljaba con plumas.
       segment(
         'cylinder',
@@ -1613,22 +1738,24 @@ export function impParts(): ModelPart[] {
     segment('cylinder', tailMid, tailTip, r * 0.16, DARK),
     segment('cone', tailTip, add(tailTip, [0, r * 0.35, -r * 0.15]), [r * 0.4, r * 0.12], DARK),
     // Pico de dos puntas.
-    segment('cylinder', add(hand, mul(dir, -r * 0.4)), pickTop, r * 0.14, WOOD),
-    segment(
-      'cone',
-      add(pickTop, [0, 0, -r * 0.05]),
-      add(pickTop, [0, -r * 0.2, r * 0.7]),
-      r * 0.16,
-      IRON,
-    ),
-    segment(
-      'cone',
-      add(pickTop, [0, 0, r * 0.05]),
-      add(pickTop, [0, -r * 0.2, -r * 0.55]),
-      r * 0.14,
-      IRON,
-    ),
-    ball(pickTop, r * 0.2, IRON),
+    ...on('armR', [
+      segment('cylinder', add(hand, mul(dir, -r * 0.4)), pickTop, r * 0.14, WOOD),
+      segment(
+        'cone',
+        add(pickTop, [0, 0, -r * 0.05]),
+        add(pickTop, [0, -r * 0.2, r * 0.7]),
+        r * 0.16,
+        IRON,
+      ),
+      segment(
+        'cone',
+        add(pickTop, [0, 0, r * 0.05]),
+        add(pickTop, [0, -r * 0.2, -r * 0.55]),
+        r * 0.14,
+        IRON,
+      ),
+      ball(pickTop, r * 0.2, IRON),
+    ]),
   ];
 }
 

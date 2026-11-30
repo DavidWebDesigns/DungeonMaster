@@ -34,7 +34,9 @@ import {
   AnimBoard,
   deathPose,
   gaitPose,
+  limbPose,
   type Activity,
+  type LimbActivity,
 } from '../feel/anim';
 import {
   hpColor,
@@ -48,8 +50,12 @@ import {
   trapLookOf,
 } from './creatureStyle';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
-import { creatureParts, impParts, trapModelOf, type ModelPart } from './models';
-import { buildModelMesh } from './modelMesh';
+import { creatureParts, impParts, rigOf, trapModelOf, type ModelPart } from './models';
+import { applyLimbPose, buildModelMesh, type ModelRig } from './modelMesh';
+import type { CreatureLook } from './creatureStyle';
+
+/** Cápsula del Imp, para su esqueleto (el color no se usa: es el de su jugador). */
+const IMP_LOOK: CreatureLook = { color: [0, 0, 0], radius: IMP_RADIUS, height: IMP_HEIGHT };
 import { makeHpBar, type HpBar } from './hpBar';
 
 function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
@@ -102,6 +108,8 @@ interface ImpMesh {
   mark?: Mesh;
   /** Burbuja de «no hago nada» sobre un Imp propio que holgazanea. */
   bubble: Mesh;
+  /** Cabeza, brazos y pies. */
+  rig: ModelRig;
 }
 
 interface CreatureMesh {
@@ -119,6 +127,8 @@ interface CreatureMesh {
   glowMat: StandardMaterial | null;
   /** Hacia dónde mira (ángulo en y), suavizado. */
   heading: number;
+  /** Cabeza, brazos y pies. */
+  rig: ModelRig;
 }
 
 /** Trampas que hacen de muro o de puerta: se estiran a la altura de los muros. */
@@ -184,13 +194,21 @@ export class EntitiesView {
     coreColor: RGB,
     parts: readonly ModelPart[],
     owner: number,
-  ): { body: Mesh; mat: StandardMaterial; glowMat: StandardMaterial | null } {
-    return buildModelMesh(this.scene, name, core, coreColor, parts, owner);
+    look?: CreatureLook,
+  ): {
+    body: Mesh;
+    mat: StandardMaterial;
+    glowMat: StandardMaterial | null;
+    rig: ModelRig | null;
+  } {
+    const rigged = look ? { rig: rigOf(look), look } : undefined;
+    return buildModelMesh(this.scene, name, core, coreColor, parts, owner, rigged);
   }
 
   /** Quita una criatura con sus materiales (son propios de ella). */
   private disposeCreature(m: CreatureMesh): void {
     m.body.dispose(false, true);
+    m.rig.skeleton.dispose();
     m.stars.dispose();
   }
 
@@ -236,12 +254,13 @@ export class EntitiesView {
           },
           this.scene,
         );
-        const { body } = this.buildModel(
+        const { body, rig } = this.buildModel(
           `imp${imp.id}`,
           capsule,
           playerColor(imp.owner),
           impParts(),
           imp.owner,
+          IMP_LOOK,
         );
         // Sombra del color del jugador bajo los pies: ayuda a ver al Imp aunque sea pequeño.
         const shadow = CreateDisc(
@@ -275,7 +294,7 @@ export class EntitiesView {
         bubble.position.y = IMP_HEIGHT / 2 + 0.22 * S;
         bubble.isPickable = false;
         bubble.setEnabled(false);
-        m = { body, gold, mark, bubble, heading: 0 };
+        m = { body, gold, mark, bubble, heading: 0, rig: rig as ModelRig };
         this.imps.set(imp.id, m);
       }
       const prev = sandbox.previous.get(imp.id) ?? imp;
@@ -321,9 +340,17 @@ export class EntitiesView {
       m.body.rotation.x =
         (loaded ? -0.12 : impGait.lean) +
         actionLean(timeSeconds, imp.id, imp.mode === 'working' ? 'work' : 'none');
-      // Quieto y sin trabajo: mira a un lado y a otro de vez en cuando.
-      if (!imp.held && !impMoving && imp.mode !== 'working')
-        m.body.rotation.y = m.heading + activityPose(timeSeconds, imp.id * 1.7, 'idle').yaw;
+      // Brazos, pies y cabeza: pica, sube el oro sobre la cabeza, patalea en la mano o mira alrededor.
+      const impLimbs: LimbActivity = imp.held
+        ? 'held'
+        : imp.carry > 0
+          ? 'carry'
+          : imp.mode === 'working' && !impMoving
+            ? 'work'
+            : impMoving
+              ? 'walk'
+              : 'idle';
+      applyLimbPose(m.rig, limbPose(timeSeconds, imp.id + Math.PI / 2, impLimbs, impMoving, 14));
       // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más). Cargado, algo achaparrado.
       const impHovered = hoverUnit?.kind === 'imp' && hoverUnit.id === imp.id && !imp.held;
       const impScale = impHovered ? 1.7 : 1;
@@ -340,6 +367,7 @@ export class EntitiesView {
         // Con sus materiales (son suyos), salvo el del oro, que es compartido: ese se suelta antes.
         m.gold.dispose();
         m.body.dispose(false, true);
+        m.rig.skeleton.dispose();
         this.imps.delete(id);
       }
     }
@@ -433,12 +461,13 @@ export class EntitiesView {
       },
       this.scene,
     );
-    const { body, glowMat } = this.buildModel(
+    const { body, glowMat, rig } = this.buildModel(
       `creature${id}`,
       capsule,
       look.color,
       creatureParts(type),
       owner,
+      look,
     );
     // Disco del color del jugador bajo los pies: distingue a los tuyos de los del rival.
     const ring = CreateDisc(
@@ -492,6 +521,7 @@ export class EntitiesView {
       height: look.height,
       glowMat,
       heading: 0,
+      rig: rig as ModelRig,
     };
   }
 
@@ -567,10 +597,15 @@ export class EntitiesView {
         );
         m.body.rotation.z = pose.roll;
         m.body.rotation.x = pose.lean;
-        m.body.rotation.y = m.heading + pose.yaw;
+        // Mirar alrededor lo hace la cabeza (limbPose), no todo el cuerpo.
+        m.body.rotation.y = m.heading;
         // Más baja si se encoge (dormida) para no flotar, y más alta si salta.
         m.body.position.y += m.height * ((pose.sy - 1) / 2 + pose.lift);
       }
+      // Brazos, pies y cabeza según lo que hace (en el mismo paso que el bote al andar).
+      const moving = !c.held && Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4;
+      const limbs: LimbActivity = c.held ? 'held' : downed ? 'downed' : creatureActivity(c, moving);
+      applyLimbPose(m.rig, limbPose(timeSeconds, c.id + Math.PI / 2, limbs, moving, 10));
       m.stars.setEnabled(downed && m.body.isEnabled());
       if (downed) {
         m.stars.position.set(

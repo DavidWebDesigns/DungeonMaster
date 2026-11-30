@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  limbPose,
   activityPose,
   AnimBoard,
   ANIM_SECONDS,
@@ -151,5 +152,70 @@ describe('activityPose: cada actividad con su postura', () => {
     expect(sampleAnim('spawn', 0).sy).toBeLessThan(0.3);
     expect(sampleAnim('spawn', 0.16).sy).toBeGreaterThan(1.2);
     expect(sampleAnim('spawn', 0.5)).toEqual({ sx: 1, sy: 1, glow: 0 });
+  });
+});
+
+describe('limbPose: brazos, pies y cabeza', () => {
+  const all = (p: ReturnType<typeof limbPose>) => [p.head, p.armL, p.armR, p.legL, p.legR].flat();
+
+  it('es pura y siempre da números finitos', () => {
+    for (const a of [
+      'idle',
+      'walk',
+      'fight',
+      'eat',
+      'sleep',
+      'train',
+      'cheer',
+      'work',
+      'carry',
+      'held',
+      'downed',
+    ] as const)
+      for (const t of [0, 0.3, 1.7, 12.4]) {
+        expect(limbPose(t, 2, a)).toEqual(limbPose(t, 2, a));
+        expect(all(limbPose(t, 2, a)).every(Number.isFinite), a).toBe(true);
+      }
+  });
+
+  it('al andar, los pies se alternan y cada brazo va al revés que su pie', () => {
+    const p = limbPose(0, Math.PI / 2, 'walk');
+    expect(p.legL[0]).toBeLessThan(-0.3);
+    expect(p.legR[0]).toBeCloseTo(-p.legL[0]);
+    expect(p.armL[0]).toBeGreaterThan(0.3);
+    expect(p.armR[0]).toBeLessThan(-0.3);
+    // Medio paso después, al revés.
+    const q = limbPose(Math.PI / 10, Math.PI / 2, 'walk');
+    expect(q.legL[0]).toBeGreaterThan(0.3);
+  });
+
+  it('quieta no mueve los pies; cargando oro anda con los brazos en alto', () => {
+    expect(limbPose(1, 0, 'idle').legL[0]).toBe(0);
+    const c = limbPose(0, Math.PI / 2, 'carry', true, 14);
+    expect(c.armL[0]).toBeLessThan(-2.5);
+    expect(c.armR[0]).toBeLessThan(-2.5);
+    expect(Math.abs(c.legL[0])).toBeGreaterThan(0.3);
+  });
+
+  it('peleando, el brazo derecho se alza atrás y descarga el golpe hacia delante', () => {
+    const angles = Array.from({ length: 64 }, (_, i) => limbPose(i / 40, 0, 'fight').armR[0]);
+    expect(Math.min(...angles)).toBeLessThan(-2);
+    expect(Math.max(...angles)).toBeGreaterThan(-0.6);
+  });
+
+  it('celebrando levanta los dos brazos; durmiendo cuelga la cabeza; derrotada se despatarra', () => {
+    const c = limbPose(1, 0, 'cheer');
+    expect(c.armL[0]).toBeLessThan(-2.5);
+    expect(c.armR[0]).toBeLessThan(-2.5);
+    expect(limbPose(1, 0, 'sleep').head[0]).toBeGreaterThan(0.3);
+    const d = limbPose(1, 0, 'downed');
+    expect(d.armR[2]).toBeGreaterThan(1);
+    expect(d.armL[2]).toBeLessThan(-1);
+  });
+
+  it('quieta mira a un lado y a otro a ratos con la cabeza', () => {
+    const yaws = Array.from({ length: 400 }, (_, i) => limbPose(i * 0.1, 0.4, 'idle').head[1]);
+    expect(Math.max(...yaws.map(Math.abs))).toBeGreaterThan(0.3);
+    expect(yaws.filter((y) => Math.abs(y) < 0.02).length).toBeGreaterThan(40);
   });
 });

@@ -11,8 +11,68 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Mesh as BabylonMesh, type Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { Skeleton } from '@babylonjs/core/Bones/skeleton';
+import { Bone } from '@babylonjs/core/Bones/bone';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { playerColor, type RGB } from './palette';
-import { shadeByHeight, type ModelPart } from './models';
+import {
+  BONES,
+  boneOf,
+  headWeight,
+  shadeByHeight,
+  type BoneName,
+  type ModelPart,
+  type Rig,
+} from './models';
+import type { CreatureLook } from './creatureStyle';
+import type { LimbPose } from '../feel/anim';
+
+/** Pinta los pesos de piel de una malla: toda en el hueso `bone`, o (cápsula) mezclando cuerpo y cabeza por altura. */
+function skin(mesh: Mesh, bone: number | Rig): void {
+  const n = mesh.getTotalVertices();
+  const idx = new Float32Array(n * 4);
+  const w = new Float32Array(n * 4);
+  const pos = typeof bone === 'number' ? null : mesh.getVerticesData(VertexBuffer.PositionKind);
+  for (let i = 0; i < n; i++) {
+    if (typeof bone === 'number') {
+      idx[i * 4] = bone;
+      w[i * 4] = 1;
+    } else {
+      const k = headWeight((pos?.[i * 3 + 1] as number | undefined) ?? 0, bone);
+      idx[i * 4] = 0;
+      idx[i * 4 + 1] = BONES.indexOf('head');
+      w[i * 4] = 1 - k;
+      w[i * 4 + 1] = k;
+    }
+  }
+  mesh.setVerticesData(VertexBuffer.MatricesIndicesKind, idx, false, 4);
+  mesh.setVerticesData(VertexBuffer.MatricesWeightsKind, w, false, 4);
+}
+
+/** Esqueleto animable de un modelo: un hueso por articulación, en reposo en su punto de giro. */
+export interface ModelRig {
+  skeleton: Skeleton;
+  bones: Record<BoneName, Bone>;
+  rig: Rig;
+}
+
+const ONE = new Vector3(1, 1, 1);
+const tmpQ = new Quaternion();
+const tmpV = new Vector3();
+
+/** Pone el esqueleto en una postura (giros por hueso, alrededor de su punto de giro). */
+export function applyLimbPose(m: ModelRig, pose: LimbPose): void {
+  for (const name of BONES) {
+    if (name === 'root') continue;
+    const b = m.bones[name];
+    const [x, y, z] = pose[name];
+    const p = m.rig.pivots[name];
+    Quaternion.RotationYawPitchRollToRef(y, x, z, tmpQ);
+    tmpV.set(p[0], p[1], p[2]);
+    Matrix.ComposeToRef(ONE, tmpQ, tmpV, b.getLocalMatrix());
+    b.markAsDirty();
+  }
+}
 
 /** Pinta toda una malla de un color con colores por vértice (para juntar piezas de colores en una sola malla). */
 export function paint(mesh: Mesh, c: RGB): void {
@@ -73,12 +133,19 @@ export function buildModelMesh(
   coreColor: RGB,
   parts: readonly ModelPart[],
   owner: number,
-): { body: Mesh; mat: StandardMaterial; glowMat: StandardMaterial | null } {
+  rigged?: { rig: Rig; look: CreatureLook },
+): {
+  body: Mesh;
+  mat: StandardMaterial;
+  glowMat: StandardMaterial | null;
+  rig: ModelRig | null;
+} {
   const plain: Mesh[] = [];
   const glowing: Mesh[] = [];
   if (core) {
     core.computeWorldMatrix(true);
     paint(core, coreColor);
+    if (rigged) skin(core, rigged.rig);
     plain.push(core);
   }
   parts.forEach((p, i) => {
@@ -87,6 +154,7 @@ export function buildModelMesh(
       mesh,
       p.color === 'body' ? coreColor : p.color === 'owner' ? playerColor(owner) : p.color,
     );
+    if (rigged) skin(mesh, BONES.indexOf(boneOf(p, rigged.rig, rigged.look)));
     ((p.glow ?? 0) > 0 ? glowing : plain).push(mesh);
   });
   const body = BabylonMesh.MergeMeshes(plain, true, true) as Mesh;
@@ -118,5 +186,19 @@ export function buildModelMesh(
     glow.parent = body;
     glow.isPickable = false;
   }
-  return { body, mat, glowMat };
+  let rig: ModelRig | null = null;
+  if (rigged) {
+    const skeleton = new Skeleton(`${name}Skel`, `${name}Skel`, scene);
+    const root = new Bone('root', skeleton, null, Matrix.Identity());
+    const bones = { root } as Record<BoneName, Bone>;
+    for (const b of BONES) {
+      if (b === 'root') continue;
+      const [x, y, z] = rigged.rig.pivots[b];
+      bones[b] = new Bone(b, skeleton, root, Matrix.Translation(x, y, z));
+    }
+    body.skeleton = skeleton;
+    for (const child of body.getChildMeshes(true)) (child as Mesh).skeleton = skeleton;
+    rig = { skeleton, bones, rig: rigged.rig };
+  }
+  return { body, mat, glowMat, rig };
 }
