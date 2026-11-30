@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from './applyCommand';
 import { tileIndex } from './grid';
-import { dropImp, resetImp } from './imps';
+import { dropImp, resetImp, wakeImp } from './imps';
 import { rulesOf } from './rules';
+import type { Imp } from './types';
 import { step } from './step';
 import { matchAtCorner0, pt, row, run } from './testUtils';
 
@@ -170,5 +171,51 @@ describe('Imp soltado: la tarea más cercana es la más cercana andando', () => 
     const imp2 = state.imps.filter((i) => i.owner === 1)[1]!;
     dropImp(state, rulesOf(data), imp2, tileIndex(state, 5, 9));
     expect(state.tasks.find((t) => t.id === imp2.taskId)!.tile).toBe(tileIndex(state, 4, 11));
+  });
+
+  it('soltado, le quita la tarea más cercana a otro Imp que aún va de camino desde más lejos', () => {
+    const { state, data } = matchAtCorner0();
+    applyCommand(state, data, 1, { type: 'dig', tiles: [pt(11, 4)] });
+    applyCommand(state, data, 1, { type: 'dig', tiles: [pt(4, 11)] });
+    free(state, data);
+    const [imp, other] = state.imps.filter((i) => i.owner === 1) as [Imp, Imp];
+    const near = state.tasks.find((t) => t.tile === tileIndex(state, 11, 4))!;
+    // El otro Imp va a por ella desde la otra punta de la base.
+    near.reservedBy = other.id;
+    Object.assign(other, { taskId: near.id, goal: 'task', mode: 'moving', x: 4.5, y: 9.5 });
+    dropImp(state, rulesOf(data), imp, tileIndex(state, 9, 6));
+    expect(imp.taskId).toBe(near.id);
+    expect(near.reservedBy).toBe(imp.id);
+    expect(other.taskId).toBe(0);
+  });
+
+  it('pero no se la quita si el otro ya está trabajándola', () => {
+    const { state, data } = matchAtCorner0();
+    applyCommand(state, data, 1, { type: 'dig', tiles: [pt(11, 4)] });
+    applyCommand(state, data, 1, { type: 'dig', tiles: [pt(4, 11)] });
+    free(state, data);
+    const [imp, other] = state.imps.filter((i) => i.owner === 1) as [Imp, Imp];
+    const near = state.tasks.find((t) => t.tile === tileIndex(state, 11, 4))!;
+    near.reservedBy = other.id;
+    Object.assign(other, { taskId: near.id, goal: 'task', mode: 'working', x: 10.5, y: 4.5 });
+    dropImp(state, rulesOf(data), imp, tileIndex(state, 9, 6));
+    expect(state.tasks.find((t) => t.id === imp.taskId)!.tile).toBe(tileIndex(state, 4, 11));
+    expect(other.taskId).toBe(near.id);
+  });
+
+  it('abofeteado, va a lo más cercano aunque otra tarea tenga más prioridad o esté lejos', () => {
+    const { state, data } = matchAtCorner0();
+    applyCommand(state, data, 1, { type: 'dig', tiles: [pt(4, 11)] });
+    applyCommand(state, data, 1, { type: 'reinforce', tiles: [pt(11, 3)] });
+    free(state, data);
+    const imp = state.imps.find((i) => i.owner === 1)!;
+    Object.assign(imp, { x: 10.5, y: 3.5 });
+    wakeImp(state, rulesOf(data), imp);
+    expect(state.tasks.find((t) => t.id === imp.taskId)!.kind).toBe('reinforce');
+    // Sin nada cerca, la única tarea, aunque quede a más de 5 tiles.
+    resetImp(state, imp);
+    state.tasks = state.tasks.filter((t) => t.kind !== 'reinforce');
+    wakeImp(state, rulesOf(data), imp);
+    expect(state.tasks.find((t) => t.id === imp.taskId)!.tile).toBe(tileIndex(state, 4, 11));
   });
 });

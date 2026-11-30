@@ -115,9 +115,9 @@ export const isLoafing = (state: MatchState, imp: Imp): boolean => imp.loafUntil
 
 /**
  * Una bofetada despierta al Imp y le borra el objetivo: deja lo que hacía (holgazanear, pasear o una tarea, que pierde
- * lo trabajado) y va directo a la tarea pendiente de más prioridad a `slap.taskRadiusTiles` o menos (10 tiles de
- * diámetro) y, entre las de igual prioridad, a la más cercana por camino. Si no hay ninguna cerca, queda libre y
- * elige como siempre. Si lleva oro o un cuerpo en brazos no lo suelta: termina esa entrega (solo va más rápido).
+ * lo trabajado) y va directo al objetivo más cercano por camino (ver `nearestObjective`), sea cual sea su prioridad.
+ * Si no hay ninguno, queda libre y elige como siempre. Si lleva oro o un cuerpo en brazos no lo suelta: termina esa
+ * entrega (solo va más rápido), salvo que tenga un cuerpo cerca, que recoge antes.
  */
 export function wakeImp(state: MatchState, rules: Rules, imp: Imp): void {
   if (imp.held || imp.goal === 'carry') return;
@@ -125,22 +125,86 @@ export function wakeImp(state: MatchState, rules: Rules, imp: Imp): void {
   imp.loafTile = -1;
   imp.restUntil = 0;
   const here = tileOfPosition(state, imp.x, imp.y);
-  const radius = rules.data.global.slap.taskRadiusTiles;
-  // Un cuerpo cerca (una criatura derrotada o un cadáver) va antes que todo, aunque lleve oro (lo entrega después)
-  // y aunque otro Imp más lejos ya fuera a por él.
-  const body = nearestBodyTask(state, rules, imp, here, radius);
-  if (body) {
-    takeBodyTask(state, imp, body);
+  // Con oro encima sigue llevándolo a la Tesorería, salvo que haya un cuerpo cerca (lo entrega después).
+  if (imp.carry > 0 || imp.goal === 'haul') {
+    const body = nearestBodyTask(state, rules, imp, here, rules.data.global.slap.taskRadiusTiles);
+    if (body) takeBodyTask(state, imp, body);
     return;
   }
-  // Con oro encima sigue llevándolo a la Tesorería.
-  if (imp.carry > 0 || imp.goal === 'haul') return;
-  // La tarea que tenía vuelve a estar libre para que entre en la elección (si sigue siendo la mejor, la retoma).
+  // La tarea que tenía vuelve a estar libre para que entre en la elección (si sigue siendo la más cercana, la retoma).
   const current = imp.taskId ? getTask(state, imp.taskId) : undefined;
   if (current && current.reservedBy === imp.id) current.reservedBy = 0;
-  const best = nearestTaskByWalk(state, rules, imp, here, true, radius);
+  const best = nearestObjective(state, rules, imp, here);
   resetImp(state, imp);
-  if (best) startTask(imp, best);
+  if (best) takeTask(state, imp, best);
+}
+
+/**
+ * El objetivo más cercano por camino desde `from` para un Imp recién soltado o abofeteado, sin mirar prioridades:
+ * cualquier tarea suya libre (excavar, minar, reclamar, reforzar, trampas) o un cuerpo a `slap.taskRadiusTiles` o
+ * menos. También vale una que ya tenga otro Imp si ese aún no ha empezado a trabajarla y está más lejos de ella
+ * (en línea recta) que este por camino: se la quita. A igual distancia gana el cuerpo, luego la de mejor prioridad y
+ * luego la de menor id. Ignora las que no tienen camino y las de minar sin sitio en la Tesorería.
+ */
+export function nearestObjective(
+  state: MatchState,
+  rules: Rules,
+  imp: Imp,
+  from: number,
+): Task | undefined {
+  const player = state.players.find((p) => p.id === imp.owner);
+  if (!player) return undefined;
+  const hasRoom = goldRoom(state, rules, player) > EPS;
+  const bodyRadius = rules.data.global.slap.taskRadiusTiles;
+  const fx = from % state.width;
+  const fy = Math.floor(from / state.width);
+  const dist = walkDistances(state, rules, from, imp.owner);
+  let best: Task | undefined;
+  let bestKey: [number, number, number, number] | undefined;
+  for (const t of state.tasks) {
+    if (t.owner !== imp.owner || t.blockedVersion === state.mapVersion) continue;
+    const body = t.kind === 'rescue' || t.kind === 'bury';
+    if (!body && isMining(state, rules, t) && !hasRoom) continue;
+    const tx = t.tile % state.width;
+    const ty = Math.floor(t.tile / state.width);
+    if (body && Math.hypot(tx - fx, ty - fy) > bodyRadius + EPS) continue;
+    const work = body ? [t.tile] : workTiles(state, rules, t);
+    if (work.length === 0) continue;
+    const d = Math.min(...work.map((w) => dist[w] as number));
+    if (!Number.isFinite(d)) continue;
+    if (t.reservedBy !== 0 && t.reservedBy !== imp.id) {
+      const other = state.imps.find((i) => i.id === t.reservedBy);
+      if (other) {
+        if (other.mode === 'working' || other.goal === 'carry') continue;
+        if (Math.hypot(other.x - (tx + 0.5), other.y - (ty + 0.5)) <= d) continue;
+      }
+    }
+    const key: [number, number, number, number] = [d, body ? 0 : 1, taskPriority(t, state), t.id];
+    let better = !bestKey;
+    for (let k = 0; !better && bestKey && k < 4; k++) {
+      if (key[k]! < bestKey[k]!) better = true;
+      else if (key[k]! > bestKey[k]!) break;
+    }
+    if (better) {
+      best = t;
+      bestKey = key;
+    }
+  }
+  return best;
+}
+
+/** Empieza una tarea; si la tenía otro Imp, este la deja y elige otra. */
+function takeTask(state: MatchState, imp: Imp, task: Task): void {
+  if (task.kind === 'rescue' || task.kind === 'bury') {
+    takeBodyTask(state, imp, task);
+    return;
+  }
+  if (task.reservedBy !== 0 && task.reservedBy !== imp.id) {
+    const other = state.imps.find((i) => i.id === task.reservedBy);
+    task.reservedBy = 0;
+    if (other) resetImp(state, other);
+  }
+  startTask(imp, task);
 }
 
 /**
@@ -671,9 +735,9 @@ export function updateImps(
 }
 
 /**
- * Suelta un Imp de la mano en un tile: va a la tarea marcada más cercana a ese tile (excavar, minar, reclamar,
- * reforzar o construir una trampa), sin importar su prioridad habitual. Si lleva oro, primero lo entrega, y si no hay
- * tareas, sigue su vida normal desde ahí (por ejemplo reclamando suelo cercano sin dueño).
+ * Suelta un Imp de la mano en un tile: va al objetivo más cercano por camino a ese tile (`nearestObjective`: una
+ * tarea marcada o un cuerpo), sin importar su prioridad habitual. Si lleva oro, primero lo entrega (salvo que tenga un
+ * cuerpo cerca), y si no hay nada, sigue su vida normal desde ahí (por ejemplo reclamando suelo cercano sin dueño).
  */
 export function dropImp(state: MatchState, rules: Rules, imp: Imp, tile: number): void {
   imp.held = false;
@@ -683,15 +747,14 @@ export function dropImp(state: MatchState, rules: Rules, imp: Imp, tile: number)
   imp.loafUntil = 0;
   imp.loafTile = -1;
   resetImp(state, imp);
-  // Soltado junto a un cuerpo (criatura derrotada o cadáver): va a por él, aunque lleve oro.
-  const body = nearestBodyTask(state, rules, imp, tile, rules.data.global.slap.taskRadiusTiles);
-  if (body) {
-    takeBodyTask(state, imp, body);
+  if (imp.carry > 0) {
+    // Con oro, solo un cuerpo cercano le hace desviarse (va a por él y entrega el oro después).
+    const body = nearestBodyTask(state, rules, imp, tile, rules.data.global.slap.taskRadiusTiles);
+    if (body) takeBodyTask(state, imp, body);
     return;
   }
-  if (imp.carry > 0) return;
-  const best = nearestTaskByWalk(state, rules, imp, tile);
-  if (best) startTask(imp, best);
+  const best = nearestObjective(state, rules, imp, tile);
+  if (best) takeTask(state, imp, best);
 }
 
 /**
