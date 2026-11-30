@@ -126,13 +126,11 @@ describe('el bot', () => {
       const rooms = r.state.rooms.filter((x) => x.owner === p.id);
       const types = rooms.map((x) => x.type);
       expect(types).toContain('workshop');
-      expect(
-        Math.max(
-          ...rooms
-            .filter((x) => x.type !== 'heart' && x.type !== 'portal' && x.type !== 'treasury')
-            .map((x) => x.tiles.length),
-        ),
-      ).toBeGreaterThanOrEqual(10);
+      // Las salas crecen más allá de las cuatro de 3×3 del principio (36 tiles): cuenta el total, no una sala concreta.
+      const built = rooms
+        .filter((x) => x.type !== 'heart' && x.type !== 'portal' && x.type !== 'treasury')
+        .reduce((n, x) => n + x.tiles.length, 0);
+      expect(built).toBeGreaterThanOrEqual(45);
       const defenses = r.state.traps.filter((t) => t.owner === p.id);
       expect(defenses.length).toBeGreaterThanOrEqual(3);
       expect(defenses.some((t) => t.type === 'basicDoor' || t.type === 'reinforcedDoor')).toBe(
