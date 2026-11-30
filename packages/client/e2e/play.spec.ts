@@ -217,7 +217,9 @@ test('sin errores en consola', async ({ page }) => {
   page.on('pageerror', (e) => errors.push(String(e)));
   // Se espera a que el juego esté montado, no al evento «load» (en la tanda completa, con la máquina cargada, tardaba
   // más de 90 s en llegar aunque el juego ya funcionaba).
-  await page.reload({ waitUntil: 'domcontentloaded' });
+  // Se vuelve a abrir la página (no `reload`: en la tanda completa la recarga no llegaba a darse por terminada aunque el
+  // juego ya estaba en marcha) y se espera a que el juego esté montado.
+  await page.goto('/?mode=solo', { waitUntil: 'commit' });
   await page.waitForFunction(
     () => (window as unknown as { __dm?: unknown }).__dm !== undefined,
     undefined,

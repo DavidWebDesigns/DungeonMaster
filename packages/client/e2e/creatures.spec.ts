@@ -152,6 +152,8 @@ test('B abofetea a la criatura bajo el cursor y baja su ánimo', async ({ page }
   await page.mouse.move(at!.x, at!.y);
   await page.waitForTimeout(100);
   await page.keyboard.press('b');
+  // Sale un número flotante con el bono (dura alrededor de un segundo: se mira antes de adelantar el tiempo).
+  await expect(page.locator('.floater')).toContainText('+25% velocidad');
   await advance(page, 1);
   // La bofetada da +25 % de velocidad de trabajo durante 10 s (el ánimo sube solo con el tiempo, así que no se compara).
   const slapped = await page.evaluate(() => {
@@ -159,8 +161,6 @@ test('B abofetea a la criatura bajo el cursor y baja su ánimo', async ({ page }
     return st.creatures[0]!.slapUntil > st.tick;
   });
   expect(slapped).toBe(true);
-  // Y sale un número flotante con el bono.
-  await expect(page.locator('.floater')).toContainText('+25% velocidad');
 });
 
 test('la mira de la lista centra la cámara en la criatura', async ({ page }) => {
