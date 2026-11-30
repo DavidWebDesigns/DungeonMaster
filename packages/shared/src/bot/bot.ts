@@ -4,12 +4,15 @@
  * el terreno que ya vio y las entidades dentro de su niebla de guerra.
  *
  *  1. Excavar hacia las vetas cercanas y minar.
- *  2. Tesorería extra si se llena; luego Guarida, Criadero, Sala de entrenamiento y Biblioteca (3×3).
- *  3. Mantener 6 a 8 Imps.
- *  4. Excavar hacia la mina central y hacia el enemigo.
- *  5. Con 8 o más criaturas de nivel 3 o más: Llamada a las armas sobre lo más débil que se vea y soltar
- *     criaturas cerca del Corazón enemigo.
- *  6. Curar criaturas por debajo del 40 % de vida si hay maná.
+ *  2. Tesorería extra si se llena; luego Guarida, Criadero, Sala de entrenamiento y Biblioteca (3×3), y después las
+ *     que piden otras (Taller, Cámara de tortura, Cementerio, Casino, Templo) en cuanto se pueden.
+ *  3. Con la base montada, hacer crecer las salas tile a tile hasta su nivel máximo (Guarida y entrenamiento primero).
+ *  4. Mantener 6 a 8 Imps.
+ *  5. Defender: trampas, puertas y algún muro en la frontera de su territorio que da al enemigo.
+ *  6. Excavar hacia la mina central y hacia el enemigo.
+ *  7. Con 8 o más criaturas de nivel 3 o más: Llamada a las armas sobre lo más débil que se vea y soltar
+ *     criaturas cerca del Corazón enemigo. Si la pelea va mal, Retirada y espera a recuperarse.
+ *  8. Curar criaturas por debajo del 40 % de vida si hay maná.
  */
 import type { DataSet } from '../data';
 import { previewCommand } from '../sim/applyCommand';
@@ -38,6 +41,8 @@ export interface BotMemory {
   rng: number;
   lastRoomTry: number;
   enemy: number;
+  /** Tras una Retirada, no vuelve a atacar hasta este tick (las partidas guardadas antes no lo tienen). */
+  regroupUntil?: number;
 }
 
 export interface BotOptions {
@@ -54,6 +59,23 @@ export interface BotOptions {
 }
 
 const ROOM_ORDER = ['lair', 'hatchery', 'trainingRoom', 'library'] as const;
+/** Salas que se añaden después, en este orden, cuando se cumplen sus requisitos y sobra oro. */
+const LATER_ROOMS = ['workshop', 'tortureChamber', 'graveyard', 'casino', 'temple'] as const;
+/** Qué salas hace crecer hasta su nivel máximo, por orden de preferencia. */
+const GROW_ORDER = [
+  'lair',
+  'trainingRoom',
+  'library',
+  'hatchery',
+  'workshop',
+  'temple',
+  'casino',
+  'graveyard',
+] as const;
+/** Oro que deja sin tocar al hacer crecer salas o poner defensas (lo básico va antes). */
+const GROW_RESERVE = 1200;
+/** Cuántas defensas (trampas, puertas y muros) pone como mucho. */
+const MAX_DEFENSES = 10;
 /** Se construye siempre al menos de 3×3 (la Guarida mínima es 2×2, pero 3×3 da 9 camas). */
 /** Tamaños que prueba el bot al construir una sala, del más grande al más pequeño (el tile n de una sala cuesta +20 %). */
 const ROOM_SIZES: ReadonlyArray<{ w: number; h: number }> = [
@@ -161,6 +183,13 @@ export function createBot(
     ) {
       next = 'lair';
     }
+    // Después, las salas que piden otras, en cuanto se pueden (la vista previa dice si cumple los requisitos).
+    if (!next && ROOM_ORDER.every((r) => roomCount(state, r) > 0))
+      next = LATER_ROOMS.find(
+        (r) =>
+          roomCount(state, r) === 0 &&
+          (rules.roomDefs[r]?.requiresRooms ?? []).every((q) => roomCount(state, q) > 0),
+      );
     if (!next) return;
     const def = rules.roomDefs[next];
     if (!def) return;
@@ -181,6 +210,121 @@ export function createBot(
         return;
       }
     }
+  }
+
+  /**
+   * Hace crecer una sala hacia su nivel máximo: construye un tile de su tipo pegado a ella (las salas iguales que se
+   * tocan se unen). Una sala por decisión, la primera de GROW_ORDER que aún no llega al máximo y tiene hueco al lado.
+   */
+  function planGrowth(state: MatchState, data: DataSet, p: PlayerState, out: Command[]): void {
+    if (!ROOM_ORDER.every((r) => roomCount(state, r) > 0)) return;
+    if (p.gold < GROW_RESERVE + RESERVE_GOLD) return;
+    if (state.tick - mem.lastRoomTry < 30) return;
+    const rules = rulesOf(data);
+    for (const type of GROW_ORDER) {
+      const max = rules.roomDefs[type]?.maxTiles ?? 0;
+      for (const room of state.rooms) {
+        if (room.owner !== playerId || room.type !== type || room.tiles.length >= max) continue;
+        const tried = new Set<number>();
+        for (const t of room.tiles) {
+          for (const n of [t - 1, t + 1, t - state.width, t + state.width]) {
+            if (n < 0 || n >= state.terrain.length || tried.has(n)) continue;
+            // Sin saltar de fila al mirar a izquierda y derecha.
+            if (Math.abs(tileX(state, n) - tileX(state, t)) > 1) continue;
+            tried.add(n);
+            if (state.owner[n] !== playerId || state.roomAt[n] !== 0) continue;
+            const rect = { x: tileX(state, n), y: tileY(state, n), w: 1, h: 1 };
+            const res = previewCommand(state, data, playerId, {
+              type: 'buildRoom',
+              room: type,
+              rect,
+            });
+            if (res.ok && (res.cost ?? 0) <= p.gold - GROW_RESERVE) {
+              mem.lastRoomTry = state.tick;
+              out.push({ type: 'buildRoom', room: type, rect });
+              return;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Defensas: en la frontera de su territorio (suelo propio sin sala que toca algo que no es suyo), del lado del
+   * enemigo, pone trampas y, de vez en cuando, una puerta o un muro de piedra. Pocas y de una en una.
+   */
+  function planDefense(state: MatchState, data: DataSet, p: PlayerState, out: Command[]): void {
+    if (p.gold < GROW_RESERVE + RESERVE_GOLD) return;
+    const mine = state.traps.filter((t) => t.owner === playerId).length;
+    // Más defensas cuanto más avanza la partida (una cada 2 minutos), hasta el tope.
+    const allowed = Math.min(MAX_DEFENSES, 1 + Math.floor(state.tick / 1200));
+    if (mine >= allowed) return;
+    const rules = rulesOf(data);
+    const enemy = nearestEnemyBase(state, data);
+    const gx = enemy ? enemy.x + enemy.w / 2 : state.width / 2;
+    const gy = enemy ? enemy.y + enemy.h / 2 : state.height / 2;
+    const trapped = new Set(state.traps.map((t) => t.tile));
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < state.terrain.length; i++) {
+      if (state.owner[i] !== playerId || state.roomAt[i] !== 0 || trapped.has(i)) continue;
+      if (!rules.walkable[state.terrain[i] as number]) continue;
+      const x = tileX(state, i);
+      const frontier = [i - 1, i + 1, i - state.width, i + state.width].some(
+        (n) =>
+          n >= 0 &&
+          n < state.terrain.length &&
+          Math.abs(tileX(state, n) - x) <= 1 &&
+          rules.walkable[state.terrain[n] as number] &&
+          state.owner[n] !== playerId,
+      );
+      if (!frontier) continue;
+      const d = Math.abs(x - gx) + Math.abs(tileY(state, i) - gy);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best < 0) return;
+    const tile = { x: tileX(state, best), y: tileY(state, best) };
+    // Cada tercera defensa, una puerta (deja pasar a las suyas); el resto, la mejor trampa que pueda pagar.
+    const wantDoor = mine % 3 === 2;
+    const options = rules.data.traps
+      .filter((d) => (wantDoor ? d.family === 'door' && !d.sealed : d.family !== 'door'))
+      .sort((a, b) => b.goldCost - a.goldCost);
+    for (const d of options) {
+      if (d.goldCost > p.gold - GROW_RESERVE) continue;
+      const cmd: Command = { type: 'buildTrap', trap: d.id, tile };
+      if (previewCommand(state, data, playerId, cmd).ok) {
+        out.push(cmd);
+        return;
+      }
+    }
+  }
+
+  /**
+   * Si sus criaturas que pelean van perdiendo (la mitad o más por debajo del 35 % de vida), las retira al Corazón y
+   * no vuelve a atacar hasta que se recuperen un poco.
+   */
+  function planRetreat(state: MatchState, data: DataSet, p: PlayerState, out: Command[]): boolean {
+    const rules = rulesOf(data);
+    const spell = rules.spells['retreat'];
+    if (!spell || p.mana < spell.mana || state.tick < (p.cooldowns['retreat'] ?? 0)) return false;
+    const fighting = state.creatures.filter(
+      (c) => c.owner === playerId && !c.held && c.downedUntil === 0 && isInCombat(state, rules, c),
+    );
+    if (fighting.length < 3) return false;
+    const weak = fighting.filter((c) => c.hp < creatureMaxHp(rules, c) * 0.35);
+    if (weak.length * 2 < fighting.length) return false;
+    // En el centro de las que pelean (el círculo de la Retirada las recoge).
+    const cx = Math.floor(fighting.reduce((n, c) => n + c.x, 0) / fighting.length);
+    const cy = Math.floor(fighting.reduce((n, c) => n + c.y, 0) / fighting.length);
+    const cmd: Command = { type: 'castSpell', spell: 'retreat', target: { x: cx, y: cy } };
+    if (!previewCommand(state, data, playerId, cmd).ok) return false;
+    out.push(cmd);
+    mem.regroupUntil = state.tick + 60 * data.global.tickRate;
+    return true;
   }
 
   function planImps(state: MatchState, data: DataSet, p: PlayerState, out: Command[]): void {
@@ -368,7 +512,7 @@ export function createBot(
     const strong = army.filter((c) => c.level >= 3).length;
     const ready =
       strong >= opts.attackArmy || (state.tick >= opts.attackAfterTicks && army.length >= 4);
-    if (!ready) return;
+    if (!ready || state.tick < (mem.regroupUntil ?? 0)) return;
     const vis = visibleMask(state, rules, playerId);
     // Sin enemigos a la vista, avanza: marca el tile visible más cercano a la base enemiga, y al llegar
     // las criaturas ven más lejos y encuentran por dónde seguir.
@@ -444,9 +588,11 @@ export function createBot(
       if (nextFloat(mem) < opts.mistakeChance) return [];
       const out: Command[] = [];
       planHeal(state, data, p, out);
-      planAttack(state, data, p, out);
+      if (!planRetreat(state, data, p, out)) planAttack(state, data, p, out);
       planImps(state, data, p, out);
       planRooms(state, data, p, out);
+      planGrowth(state, data, p, out);
+      planDefense(state, data, p, out);
       planDigging(state, data, p, out);
       return out.slice(0, 12);
     },

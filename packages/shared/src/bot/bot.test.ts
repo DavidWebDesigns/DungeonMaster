@@ -4,6 +4,8 @@ import { replay } from '../sim/replay';
 import { createMatch } from '../sim/createMatch';
 import { loadData } from '../sim/testUtils';
 import { createBot } from './bot';
+import { newCreature } from '../sim/portal';
+import { rulesOf } from '../sim/rules';
 import { planDig } from './knowledge';
 import { playBotMatch } from './match';
 
@@ -114,4 +116,55 @@ describe('el bot', () => {
     },
     SLOW,
   );
+
+  it(
+    'con la base montada hace crecer salas, construye las que piden otras y pone defensas en su frontera',
+    () => {
+      const r = playBotMatch(data, { players: 2, seed: 11, maxTicks: 12000 });
+      expect(r.rejected).toEqual({});
+      const p = r.state.players[0]!;
+      const rooms = r.state.rooms.filter((x) => x.owner === p.id);
+      const types = rooms.map((x) => x.type);
+      expect(types).toContain('workshop');
+      expect(
+        Math.max(
+          ...rooms
+            .filter((x) => x.type !== 'heart' && x.type !== 'portal' && x.type !== 'treasury')
+            .map((x) => x.tiles.length),
+        ),
+      ).toBeGreaterThanOrEqual(10);
+      const defenses = r.state.traps.filter((t) => t.owner === p.id);
+      expect(defenses.length).toBeGreaterThanOrEqual(3);
+      expect(defenses.some((t) => t.type === 'basicDoor' || t.type === 'reinforcedDoor')).toBe(
+        true,
+      );
+    },
+    SLOW,
+  );
+
+  it('si sus criaturas en combate van perdiendo, lanza Retirada sobre ellas y deja de atacar un rato', () => {
+    const state = createMatch({ playerCount: 2 }, data, 3);
+    const p = state.players[0]!;
+    p.mana = 1500;
+    const heart = state.rooms.find((r) => r.owner === 1 && r.type === 'heart')!;
+    const t = heart.tiles[0]!;
+    const x = (t % state.width) + 0.5;
+    const y = Math.floor(t / state.width) - 1.5;
+    for (let k = 0; k < 4; k++) {
+      const c = newCreature(
+        state,
+        rulesOf(data),
+        1,
+        'goblin',
+        Math.floor(y) * state.width + Math.floor(x),
+      );
+      c.hp = 5;
+      c.goal = 'combat';
+      state.creatures.push(c);
+    }
+    const bot = createBot(1, 7, { thinkEveryTicks: 1, mistakeChance: 0 });
+    const cmds = bot.act(state, data);
+    expect(cmds.some((c) => c.type === 'castSpell' && c.spell === 'retreat')).toBe(true);
+    expect(bot.memory().regroupUntil).toBeGreaterThan(state.tick);
+  });
 });
