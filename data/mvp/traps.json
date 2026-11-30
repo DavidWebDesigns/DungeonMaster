@@ -10,6 +10,7 @@
     "trigger": "step",
     "triggerRadius": 0.6,
     "cooldownSeconds": 6,
+    "retaliateSeconds": 3,
     "hp": 1200,
     "wearPerTrigger": 150,
     "sellRefund": 0.5,
@@ -31,11 +32,10 @@
     "triggerRadius": 8,
     "cooldownSeconds": 30,
     "hp": 1800,
-    "wearPerTrigger": 300,
+    "uses": 1,
     "sellRefund": 0.5,
     "effect": {
-      "type": "rollingBoulder",
-      "damage": 800
+      "type": "rollingBoulder"
     }
   },
   {
@@ -69,13 +69,14 @@
     "trigger": "step",
     "triggerRadius": 0.6,
     "cooldownSeconds": 12,
+    "retaliateSeconds": 3,
     "hp": 900,
     "uses": 5,
     "sellRefund": 0.5,
     "effect": {
       "type": "freezeArea",
       "damage": 150,
-      "radius": 1.5,
+      "radius": 0.8,
       "freezeSeconds": 3
     }
   },
@@ -87,16 +88,17 @@
     "buildSeconds": 30,
     "requiresRooms": ["workshop", "tortureChamber", "library"],
     "family": "elemental",
-    "trigger": "proximity",
-    "triggerRadius": 3,
+    "trigger": "step",
+    "triggerRadius": 0.6,
     "cooldownSeconds": 10,
+    "retaliateSeconds": 3,
     "hp": 900,
     "uses": 5,
     "sellRefund": 0.5,
     "effect": {
       "type": "areaDamage",
       "damage": 360,
-      "radius": 3
+      "radius": 0.8
     }
   },
   {
@@ -107,9 +109,10 @@
     "buildSeconds": 35,
     "requiresRooms": ["workshop", "tortureChamber", "library"],
     "family": "elemental",
-    "trigger": "proximity",
-    "triggerRadius": 4,
+    "trigger": "step",
+    "triggerRadius": 0.6,
     "cooldownSeconds": 14,
+    "retaliateSeconds": 3,
     "hp": 1000,
     "uses": 5,
     "sellRefund": 0.5,
@@ -118,7 +121,7 @@
       "damage": 300,
       "jumps": 3,
       "falloff": 0.25,
-      "jumpRange": 3
+      "jumpRange": 0.8
     }
   },
   {
@@ -134,14 +137,14 @@
     },
     "family": "physical",
     "trigger": "proximity",
-    "triggerRadius": 5,
+    "triggerRadius": 3,
     "cooldownSeconds": 3,
     "hp": 1200,
     "wearPerTrigger": 60,
     "sellRefund": 0.5,
     "effect": {
       "type": "bolt",
-      "damage": 220
+      "damage": 120
     }
   },
   {
@@ -157,7 +160,7 @@
     },
     "family": "elemental",
     "trigger": "proximity",
-    "triggerRadius": 4,
+    "triggerRadius": 1.5,
     "cooldownSeconds": 6,
     "hp": 1000,
     "uses": 8,
@@ -165,7 +168,7 @@
     "effect": {
       "type": "cone",
       "damage": 300,
-      "range": 4,
+      "range": 1.5,
       "halfAngleDegrees": 30
     }
   },
@@ -182,7 +185,7 @@
     },
     "family": "physical",
     "trigger": "proximity",
-    "triggerRadius": 5,
+    "triggerRadius": 1.5,
     "cooldownSeconds": 10,
     "hp": 1000,
     "wearPerTrigger": 80,
@@ -214,7 +217,7 @@
     "sellRefund": 0.5,
     "effect": {
       "type": "poisonCloud",
-      "radius": 2
+      "radius": 1.5
     }
   },
   {

@@ -396,6 +396,8 @@ export function hitStructure(
     const trap = attackableTrap(state, attacker.owner, tile);
     if (!trap) return;
     trap.hp -= dmg;
+    trap.hitBy = attacker.id;
+    trap.hitTick = state.tick;
     events.push({
       type: 'hit',
       attackerOwner: attacker.owner,
@@ -543,6 +545,11 @@ export function processDeaths(state: MatchState, rules: Rules, events: SimEvent[
           events,
           victim.attackedByKind === 'none' ? 'spell' : 'combat',
         );
+      continue;
+    }
+    // Muerta en el acto (piedra rodante): ni derrotada ni rearmarse.
+    if (victim.slain) {
+      dieDowned(state, rules, victim, events, 'combat');
       continue;
     }
     // Rearmarse: una vez por vida, con cierta probabilidad vuelve con parte de la vida en vez de caer.

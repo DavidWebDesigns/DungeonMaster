@@ -22,6 +22,7 @@ import { EntitiesView } from './entitiesView';
 import { crackTiles } from './cracks';
 import { OverlayView } from './overlayView';
 import { ParticlesView } from './particlesView';
+import { BoulderView } from './boulderView';
 import type { ParticleSim } from '../feel/particleSim';
 import type { Preview } from '../input/inputModel';
 import { TerrainView } from './terrainView';
@@ -40,6 +41,8 @@ export class Renderer {
   /** Grietas de los muros que los Imps propios están excavando. */
   private readonly cracks: OverlayView;
   private readonly particles: ParticlesView;
+  /** Piedras rodantes en camino (las añade el juego al recibir `boulderRolled`). */
+  readonly boulders: BoulderView;
   private lastTick = -1;
   /** Aspecto dibujado de cada tile: el de `styles` con los muros delanteros bajados (ver cutaway.ts). */
   private shown: TileStyle[] = [];
@@ -76,6 +79,7 @@ export class Renderer {
     this.overlay = new OverlayView(this.scene, data.map.width, data.map.height);
     this.cracks = new OverlayView(this.scene, data.map.width, data.map.height, 'cracks');
     this.particles = new ParticlesView(this.scene);
+    this.boulders = new BoulderView(this.scene);
   }
 
   /** Animaciones puntuales de las criaturas. */
@@ -207,6 +211,7 @@ export class Renderer {
     this.overlay.set(preview, this.shown);
     this.cracks.setTiles(crackTiles(sandbox.state, this.data, this.localPlayer), this.shown);
     this.particles.update(particles);
+    this.boulders.update(timeSeconds);
     this.scene.render();
   }
 

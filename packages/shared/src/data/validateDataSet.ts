@@ -506,8 +506,12 @@ export function validateDataSet(d: DataSet): DataError[] {
         );
       return; // las puertas no se disparan: no llevan nada de lo de abajo
     }
-    if (t.family === 'physical' && t.wearPerTrigger === undefined)
-      err(F.traps, `[${i}].wearPerTrigger`, `"${t.id}" es física: necesita wearPerTrigger`);
+    if (t.family === 'physical' && (t.wearPerTrigger === undefined) === (t.uses === undefined))
+      err(
+        F.traps,
+        `[${i}].wearPerTrigger`,
+        `"${t.id}" es física: necesita wearPerTrigger o uses (solo uno de los dos)`,
+      );
     if (t.family === 'elemental' && t.wearPerTrigger !== undefined)
       err(
         F.traps,
@@ -516,8 +520,6 @@ export function validateDataSet(d: DataSet): DataError[] {
       );
     if (t.family === 'elemental' && t.uses === undefined)
       err(F.traps, `[${i}].uses`, `"${t.id}" es elemental: necesita uses`);
-    if (t.family === 'physical' && t.uses !== undefined)
-      err(F.traps, `[${i}].uses`, `"${t.id}" es física: no lleva uses`);
     if (t.triggerRadius < 0.5)
       err(F.traps, `[${i}].triggerRadius`, 'debe ser al menos 0,5 tiles (la mitad de un tile)');
   });

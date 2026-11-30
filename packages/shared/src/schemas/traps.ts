@@ -12,8 +12,8 @@ export const TrapEffect = z.discriminatedUnion('type', [
     radius: PositiveNumber,
     freezeSeconds: PositiveNumber,
   }),
-  /** Una roca rueda en línea recta hacia el enemigo que la dispara y daña a todos los que toca hasta chocar con un muro. */
-  z.strictObject({ type: z.literal('rollingBoulder'), damage: PositiveInt }),
+  /** Una roca rueda en línea recta hacia el enemigo que la dispara y mata en el acto al primero que encuentra. */
+  z.strictObject({ type: z.literal('rollingBoulder') }),
   /** Rayo que alcanza hasta `jumps` enemigos (el que la dispara y los más cercanos a cada salto); cada salto hace `falloff` menos. */
   z.strictObject({
     type: z.literal('chainLightning'),
@@ -79,9 +79,14 @@ export const ArmedTrapDef = z.strictObject({
   triggerRadius: PositiveNumber,
   /** Segundos hasta poder dispararse de nuevo. */
   cooldownSeconds: Seconds,
-  /** Físicas: vida que pierde en cada disparo. */
+  /**
+   * Si se indica, además de su disparador contraataca a la criatura enemiga que la golpeó en los últimos segundos
+   * (aunque esté fuera de su tile): el efecto cae sobre ella.
+   */
+  retaliateSeconds: PositiveNumber.optional(),
+  /** Físicas: vida que pierde en cada disparo (salvo que tengan `uses`). */
   wearPerTrigger: PositiveInt.optional(),
-  /** Elementales: usos antes de consumirse. */
+  /** Usos antes de consumirse: todas las elementales y las físicas de un solo uso (piedra rodante). */
   uses: PositiveInt.optional(),
   effect: TrapEffect,
 });

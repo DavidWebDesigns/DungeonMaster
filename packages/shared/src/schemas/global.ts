@@ -68,7 +68,6 @@ export const GlobalConfig = z.strictObject({
   roomTileHp: PositiveInt,
   portal: z.strictObject({
     attractIntervalSeconds: PositiveNumber,
-    reservePerPortal: PositiveInt,
   }),
   work: z.strictObject({
     claimSeconds: PositiveNumber,

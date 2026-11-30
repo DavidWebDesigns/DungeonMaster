@@ -245,6 +245,8 @@ export interface Creature {
   blocked: Record<string, number>;
   /** Hasta qué tick está derrotada y aturdida (0 = no lo está). Con la vida a 0, un Imp puede llevársela. */
   downedUntil: number;
+  /** Muerta en el acto (piedra rodante): no queda derrotada, muere y deja cadáver. */
+  slain?: boolean;
   /** Imp que la lleva en brazos (0 = nadie). */
   carriedBy: number;
   /** Tile de la puerta enemiga que le corta el paso y que va a atacar hasta romperla (-1 = ninguna). */
@@ -314,6 +316,9 @@ export interface Trap {
   revealed: boolean;
   /** Nivel: 2 si se mejoró con el Taller de nivel 10 (más vida). Sin él, 1. */
   level?: number;
+  /** Última criatura enemiga que la golpeó y en qué tick (para contraatacar, `retaliateSeconds`). */
+  hitBy?: number;
+  hitTick?: number;
 }
 
 /** Un tile recién excavado junto a agua o lava que se inundará en `at`. */
@@ -541,6 +546,16 @@ export type SimEvent =
   | { type: 'trapPlaced'; playerId: PlayerId; trapId: number; trap: string; tile: number }
   | { type: 'trapBuilt'; playerId: PlayerId; trapId: number; trap: string; tile: number }
   | { type: 'trapTriggered'; playerId: PlayerId; trap: string; x: number; y: number }
+  /** La piedra rodante sale de (x, y) y rueda `tiles` tiles en la dirección (dx, dy) hasta chocar con un muro. */
+  | {
+      type: 'boulderRolled';
+      playerId: PlayerId;
+      x: number;
+      y: number;
+      dx: number;
+      dy: number;
+      tiles: number;
+    }
   | { type: 'trapSold'; playerId: PlayerId; trap: string; tile: number }
   | { type: 'trapUpgraded'; playerId: PlayerId; trap: string; tile: number }
   /** Una criatura queda envenenada, o se cura del veneno (durmiendo, o un Ángel caído: `by` es su id; 0 si durmiendo). */

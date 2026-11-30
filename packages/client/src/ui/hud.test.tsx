@@ -34,8 +34,8 @@ describe('buildHudModel', () => {
     expect(empty.count).toBe(0);
     expect(empty.max).toBe(0);
     expect(empty.full).toBe(true);
-    expect(empty.hint).toContain('camas libres 0');
-    expect(empty.hint).toContain('Limitan las camas');
+    expect(empty.hint).toContain('camas de Guarida 0');
+    expect(empty.hint).toContain('construye más Guarida');
   });
 
   it('Reforzar II sale bloqueado hasta tener un Taller de nivel 10 y dice qué pide y cuánto tarda', () => {

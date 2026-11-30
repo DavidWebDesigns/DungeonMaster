@@ -68,8 +68,7 @@
   },
   "roomTileHp": 1000,
   "portal": {
-    "attractIntervalSeconds": 25,
-    "reservePerPortal": 99
+    "attractIntervalSeconds": 25
   },
   "work": {
     "claimSeconds": 1.5,

@@ -26,7 +26,7 @@ const ofType = (events: SimEvent[], t: SimEvent['type']) => events.filter((e) =>
 
 describe('trampas reveladas: se pueden atacar', () => {
   it('una trampa sin disparar no es atacable; tras su primer disparo, sí (ambas familias)', () => {
-    for (const type of ['spikeTrap', 'frostTrap', 'fireTrap', 'lightningTrap', 'boulderTrap']) {
+    for (const type of ['spikeTrap', 'frostTrap', 'fireTrap', 'lightningTrap']) {
       const { state, data, tile } = world(type);
       expect(state.traps[0]!.revealed).toBe(false);
       expect(attackableTile(state, rulesOf(data), 2, tile), type).toBe(false);
@@ -101,10 +101,37 @@ describe('trampas reveladas: se pueden atacar', () => {
   it('una elemental sin usos también se destruye con el evento', () => {
     const { state, data } = world('fireTrap');
     state.traps[0]!.usesLeft = 1;
-    const e = spawn(state, data, 2, 'bileDemon', 11.0, 12.5, { mood: 50 });
+    const e = spawn(state, data, 2, 'bileDemon', 9.5, 12.5, { mood: 50 });
     e.hp = 1e9;
     const events = run(state, data, 1);
     expect(ofType(events, 'trapDestroyed')).toHaveLength(1);
+  });
+});
+
+describe('contraatacar', () => {
+  it('una trampa de su tile contraataca a quien la golpea desde fuera', () => {
+    const { state, data } = world('spikeTrap');
+    const trap = state.traps[0]!;
+    // Revelada y golpeada por un enemigo que está en el tile de al lado (no la pisa).
+    trap.revealed = true;
+    const e = spawn(state, data, 2, 'bileDemon', 10.5, 12.5, { mood: 50 });
+    trap.hitBy = e.id;
+    trap.hitTick = state.tick;
+    const hp = e.hp;
+    const events = run(state, data, 1);
+    expect(ofType(events, 'trapTriggered')).toHaveLength(1);
+    expect(e.hp).toBeLessThan(hp);
+  });
+
+  it('pasado el tiempo de contraataque ya no le responde', () => {
+    const { state, data, rules } = world('spikeTrap');
+    const trap = state.traps[0]!;
+    trap.revealed = true;
+    // Lejos (no puede volver a golpearla en este tick): solo cuenta el golpe viejo.
+    const e = spawn(state, data, 2, 'bileDemon', 30.5, 12.5, { mood: 50 });
+    trap.hitBy = e.id;
+    trap.hitTick = state.tick - 10 * rules.data.global.tickRate;
+    expect(ofType(run(state, data, 1), 'trapTriggered')).toHaveLength(0);
   });
 });
 

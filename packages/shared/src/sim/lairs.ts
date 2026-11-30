@@ -25,6 +25,19 @@ export function freeLairTiles(state: MatchState, rules: Rules, owner: PlayerId):
   return out.sort((a, b) => a - b);
 }
 
+/** Camas que dan todas las Guaridas del jugador (un tile, una; con nivel máximo, `extraBedsAtMaxLevel` más). */
+export function lairBeds(state: MatchState, rules: Rules, owner: PlayerId): number {
+  const def = rules.roomDefs['lair'];
+  let n = 0;
+  for (const room of state.rooms) {
+    if (room.owner !== owner || room.type !== 'lair') continue;
+    const full = def?.maxTiles !== undefined && room.tiles.length >= def.maxTiles;
+    n +=
+      room.tiles.length + (full ? Math.min(room.tiles.length, def?.extraBedsAtMaxLevel ?? 0) : 0);
+  }
+  return n;
+}
+
 /**
  * Busca `size` tiles libres de Guarida (1 para casi todos, 2 contiguos para el Demonio de bilis).
  * Devuelve el más cercano a `near` si se indica (o el de menor índice), o null si no hay hueco.

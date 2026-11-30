@@ -74,7 +74,6 @@ function checkInvariants(state: MatchState, data: DataSet): void {
   for (const p of state.players) {
     const own = state.creatures.filter((c) => c.owner === p.id).length;
     expect(own).toBeLessThanOrEqual(data.global.maxCreaturesPerPlayer);
-    expect(own).toBeLessThanOrEqual(data.global.portal.reservePerPortal);
     expect(p.gold).toBeGreaterThanOrEqual(-1e-6);
   }
 }

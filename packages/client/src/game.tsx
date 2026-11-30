@@ -386,6 +386,15 @@ export class Game {
         else if (e.type === 'creatureAnim')
           this.renderer.anims.trigger(e.creatureId, e.anim, this.nowSeconds);
         else if (e.type === 'creatureKilled') this.renderer.anims.markKilled(e.creatureId);
+        else if (e.type === 'boulder')
+          this.renderer.boulders.add({
+            x: e.x,
+            y: e.y,
+            dx: e.dx,
+            dy: e.dy,
+            tiles: e.tiles,
+            born: this.nowSeconds,
+          });
         else if (e.type === 'floater')
           this.floaters.add({
             x: e.x,

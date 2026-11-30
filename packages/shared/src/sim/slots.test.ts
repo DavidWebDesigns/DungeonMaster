@@ -335,45 +335,27 @@ describe('criaturas superiores: 10 de la base y una sala de nivel 10 (datos real
 });
 
 describe('población y máximo actual', () => {
-  it('el máximo lo ponen las camas libres si no puede llegar nadie sin cama', () => {
+  it('el máximo son las camas de Guarida, ocupadas o no', () => {
     const { state, data } = world(['lair']);
     add(state, data, 'goblin', 2);
-    // Dos goblins ya ocupan su cama (hay que dársela: newCreature no la asigna).
-    for (const c of state.creatures.filter((x) => x.owner === 1))
-      c.beds = [
-        state.rooms
-          .find((r) => r.type === 'lair')!
-          .tiles.find((t) => !state.creatures.some((o) => o.beds.includes(t)))!,
-      ];
     const p = populationOf(state, rulesOf(data), 1);
     expect(p.count).toBe(2);
-    expect(p.freeBeds).toBe(6);
-    expect(p.bedCap).toBe(8);
-    expect(p.max).toBe(Math.min(8, p.portalCap, p.globalCap));
+    expect(p.beds).toBe(8);
+    expect(p.max).toBe(8);
   });
 
-  it('con un Cementerio (el Esqueleto no usa cama) las camas dejan de limitar', () => {
+  it('con un Cementerio (el Esqueleto no usa cama) el máximo sigue siendo la Guarida', () => {
     const { state, data } = world(['lair', 'library', 'graveyard']);
-    const p = populationOf(state, rulesOf(data), 1);
-    expect(p.bedCap).toBeNull();
-    expect(p.max).toBe(Math.min(p.portalCap, p.globalCap));
+    expect(populationOf(state, rulesOf(data), 1).max).toBe(8);
   });
 
-  it('el tope del Portal y el global son un techo duro', () => {
-    const { state, data } = world(['lair']);
-    data.global.portal.reservePerPortal = 3;
-    expect(populationOf(state, rulesOf(data), 1).max).toBe(3);
-    data.global.portal.reservePerPortal = 15;
-    data.global.maxCreaturesPerPlayer = 5;
-    expect(populationOf(state, rulesOf(data), 1).max).toBe(5);
-  });
-
-  it('el tope de criaturas es 99 y un solo Portal basta para llegar a él (sin camas que limiten)', () => {
-    const { state, data } = world(['lair', 'library', 'graveyard']);
-    const p = populationOf(state, rulesOf(data), 1);
-    expect(p.globalCap).toBe(99);
-    expect(p.portalCap).toBeGreaterThanOrEqual(99);
-    expect(p.max).toBe(99);
+  it('sin Guarida el máximo es 0, y el tope global es el techo', () => {
+    const { state, data } = world(['library']);
+    expect(populationOf(state, rulesOf(data), 1).max).toBe(0);
+    const big = world(['lair']);
+    big.data.global.maxCreaturesPerPlayer = 5;
+    expect(populationOf(big.state, rulesOf(big.data), 1).max).toBe(5);
+    expect(world(['lair']).data.global.maxCreaturesPerPlayer).toBe(99);
   });
 });
 
@@ -420,7 +402,6 @@ describe('el Portal sortea según el tamaño de las salas', () => {
     const { state, data } = world(['lair', 'library']);
     data.global.portal.attractIntervalSeconds = 1;
     data.global.maxCreaturesPerPlayer = 100000;
-    data.global.portal.reservePerPortal = 100000;
     for (const c of data.creatures) if (c.attraction) c.attraction.slots = undefined as never;
     const rules = rulesOf(data);
     const w = weights(state, data);

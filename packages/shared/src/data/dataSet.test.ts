@@ -593,13 +593,13 @@ describe('errores de referencias cruzadas', () => {
       (raw.traps as any[]).find((t) => t.id === id);
     const raw = realRawData();
     delete trap(raw, 'spikeTrap').wearPerTrigger;
-    expectError(parseDataSet(raw), 'traps.json', 'es física: necesita wearPerTrigger');
+    expectError(parseDataSet(raw), 'traps.json', 'es física: necesita wearPerTrigger o uses');
     const raw2 = realRawData();
     delete trap(raw2, 'frostTrap').uses;
     expectError(parseDataSet(raw2), 'traps.json', 'es elemental: necesita uses');
     const raw3 = realRawData();
     trap(raw3, 'spikeTrap').uses = 5;
-    expectError(parseDataSet(raw3), 'traps.json', 'es física: no lleva uses');
+    expectError(parseDataSet(raw3), 'traps.json', 'solo uno de los dos');
     const raw4 = realRawData();
     trap(raw4, 'fireTrap').wearPerTrigger = 100;
     expectError(parseDataSet(raw4), 'traps.json', 'es elemental: se gasta por usos');

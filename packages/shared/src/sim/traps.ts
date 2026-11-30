@@ -242,6 +242,23 @@ function triggerer(
   return undefined;
 }
 
+/** La criatura enemiga que golpeó la trampa hace menos de `retaliateSeconds` (si sigue en pie y a la vista). */
+function retaliationTarget(
+  state: MatchState,
+  rules: Rules,
+  trap: Trap,
+  def: ArmedTrapDef,
+): Creature | undefined {
+  if (def.retaliateSeconds === undefined || !trap.hitBy || trap.hitTick === undefined)
+    return undefined;
+  if (state.tick - trap.hitTick > def.retaliateSeconds * rules.data.global.tickRate)
+    return undefined;
+  const c = state.creatures.find((k) => k.id === trap.hitBy);
+  if (!c || c.owner === trap.owner || c.held || c.hp <= 0 || !alive(state, c.owner))
+    return undefined;
+  return c;
+}
+
 function fire(
   state: MatchState,
   rules: Rules,
@@ -266,7 +283,8 @@ function fire(
       break;
     }
     case 'rollingBoulder': {
-      // Rueda en línea recta hacia quien la disparó, hasta chocar con un muro.
+      // Rueda en línea recta hacia quien la disparó, hasta chocar con un muro, y mata en el acto al primer enemigo
+      // que encuentra en su camino.
       const horizontal = Math.abs(who.x - x) >= Math.abs(who.y - y);
       const dir = horizontal ? Math.sign(who.x - x) || 1 : Math.sign(who.y - y) || 1;
       let reach = 0;
@@ -277,12 +295,30 @@ function fire(
         if (!rules.walkable[state.terrain[ty * state.width + tx] as number]) break;
         reach = k;
       }
+      let first: Creature | Imp | undefined;
+      let firstAlong = Infinity;
       for (const e of enemiesOf(state, trap, x, y)) {
         const along = horizontal ? (e.u.x - x) * dir : (e.u.y - y) * dir;
         const across = horizontal ? Math.abs(e.u.y - y) : Math.abs(e.u.x - x);
-        if (across < 0.6 && along >= 0 && along <= reach + 1)
-          hurt(state, trap.owner, e.u, fx.damage, events);
+        if (across < 0.6 && along >= -0.5 && along <= reach + 0.5 && along < firstAlong) {
+          first = e.u;
+          firstAlong = along;
+        }
       }
+      if (first) {
+        hurt(state, trap.owner, first, first.hp, events);
+        first.hp = 0;
+        if ('type' in first) first.slain = true;
+      }
+      events.push({
+        type: 'boulderRolled',
+        playerId: trap.owner,
+        x,
+        y,
+        dx: horizontal ? dir : 0,
+        dy: horizontal ? 0 : dir,
+        tiles: reach + 0.5,
+      });
       break;
     }
     case 'bolt':
@@ -333,9 +369,9 @@ function fire(
 }
 
 /**
- * Paso 7: las trampas armadas se disparan contra el enemigo más cercano que cumpla su disparador. Las elementales gastan
- * un uso (se consumen al último); las físicas se desgastan y se rompen al quedarse sin vida. Entre disparos esperan su
- * enfriamiento.
+ * Paso 7: las trampas armadas se disparan contra el enemigo más cercano que cumpla su disparador o, si no hay ninguno,
+ * contra quien las golpea (`retaliateSeconds`). Las de usos (elementales y la piedra rodante) gastan uno y se consumen
+ * al último; las demás físicas se desgastan y se rompen al quedarse sin vida. Entre disparos esperan su enfriamiento.
  */
 export function updateTraps(state: MatchState, rules: Rules, events: SimEvent[]): void {
   const rate = rules.data.global.tickRate;
@@ -347,14 +383,24 @@ export function updateTraps(state: MatchState, rules: Rules, events: SimEvent[])
     if (!owner || owner.eliminated) continue;
     const x = (trap.tile % state.width) + 0.5;
     const y = Math.floor(trap.tile / state.width) + 0.5;
-    const who = triggerer(state, rules, trap, def, x, y);
-    if (!who) continue;
-    fire(state, rules, trap, def, x, y, who, events);
+    let who = triggerer(state, rules, trap, def, x, y);
+    let cx = x;
+    let cy = y;
+    if (!who) {
+      // Sin nadie en su tile: contraataca a quien la está golpeando (el efecto cae sobre él).
+      const attacker = retaliationTarget(state, rules, trap, def);
+      if (!attacker) continue;
+      who = attacker;
+      cx = attacker.x;
+      cy = attacker.y;
+    }
+    fire(state, rules, trap, def, cx, cy, who, events);
     trap.revealed = true;
     events.push({ type: 'trapTriggered', playerId: trap.owner, trap: trap.type, x, y });
-    if (def.family === 'elemental') trap.usesLeft--;
+    // Las de usos (elementales y la piedra rodante) gastan uno; las demás físicas se desgastan.
+    if (def.uses !== undefined) trap.usesLeft--;
     else trap.hp -= def.wearPerTrigger ?? 0;
-    const gone = def.family === 'elemental' ? trap.usesLeft <= 0 : trap.hp <= 0;
+    const gone = def.uses !== undefined ? trap.usesLeft <= 0 : trap.hp <= 0;
     if (gone) destroyTrap(state, rules, trap, events);
     else trap.readyAt = state.tick + Math.round(def.cooldownSeconds * rate);
   }

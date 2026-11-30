@@ -275,13 +275,11 @@ export function populationModel(
   playerId: number,
 ): HudModel['population'] {
   const p = populationOf(state, rules, playerId);
-  const parts = [`camas libres ${p.freeBeds}`, `tope ${p.globalCap}`, `Portal ${p.portalCap}`];
+  const parts = [`camas de Guarida ${p.beds}`, `libres ${p.freeBeds}`, `tope ${p.globalCap}`];
   const limit =
-    p.max === p.portalCap && p.portalCap <= p.globalCap
-      ? 'Limita el Portal.'
-      : p.bedCap !== null && p.max === p.bedCap
-        ? 'Limitan las camas: construye más Guarida.'
-        : 'Limita el tope global.';
+    p.max < p.globalCap
+      ? 'El máximo son las camas de Guarida: construye más Guarida para que el Portal invoque más.'
+      : 'Limita el tope global.';
   return {
     count: p.count,
     max: p.max,

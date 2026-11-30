@@ -51,7 +51,9 @@ export type Effect =
   /** La criatura murió (para que su modelo caiga y se desvanezca en vez de desaparecer). */
   | { type: 'creatureKilled'; creatureId: number }
   /** Texto que sube sobre un punto del mapa (en tiles). */
-  | { type: 'floater'; x: number; y: number; text: string; color: string };
+  | { type: 'floater'; x: number; y: number; text: string; color: string }
+  /** Sale una piedra rodante de (x, y) en la dirección (dx, dy), `tiles` tiles hasta el muro. */
+  | { type: 'boulder'; x: number; y: number; dx: number; dy: number; tiles: number };
 
 /** Lo que hay que recordar de un tick al siguiente para detectar cambios. */
 export interface FeelSnapshot {
@@ -356,6 +358,14 @@ export function deriveEffects(
       burst(e.x, 0.6, e.y, PURPLE, 14, 1.6, 2.6, 0.13);
       out.push({ type: 'floater', x: e.x, y: e.y, text: 'Esqueleto', color: '#e8e4d0' });
       out.push({ type: 'sound', sound: 'pop', volume: 0.9 });
+      continue;
+    }
+    if (e.type === 'boulderRolled') {
+      if (!seesAt(e.x, e.y)) continue;
+      out.push({ type: 'boulder', x: e.x, y: e.y, dx: e.dx, dy: e.dy, tiles: e.tiles });
+      // Polvo al final, donde choca con el muro.
+      burst(e.x + e.dx * e.tiles, 0.3, e.y + e.dy * e.tiles, DUST, 16, 2, 2, 0.14);
+      out.push({ type: 'sound', sound: 'death', volume: 0.7 });
       continue;
     }
     if (e.type === 'trapTriggered') {

@@ -255,11 +255,11 @@ describe('disparar trampas', () => {
 
   it('una elemental tiene 5 usos y se consume al quinto', () => {
     const { state, data } = armed('fireTrap');
-    const e = spawn(state, data, 2, 'bileDemon', 11.0, 12.5, { mood: 50 });
+    const e = spawn(state, data, 2, 'bileDemon', 9.5, 12.5, { mood: 50 });
     e.hp = 1e9;
     let shots = 0;
     for (let n = 0; n < 600 && state.traps.length > 0; n++) {
-      e.x = 11.0;
+      e.x = 9.5;
       e.y = 12.5;
       e.hp = 1e9;
       shots += step(state, data).filter((x) => x.type === 'trapTriggered').length;
@@ -268,53 +268,64 @@ describe('disparar trampas', () => {
     expect(state.traps).toHaveLength(0);
   });
 
-  it('la de fuego (disparo a 3 tiles) daña 360 a todos en 3 tiles y no a los lejanos', () => {
+  it('la de fuego solo se dispara y quema dentro de su tile', () => {
     const { state, data } = armed('fireTrap');
-    const a = spawn(state, data, 2, 'bileDemon', 11.5, 12.5, { mood: 50 });
-    const b = spawn(state, data, 2, 'bileDemon', 9.5, 14.5, { mood: 50 });
-    const far = spawn(state, data, 2, 'bileDemon', 9.5, 19.5, { mood: 50 });
+    const next = spawn(state, data, 2, 'bileDemon', 10.6, 12.5, { mood: 50 });
+    expect(run(state, data, 1).some((x) => x.type === 'trapTriggered')).toBe(false);
+    const a = spawn(state, data, 2, 'bileDemon', 9.5, 12.5, { mood: 50 });
+    next.x = 10.6;
+    next.y = 12.5;
     run(state, data, 1);
     expect(maxHp(data, a) - a.hp).toBeGreaterThanOrEqual(360);
-    expect(maxHp(data, b) - b.hp).toBeGreaterThanOrEqual(360);
-    expect(far.hp).toBe(maxHp(data, far));
+    expect(next.hp).toBe(maxHp(data, next));
     expect(state.traps[0]!.usesLeft).toBe(4);
   });
 
-  it('la de hielo daña 150 e inmoviliza 3 s a las criaturas en 1,5 tiles', () => {
+  it('la de hielo daña 150 e inmoviliza 3 s a las criaturas de su tile, no a las del siguiente', () => {
     const { state, data } = armed('frostTrap');
     const a = spawn(state, data, 2, 'goblin', 9.5, 12.5, { mood: 50 });
-    const b = spawn(state, data, 2, 'goblin', 10.5, 12.5, { mood: 50 });
+    const b = spawn(state, data, 2, 'goblin', 10.6, 12.5, { mood: 50 });
     run(state, data, 1);
-    for (const c of [a, b]) expect(c.statuses.find((s) => s.kind === 'root')).toBeDefined();
+    expect(a.statuses.find((s) => s.kind === 'root')).toBeDefined();
+    expect(b.statuses.find((s) => s.kind === 'root')).toBeUndefined();
     expect(maxHp(data, a) - a.hp).toBeGreaterThanOrEqual(150);
   });
 
-  it('la eléctrica salta a los enemigos cercanos y cada salto hace un 25 % menos', () => {
+  it('la eléctrica salta entre los enemigos de su tile y cada salto hace un 25 % menos', () => {
     const { state, data } = armed('lightningTrap');
-    const a = spawn(state, data, 2, 'bileDemon', 9.5, 14.0, { mood: 50 });
-    const b = spawn(state, data, 2, 'bileDemon', 9.5, 16.0, { mood: 50 });
-    const c = spawn(state, data, 2, 'bileDemon', 9.5, 18.0, { mood: 50 });
-    const d = spawn(state, data, 2, 'bileDemon', 9.5, 20.5, { mood: 50 });
+    const a = spawn(state, data, 2, 'bileDemon', 9.5, 12.5, { mood: 50 });
+    const b = spawn(state, data, 2, 'bileDemon', 9.8, 12.5, { mood: 50 });
+    const c = spawn(state, data, 2, 'bileDemon', 9.2, 12.5, { mood: 50 });
+    const d = spawn(state, data, 2, 'bileDemon', 11.5, 12.5, { mood: 50 });
     const events = run(state, data, 1);
     const dmg = (u: typeof a) => maxHp(data, u) - u.hp;
-    expect(dmg(a)).toBeCloseTo(300, 0);
-    expect(dmg(b)).toBeCloseTo(225, 0);
-    expect(dmg(c)).toBeCloseTo(168.75, 0);
-    expect(dmg(d)).toBe(0); // solo salta a 3 enemigos
+    const got = [dmg(a), dmg(b), dmg(c)].sort((x, y) => y - x);
+    expect(got[0]).toBeCloseTo(300, 0);
+    expect(got[1]).toBeCloseTo(225, 0);
+    expect(got[2]).toBeCloseTo(168.75, 0);
+    expect(dmg(d)).toBe(0); // fuera de su tile
     expect(
       events.filter((x) => x.type === 'hit' && x.targetOwner === 2 && x.attackerOwner === 1),
     ).toHaveLength(3);
   });
 
-  it('la piedra rodante (línea de visión, 8 tiles) daña 800 a todos los de la línea hasta el muro', () => {
+  it('la piedra rodante mata en el acto al primer enemigo de la línea, rueda hacia él y se gasta', () => {
     const { state, data } = armed('boulderTrap', [...PHYSICAL]);
     const a = spawn(state, data, 2, 'bileDemon', 9.5, 15.5, { mood: 50 });
     const b = spawn(state, data, 2, 'bileDemon', 9.5, 17.5, { mood: 50 });
     const off = spawn(state, data, 2, 'bileDemon', 7.5, 16.5, { mood: 50 });
-    run(state, data, 1);
-    expect(maxHp(data, a) - a.hp).toBeGreaterThanOrEqual(800);
-    expect(maxHp(data, b) - b.hp).toBeGreaterThanOrEqual(800);
+    const events = run(state, data, 1);
+    // Muerta del todo (sin quedar derrotada): ya no está entre las criaturas.
+    expect(state.creatures.some((c) => c.id === a.id)).toBe(false);
+    expect(b.hp).toBe(maxHp(data, b));
     expect(off.hp).toBe(maxHp(data, off));
+    // Rueda hacia +y, en la dirección de quien la activó, y solo tiene un uso.
+    expect(events.find((e) => e.type === 'boulderRolled')).toMatchObject({
+      playerId: 1,
+      dx: 0,
+      dy: 1,
+    });
+    expect(state.traps).toHaveLength(0);
   });
 
   it('la piedra rodante no se dispara contra quien no está en línea recta', () => {

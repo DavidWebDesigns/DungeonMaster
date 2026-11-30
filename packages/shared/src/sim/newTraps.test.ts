@@ -63,7 +63,7 @@ describe('trampas del Taller de nivel 10', () => {
     expect(place(state, data, 'arrowTrap', 9, 12).ok).toBe(true);
   });
 
-  it('el lanza flechas daña solo al enemigo que la dispara', () => {
+  it('el lanza flechas daña solo al enemigo que la dispara, a 3 tiles o menos', () => {
     const { state, data } = world();
     builtTrap(state, data, 'arrowTrap', 9, 12);
     const a = spawn(state, data, 2, 'troll', 9.5, 14.5);
@@ -71,29 +71,55 @@ describe('trampas del Taller de nivel 10', () => {
     const hpA = a.hp;
     const hpB = b.hp;
     step(state, data);
-    expect(a.hp).toBe(hpA - 220);
+    expect(a.hp).toBe(hpA - 120);
     expect(b.hp).toBe(hpB);
   });
 
-  it('el lanza llamas quema a los enemigos del cono, no a los de detrás', () => {
+  it('el lanza flechas no llega a 4 tiles', () => {
+    const { state, data } = world();
+    builtTrap(state, data, 'arrowTrap', 9, 12);
+    const far = spawn(state, data, 2, 'troll', 9.5, 16.5);
+    const hp = far.hp;
+    step(state, data);
+    expect(far.hp).toBe(hp);
+  });
+
+  it('el lanza flechas hace menos daño por segundo que el lanza llamas', () => {
+    const { data } = world();
+    const dps = (id: string) => {
+      const d = data.traps.find((t) => t.id === id)!;
+      if (d.family === 'door' || !('damage' in d.effect)) throw new Error(id);
+      return d.effect.damage / d.cooldownSeconds;
+    };
+    expect(dps('arrowTrap')).toBeLessThan(dps('flameThrower'));
+  });
+
+  it('el lanza llamas quema al enemigo del tile siguiente, no a los de detrás ni a los de dos tiles', () => {
     const { state, data } = world();
     builtTrap(state, data, 'flameThrower', 6, 15);
-    const front = spawn(state, data, 2, 'troll', 8.5, 15.5);
-    const front2 = spawn(state, data, 2, 'troll', 9.5, 15.6);
-    const behind = spawn(state, data, 2, 'troll', 4.4, 15.5);
-    const hp = [front.hp, front2.hp, behind.hp];
+    const front = spawn(state, data, 2, 'troll', 7.5, 15.5);
+    const far = spawn(state, data, 2, 'troll', 8.6, 15.5);
+    const behind = spawn(state, data, 2, 'troll', 5.0, 15.5);
+    const hp = [front.hp, far.hp, behind.hp];
     step(state, data);
     expect(front.hp).toBe(hp[0]! - 300);
-    expect(front2.hp).toBe(hp[1]! - 300);
+    expect(far.hp).toBe(hp[1]);
     expect(behind.hp).toBe(hp[2]);
   });
 
   it('el lanza pegamento ralentiza a las criaturas enemigas donde cae', () => {
     const { state, data } = world();
     builtTrap(state, data, 'glueTrap', 6, 15);
-    const e = spawn(state, data, 2, 'troll', 9.5, 15.5);
+    const e = spawn(state, data, 2, 'troll', 7.5, 15.5);
     step(state, data);
     expect(statusOf(state, e, 'slow')?.value).toBeCloseTo(-0.6, 5);
+    // A dos tiles ya no la dispara.
+    const far = spawn(state, data, 2, 'troll', 8.6, 15.5);
+    state.traps[0]!.readyAt = 0;
+    e.statuses = [];
+    e.x = 30.5;
+    step(state, data);
+    expect(statusOf(state, far, 'slow')).toBeUndefined();
   });
 });
 

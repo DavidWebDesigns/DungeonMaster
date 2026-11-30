@@ -258,13 +258,17 @@ describe('el Portal atrae criaturas', () => {
     ).toBe(true);
   });
 
-  it('respeta la reserva de criaturas por Portal', () => {
-    const { state, data } = world(['lair'], (d) => (d.global.portal.reservePerPortal = 15), true);
+  it('con la población al máximo (camas de Guarida) el Portal no invoca, aunque haya especies sin cama', () => {
+    const { state, data } = world(['lair', 'library', 'graveyard'], undefined, true);
     const rules = rulesOf(data);
-    for (let i = 0; i < 15; i++)
-      state.creatures.push(newCreature(state, rules, 1, 'goblin', PORTAL_TILE));
+    const beds = state.rooms
+      .filter((r) => r.owner === 1 && r.type === 'lair')
+      .reduce((n, r) => n + r.tiles.length, 0);
+    // Tantas criaturas como camas, aunque algunas no usen cama (Esqueletos): ya no cabe nadie más.
+    for (let i = 0; i < beds; i++)
+      state.creatures.push(newCreature(state, rules, 1, 'skeleton', PORTAL_TILE));
     const events = run(state, data, 300);
-    expect(state.creatures).toHaveLength(15);
+    expect(state.creatures.filter((c) => c.owner === 1)).toHaveLength(beds);
     expect(eventsOf(events, 'portalIdle')).toContainEqual({
       type: 'portalIdle',
       playerId: 1,

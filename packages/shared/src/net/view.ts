@@ -192,6 +192,7 @@ export function eventsFor(
       case 'spellCast':
       case 'abilityUsed':
       case 'trapTriggered':
+      case 'boulderRolled':
         if (sees(e.x, e.y)) out.push(e);
         break;
       case 'tileDestroyed':

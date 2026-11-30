@@ -1,4 +1,4 @@
-import { findBed, freeLairTiles } from './lairs';
+import { findBed, freeLairTiles, lairBeds } from './lairs';
 import { creatureMaxHp } from './creatureStats';
 import { maxRoomLevel } from './rooms';
 import { nextFloat } from './rng';
@@ -15,45 +15,30 @@ export function creatureCount(state: MatchState, owner: PlayerId): number {
 export interface Population {
   /** Criaturas vivas del jugador. */
   count: number;
-  /** Máximo actual: el menor de los topes que hoy frenan la llegada de criaturas. */
+  /** Máximo actual: las camas de Guarida (con el tope global por jugador como techo). */
   max: number;
-  /** Tiles de Guarida libres (camas). */
+  /** Camas que dan las Guaridas (un tile, una cama; más las extra de una Guarida de nivel máximo). */
+  beds: number;
+  /** Camas de Guarida libres. */
   freeBeds: number;
   /** Tope global por jugador. */
   globalCap: number;
-  /** Tope de los Portales (`reservePerPortal` × Portales). */
-  portalCap: number;
-  /** Tope por camas (`count + camas libres`); `null` si hoy puede llegar alguna especie que no usa cama. */
-  bedCap: number | null;
 }
 
 /**
- * Población actual y máximo actual de un jugador. El máximo es el menor entre el tope global, el de los Portales y las
- * camas (las camas solo cuentan si ninguna especie sin cama, como el Esqueleto, puede llegar ya: tiene sus salas).
+ * Población actual y máximo actual de un jugador. El máximo solo depende de la Guarida: sus camas (tiles), con el
+ * tope global como techo. Las criaturas sin cama (Esqueletos) también cuentan para llegar a él.
  */
 export function populationOf(state: MatchState, rules: Rules, owner: PlayerId): Population {
   const count = creatureCount(state, owner);
-  const portals = state.rooms.filter((r) => r.owner === owner && r.type === 'portal').length;
-  const g = rules.data.global;
-  const globalCap = g.maxCreaturesPerPlayer;
-  const portalCap = g.portal.reservePerPortal * portals;
-  const freeBeds = freeLairTiles(state, rules, owner).length;
-  const bedless = rules.data.creatures.some(
-    (def) =>
-      def.attraction &&
-      def.base.lairTiles === 0 &&
-      def.attraction.requires.every(
-        (req) => roomTiles(state, owner, req.room) >= (req.minTiles ?? 1),
-      ),
-  );
-  const bedCap = bedless ? null : count + freeBeds;
+  const globalCap = rules.data.global.maxCreaturesPerPlayer;
+  const beds = lairBeds(state, rules, owner);
   return {
     count,
-    max: Math.min(globalCap, portalCap, bedCap ?? Infinity),
-    freeBeds,
+    max: Math.min(globalCap, beds),
+    beds,
+    freeBeds: freeLairTiles(state, rules, owner).length,
     globalCap,
-    portalCap,
-    bedCap,
   };
 }
 
@@ -259,13 +244,15 @@ export function tickPortals(state: MatchState, rules: Rules, events: SimEvent[])
     const player = state.players.find((p) => p.id === owner);
     if (!player || player.eliminated) continue;
 
-    const portals = state.rooms.filter((r) => r.owner === owner && r.type === 'portal').length;
-    const count = creatureCount(state, owner);
-    if (
-      count >= rules.data.global.maxCreaturesPerPlayer ||
-      count >= rules.data.global.portal.reservePerPortal * portals
-    ) {
-      events.push({ type: 'portalIdle', playerId: owner, reason: 'full' });
+    // Con la población al máximo (las camas de Guarida), el Portal no invoca.
+    const pop = populationOf(state, rules, owner);
+    if (pop.count >= pop.max) {
+      // Sin ninguna Guarida, lo que falta es la Guarida (no es que esté llena).
+      events.push({
+        type: 'portalIdle',
+        playerId: owner,
+        reason: pop.beds === 0 ? 'noLair' : 'full',
+      });
       continue;
     }
     const portalTile = room.tiles[Math.floor(room.tiles.length / 2)] as number;
