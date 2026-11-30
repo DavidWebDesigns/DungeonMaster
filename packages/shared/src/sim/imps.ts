@@ -1,5 +1,5 @@
 import { trapMaxHp } from './trapStats';
-import { impMaxHp } from './creatureStats';
+import { impLevelFactor, impMaxHp } from './creatureStats';
 import { doorBlocks } from './doors';
 import {
   carryDestination,
@@ -20,6 +20,7 @@ import {
   getTask,
   isMining,
   isOwnGround,
+  isOwnRescue,
   isTaskValid,
   removeTask,
   setTask,
@@ -116,24 +117,111 @@ export const isLoafing = (state: MatchState, imp: Imp): boolean => imp.loafUntil
  * elige como siempre. Si lleva oro o un cuerpo en brazos no lo suelta: termina esa entrega (solo va más rápido).
  */
 export function wakeImp(state: MatchState, rules: Rules, imp: Imp): void {
-  if (imp.held || imp.carry > 0 || imp.goal === 'haul' || imp.goal === 'carry') return;
+  if (imp.held || imp.goal === 'carry') return;
   imp.loafUntil = 0;
   imp.loafTile = -1;
   imp.restUntil = 0;
   const here = tileOfPosition(state, imp.x, imp.y);
+  const radius = rules.data.global.slap.taskRadiusTiles;
+  // Un cuerpo cerca (una criatura derrotada o un cadáver) va antes que todo, aunque lleve oro (lo entrega después)
+  // y aunque otro Imp más lejos ya fuera a por él.
+  const body = nearestBodyTask(state, rules, imp, here, radius);
+  if (body) {
+    takeBodyTask(state, imp, body);
+    return;
+  }
+  // Con oro encima sigue llevándolo a la Tesorería.
+  if (imp.carry > 0 || imp.goal === 'haul') return;
   // La tarea que tenía vuelve a estar libre para que entre en la elección (si sigue siendo la mejor, la retoma).
   const current = imp.taskId ? getTask(state, imp.taskId) : undefined;
   if (current && current.reservedBy === imp.id) current.reservedBy = 0;
-  const best = nearestTaskByWalk(
-    state,
-    rules,
-    imp,
-    here,
-    true,
-    rules.data.global.slap.taskRadiusTiles,
-  );
+  const best = nearestTaskByWalk(state, rules, imp, here, true, radius);
   resetImp(state, imp);
   if (best) startTask(imp, best);
+}
+
+/**
+ * La tarea de cuerpo (salvar o enterrar) más prioritaria y luego más cercana por camino a `radius` tiles o menos de
+ * `from`: libre, o reservada por otro Imp que aún no lo lleva en brazos y está más lejos del cuerpo que `from`.
+ */
+function nearestBodyTask(
+  state: MatchState,
+  rules: Rules,
+  imp: Imp,
+  from: number,
+  radius: number,
+): Task | undefined {
+  const fx = from % state.width;
+  const fy = Math.floor(from / state.width);
+  let dist: ArrayLike<number> | undefined;
+  let best: Task | undefined;
+  let bestKey: [number, number, number] | undefined;
+  for (const t of state.tasks) {
+    if (t.owner !== imp.owner || (t.kind !== 'rescue' && t.kind !== 'bury')) continue;
+    const tx = t.tile % state.width;
+    const ty = Math.floor(t.tile / state.width);
+    const near = Math.hypot(tx - fx, ty - fy);
+    if (near > radius + EPS) continue;
+    if (t.reservedBy !== 0 && t.reservedBy !== imp.id) {
+      const other = state.imps.find((i) => i.id === t.reservedBy);
+      if (other && other.goal === 'carry') continue;
+      if (other && Math.hypot(other.x - (tx + 0.5), other.y - (ty + 0.5)) <= near) continue;
+    }
+    dist ??= walkDistances(state, rules, from, imp.owner);
+    const d = dist[t.tile] as number;
+    if (!Number.isFinite(d)) continue;
+    const key: [number, number, number] = [taskPriority(t, state), d, t.id];
+    if (
+      !bestKey ||
+      key[0] < bestKey[0] ||
+      (key[0] === bestKey[0] &&
+        (key[1] < bestKey[1] || (key[1] === bestKey[1] && key[2] < bestKey[2])))
+    ) {
+      best = t;
+      bestKey = key;
+    }
+  }
+  return best;
+}
+
+/** El Imp deja lo que hacía (conserva el oro) y va a por el cuerpo; si otro Imp lo tenía reservado, lo libera. */
+function takeBodyTask(state: MatchState, imp: Imp, task: Task): void {
+  if (task.reservedBy !== 0 && task.reservedBy !== imp.id) {
+    const other = state.imps.find((i) => i.id === task.reservedBy);
+    task.reservedBy = 0;
+    if (other) resetImp(state, other);
+  }
+  resetImp(state, imp);
+  imp.loafUntil = 0;
+  imp.loafTile = -1;
+  startTask(imp, task);
+}
+
+/**
+ * Salvar a una criatura propia derrotada es lo primero: si nadie va a por ella, el Imp más cercano por camino que no
+ * lleve ya un cuerpo deja lo que hacía (aunque holgazanee o lleve oro, que conserva) y va a por ella.
+ */
+function dispatchOwnRescues(state: MatchState, rules: Rules): void {
+  for (const t of state.tasks) {
+    if (t.reservedBy !== 0 || t.blockedVersion === state.mapVersion || !isOwnRescue(state, t))
+      continue;
+    const dist = walkDistances(state, rules, t.tile, t.owner);
+    let best: Imp | undefined;
+    let bestD = Infinity;
+    for (const imp of state.imps) {
+      if (imp.owner !== t.owner || imp.held || imp.goal === 'carry') continue;
+      if (state.tick < imp.stunUntil) continue;
+      // Ya va a salvar a otra criatura propia: no la cambia.
+      const cur = imp.taskId ? getTask(state, imp.taskId) : undefined;
+      if (cur && isOwnRescue(state, cur)) continue;
+      const d = dist[tileOfPosition(state, imp.x, imp.y)] as number;
+      if (d < bestD - EPS) {
+        best = imp;
+        bestD = d;
+      }
+    }
+    if (best) takeBodyTask(state, best, t);
+  }
 }
 
 function startHaul(imp: Imp): void {
@@ -172,6 +260,7 @@ export function assignTasks(state: MatchState, rules: Rules): void {
 
   // Criaturas derrotadas y cadáveres a la vista: tareas para llevárselos.
   scanBodyTasks(state, rules);
+  dispatchOwnRescues(state, rules);
 
   for (const player of state.players) {
     if (player.eliminated) continue;
@@ -202,7 +291,7 @@ export function assignTasks(state: MatchState, rules: Rules): void {
         // Sin ningún suelo caminable pegado todavía (pasillo marcado de una vez): espera su turno.
         if (workTiles(state, rules, t).length === 0) continue;
         const key: [number, number, number] = [
-          taskPriority(t),
+          taskPriority(t, state),
           octile(state, here, t.tile, straightCost, diagonalCost),
           t.id,
         ];
@@ -342,7 +431,9 @@ function move(state: MatchState, rules: Rules, imp: Imp): void {
   // Tras una bofetada anda más rápido (mismo bono que trabaja); holgazaneando pasea despacio.
   const slap = state.tick < imp.slapUntil ? 1 + rules.data.global.slap.workSpeedBonus : 1;
   const loaf = imp.goal === 'loaf' ? rules.data.global.imps.loaf.speedFactor : 1;
-  let left = rules.imp.base.speed * rules.dt * slap * loaf;
+  // Cuanto más nivel, más rápido anda.
+  const level = impLevelFactor(rules, imp, 'speedPerLevel');
+  let left = rules.imp.base.speed * rules.dt * slap * loaf * level;
   while (left > 0 && imp.path.length > 0) {
     const next = imp.path[0] as number;
     const tx = tileX(state, next) + 0.5;
@@ -399,7 +490,10 @@ function work(state: MatchState, rules: Rules, imp: Imp, task: Task, events: Sim
   if (!player) return;
   gainImpXp(state, rules, imp, rules.dt, events);
   // Tras una bofetada trabaja y mina más rápido (el mismo bono que las criaturas).
-  const speed = state.tick < imp.slapUntil ? 1 + rules.data.global.slap.workSpeedBonus : 1;
+  // Cuanto más nivel, más rápido trabaja.
+  const speed =
+    (state.tick < imp.slapUntil ? 1 + rules.data.global.slap.workSpeedBonus : 1) *
+    impLevelFactor(rules, imp, 'workPerLevel');
 
   if (task.kind === 'rescue' || task.kind === 'bury') {
     // Llegó al cuerpo: lo coge en brazos y lo lleva a donde toca (la tarea sigue reservada hasta entregarlo).
@@ -558,6 +652,12 @@ export function dropImp(state: MatchState, rules: Rules, imp: Imp, tile: number)
   imp.loafUntil = 0;
   imp.loafTile = -1;
   resetImp(state, imp);
+  // Soltado junto a un cuerpo (criatura derrotada o cadáver): va a por él, aunque lleve oro.
+  const body = nearestBodyTask(state, rules, imp, tile, rules.data.global.slap.taskRadiusTiles);
+  if (body) {
+    takeBodyTask(state, imp, body);
+    return;
+  }
   if (imp.carry > 0) return;
   const best = nearestTaskByWalk(state, rules, imp, tile);
   if (best) startTask(imp, best);
@@ -601,8 +701,8 @@ export function nearestTaskByWalk(
     // Si no hay camino hasta ella, no se elige (el Imp se quedaría parado frente a una pared).
     if (!Number.isFinite(d)) continue;
     const key: [number, number, number] = byPriority
-      ? [taskPriority(t), d, t.id]
-      : [d, taskPriority(t), t.id];
+      ? [taskPriority(t, state), d, t.id]
+      : [d, taskPriority(t, state), t.id];
     if (
       !bestKey ||
       key[0] < bestKey[0] ||

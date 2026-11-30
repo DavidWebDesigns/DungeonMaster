@@ -50,6 +50,19 @@ export function xpFactor(rules: Rules, c: Creature): number {
 }
 
 /** Vida máxima de un Imp: la base, más `imps.leveling.hpPerLevel` por cada nivel por encima del 1. */
+/**
+ * Cuánto más rápido anda (`speedPerLevel`) o trabaja (`workPerLevel`) un Imp por su nivel: +ese tanto por cada nivel
+ * por encima del 1.
+ */
+export function impLevelFactor(
+  rules: Rules,
+  imp: { level?: number },
+  key: 'speedPerLevel' | 'workPerLevel',
+): number {
+  const per = rules.data.global.imps.leveling[key];
+  return 1 + per * Math.max(0, (imp.level ?? 1) - 1);
+}
+
 export function impMaxHp(rules: Rules, imp: { level?: number }): number {
   const per = rules.data.global.imps.leveling.hpPerLevel;
   return rules.imp.base.hp * (1 + per * Math.max(0, (imp.level ?? 1) - 1));

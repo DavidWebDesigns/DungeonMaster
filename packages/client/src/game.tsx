@@ -19,6 +19,14 @@ import { InputModel, type HoverUnit } from './input/inputModel';
 import { localStatsRows, type EndStatsRow } from './ui/endStats';
 import { keyAction, parentMenu, type Menu } from './input/keymap';
 import { decay, heartHit, initialScreenFx, shakeOffset } from './feel/screenFx';
+import {
+  edgePoint,
+  flashIntensity,
+  initialCombatAlert,
+  isOnScreen,
+  noteCombat,
+  pruneCombat,
+} from './feel/combatAlert';
 import { FloaterList, floaterPose } from './feel/anim';
 import { speedLabel } from './ui/speedLabel';
 import { roomCostTag, roomHoverText, roomPreviewText } from './input/roomInfo';
@@ -79,6 +87,9 @@ export class Game {
   readonly particles = new ParticleSim();
   readonly audio = new AudioEngine();
   private screenFx = initialScreenFx();
+  /** Combates del jugador fuera de la vista: destellos rojos en el borde de la pantalla. */
+  private combatAlert = initialCombatAlert();
+  private readonly combatLayer: HTMLDivElement;
   /** Reloj de dibujo en segundos (el mismo que usa el renderer para las animaciones). */
   private nowSeconds = 0;
   private readonly floaters = new FloaterList();
@@ -161,6 +172,9 @@ export class Game {
     this.alertEl = document.createElement('div');
     this.alertEl.className = 'heart-alert';
     host.appendChild(this.alertEl);
+    this.combatLayer = document.createElement('div');
+    this.combatLayer.className = 'combat-flashes';
+    host.appendChild(this.combatLayer);
     this.renderer = new Renderer(canvas, data, this.me);
 
     const base = data.map.bases.find(
@@ -367,6 +381,14 @@ export class Game {
           });
         else this.playSound(e.sound, e.volume);
       }
+      // Combates propios fuera de la vista: destello en el borde hacia donde están y una alerta.
+      for (const e of events) {
+        if (e.type !== 'hit' || (e.attackerOwner !== this.me && e.targetOwner !== this.me))
+          continue;
+        const s = worldToScreen(this.camera, e.x, 0, e.y);
+        if (noteCombat(this.combatAlert, e.x, e.y, this.nowSeconds, isOnScreen(s.nx, s.ny)))
+          this.playSound('combat', 0.9);
+      }
       for (const a of adviceFor(events, state, this.data, this.me, (id) =>
         this.creatureTypes.get(id),
       )) {
@@ -411,6 +433,30 @@ export class Game {
     this.renderer.canvas.style.transform =
       o.x === 0 && o.y === 0 ? '' : `translate(${o.x}px, ${o.y}px)`;
     this.alertEl.style.opacity = String(this.screenFx.alert);
+    this.drawCombatFlashes();
+  }
+
+  /** Un brillo rojo en el borde de la pantalla por cada combate propio fuera de la vista, en su dirección. */
+  private drawCombatFlashes(): void {
+    pruneCombat(this.combatAlert, this.nowSeconds);
+    const flashes = this.combatAlert.flashes;
+    const layer = this.combatLayer;
+    while (layer.childElementCount > flashes.length) layer.lastElementChild?.remove();
+    flashes.forEach((f, i) => {
+      let el = layer.children[i] as HTMLDivElement | undefined;
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'combat-flash';
+        layer.appendChild(el);
+      }
+      const s = worldToScreen(this.camera, f.x, 0, f.y);
+      // Si ya se ve (se movió la cámara hasta él), se apaga.
+      const p = edgePoint(s.nx, s.ny);
+      el.style.left = `${p.left * 100}%`;
+      el.style.top = `${p.top * 100}%`;
+      el.style.transform = `translate(-50%, -50%) rotate(${p.angle}deg)`;
+      el.style.opacity = isOnScreen(s.nx, s.ny) ? '0' : String(flashIntensity(f, this.nowSeconds));
+    });
   }
 
   private playSound(sound: SoundName, volume: number): void {

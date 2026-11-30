@@ -28,6 +28,7 @@ export type SoundName =
   | 'gameover'
   | 'trap'
   | 'alarm'
+  | 'combat'
   | 'ability';
 
 export type Effect =

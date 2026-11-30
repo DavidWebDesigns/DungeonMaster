@@ -61,6 +61,12 @@ export const SOUND_RECIPES: Readonly<Record<SoundName, readonly Layer[]>> = {
     { kind: 'tone', freq: [520, 520], wave: 'square', dur: 0.12, gain: 0.07 },
     { kind: 'tone', freq: [390, 390], wave: 'square', dur: 0.12, gain: 0.07, delay: 0.14 },
   ],
+  // Alerta de combate fuera de la vista: dos toques graves de cuerno, subiendo.
+  combat: [
+    { kind: 'tone', freq: [220, 260], wave: 'sawtooth', dur: 0.16, gain: 0.12 },
+    { kind: 'tone', freq: [330, 390], wave: 'sawtooth', dur: 0.24, gain: 0.12, delay: 0.18 },
+    { kind: 'noise', dur: 0.12, gain: 0.08, lowpass: 1200 },
+  ],
   ability: [
     { kind: 'tone', freq: [420, 760], wave: 'triangle', dur: 0.14, gain: 0.1 },
     { kind: 'noise', dur: 0.08, gain: 0.07, lowpass: 2500 },

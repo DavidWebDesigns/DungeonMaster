@@ -5,6 +5,7 @@
  * El tile (tx, ty) ocupa x en [tx, tx+1] y z en [ty, ty+1]; el suelo está en y = 0 y los muros miden `wallHeight`.
  */
 import type { Point } from '@dm/shared';
+import { WALL_GROWTH } from './scale';
 
 /** Constantes visuales de la cámara (no son números de juego). */
 export const ISO = {
@@ -12,16 +13,16 @@ export const ISO = {
   elevationDeg: 35.264,
   /** Giro base: la cámara mira en diagonal, y cada paso de rotación suma 90°. */
   baseYawDeg: 45,
-  /** Semialtura visible, en tiles: menos = más cerca. (Con los tiles más grandes: 4, 40 y 11 divididos entre 1,625.) */
-  minZoom: 2.5,
-  maxZoom: 24.6,
-  defaultZoom: 6.8,
+  /** Semialtura visible, en tiles: menos = más cerca. (Con los tiles más grandes: 4, 40 y 11 divididos entre 2,03.) */
+  minZoom: 2,
+  maxZoom: 19.7,
+  defaultZoom: 5.44,
   /** Distancia de la cámara al punto de mira; en ortográfica solo evita recortes. */
   distance: 120,
   /** Cuánto se sube el Corazón al centrarlo, como fracción de la semialtura visible (la botonera tapa abajo). */
   hudShift: 0.3,
   /** Altura de un muro de tierra o roca. */
-  wallHeight: 1,
+  wallHeight: WALL_GROWTH,
 } as const;
 
 export interface CameraState {

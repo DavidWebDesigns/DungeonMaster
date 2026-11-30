@@ -25,7 +25,7 @@ import {
 import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 import { roomLook, treasuryFill } from './roomProps';
-import { IMP_HEIGHT, IMP_RADIUS, UNIT_SCALE as S } from './scale';
+import { IMP_HEIGHT, IMP_RADIUS, UNIT_SCALE as S, WALL_GROWTH } from './scale';
 import { AnimBoard, deathPose } from '../feel/anim';
 import {
   hpColor,
@@ -89,6 +89,15 @@ interface CreatureMesh {
   /** Hacia dónde mira (ángulo en y), suavizado. */
   heading: number;
 }
+
+/** Trampas que hacen de muro o de puerta: se estiran a la altura de los muros. */
+const WALL_LIKE_TRAPS: ReadonlySet<string> = new Set([
+  'basicDoor',
+  'reinforcedDoor',
+  'stoneWall',
+  'obsidianWall',
+  'spikedWall',
+]);
 
 /** Ángulo hacia el que mira algo que se movió (dx, dz); si no se movió, el que llevaba. Se acerca poco a poco. */
 function turnToward(current: number, dx: number, dz: number): number {
@@ -769,9 +778,19 @@ export class EntitiesView {
         const color = mine ? look.color : mix(look.color, playerColor(t.owner), 0.5);
         const built = this.buildModel(`trapModel${t.id}`, null, color, model.parts, t.owner);
         built.body.parent = mesh;
+        // Puertas y muros construidos crecen con los muros de tierra (un 40 % más altos), para no quedar bajos.
+        const tall = WALL_LIKE_TRAPS.has(t.type) ? WALL_GROWTH : 1;
+        built.body.scaling.y *= tall;
         const { mat, glowMat } = built;
         mesh.isPickable = false;
-        const bar = makeHpBar(this.scene, `trapBar${t.id}`, 0.7, 0.08, mesh, model.height + 0.12);
+        const bar = makeHpBar(
+          this.scene,
+          `trapBar${t.id}`,
+          0.7,
+          0.08,
+          mesh,
+          model.height * tall + 0.12,
+        );
         entry = {
           mesh,
           built: !t.built,
@@ -779,7 +798,7 @@ export class EntitiesView {
           mat,
           glowMat,
           ring: null,
-          height: model.height,
+          height: model.height * tall,
         };
         this.trapMeshes.set(t.id, entry);
       }

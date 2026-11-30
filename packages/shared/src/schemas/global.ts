@@ -56,6 +56,9 @@ export const GlobalConfig = z.strictObject({
     leveling: z.strictObject({
       maxLevel: PositiveInt,
       hpPerLevel: NonNegativeNumber,
+      /** Velocidad al andar y al trabajar (excavar, minar, reclamar, reparar...) que ganan por cada nivel. */
+      speedPerLevel: NonNegativeNumber,
+      workPerLevel: NonNegativeNumber,
       xpPerWorkSecond: PositiveNumber,
       xpPerLevel: PositiveNumber,
     }),

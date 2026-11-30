@@ -4,6 +4,7 @@
  */
 import {
   creatureMaxHp,
+  impLevelFactor,
   impMaxHp,
   moodBandOf,
   rulesOf,
@@ -75,7 +76,11 @@ export function unitPanelModel(
       mood: null,
       activity: impActivityLabel(imp, state.tick),
       stats: [
-        ['Velocidad', `${dec(rules.imp.base.speed)} tiles/s`],
+        [
+          'Velocidad',
+          `${dec(rules.imp.base.speed * impLevelFactor(rules, imp, 'speedPerLevel'))} tiles/s`,
+        ],
+        ['Ritmo de trabajo', `${Math.round(impLevelFactor(rules, imp, 'workPerLevel') * 100)} %`],
         ['Oro encima', fmt(imp.carry)],
         ['Vida por nivel', `+${Math.round(lv.hpPerLevel * 100)} %`],
       ],

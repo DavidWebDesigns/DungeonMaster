@@ -4,6 +4,7 @@
  */
 import { apparentTerrain, rulesOf, type DataSet, type MatchState, type TaskKind } from '@dm/shared';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
+import { WALL_GROWTH } from './scale';
 
 /** Qué textura lleva el tile: roca en bruto, tierra en terrones, losas de piedra, tierra suelta o liso (agua, lava). */
 export type Surface = 'rough' | 'earth' | 'brick' | 'dirt' | 'plain';
@@ -16,17 +17,18 @@ export interface TileStyle {
   mark: RGB | null;
 }
 
-const WALL = 1;
+/** Altura de un muro (un 40 % más alto que el tile de 1 de lado del principio). */
+const WALL = WALL_GROWTH;
 
 type BaseStyle = Omit<TileStyle, 'mark'>;
 
 // Los colores de los tiles con textura van algo más claros: la textura (gris, media ~0,75) los oscurece.
 const BASE: Readonly<Record<string, BaseStyle>> = {
-  solidRock: { height: 1.6, color: [0.21, 0.2, 0.25], surface: 'rough' },
+  solidRock: { height: 1.6 * WALL_GROWTH, color: [0.21, 0.2, 0.25], surface: 'rough' },
   earth: { height: WALL, color: [0.58, 0.4, 0.25], surface: 'earth' },
   reinforcedWall: { height: WALL, color: [0.46, 0.48, 0.57], surface: 'brick' },
   // Nivel 2: más oscuro y un poco más alto, para distinguirlo a simple vista.
-  reinforcedWall2: { height: 1.15, color: [0.29, 0.31, 0.43], surface: 'brick' },
+  reinforcedWall2: { height: 1.15 * WALL_GROWTH, color: [0.29, 0.31, 0.43], surface: 'brick' },
   goldVein: { height: WALL, color: [1, 0.8, 0.16], surface: 'rough' },
   diamondVein: { height: WALL, color: [0.55, 1, 1], surface: 'rough' },
   neutralFloor: { height: 0.08, color: [0.4, 0.34, 0.3], surface: 'dirt' },

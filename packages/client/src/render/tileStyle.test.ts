@@ -4,6 +4,7 @@ import { loadGameData } from '../data/loadGameData';
 import { styleForTile } from './tileStyle';
 import { playerColor } from './palette';
 import { TerrainStyles } from './terrainStyles';
+import { WALL_GROWTH } from './scale';
 
 const data = loadGameData();
 const fresh = () => createMatch({ playerCount: 1 }, data, 1);
@@ -12,8 +13,8 @@ const at = (s: ReturnType<typeof fresh>, x: number, y: number) => tileIndex(s, x
 describe('styleForTile', () => {
   it('los muros son altos y los suelos casi planos', () => {
     const s = fresh();
-    expect(styleForTile(s, data, at(s, 11, 4), undefined).height).toBe(1);
-    expect(styleForTile(s, data, at(s, 0, 0), undefined).height).toBeGreaterThan(1);
+    expect(styleForTile(s, data, at(s, 11, 4), undefined).height).toBe(WALL_GROWTH);
+    expect(styleForTile(s, data, at(s, 0, 0), undefined).height).toBeGreaterThan(WALL_GROWTH);
     expect(styleForTile(s, data, at(s, 3, 8), undefined).height).toBeLessThan(0.2);
   });
 

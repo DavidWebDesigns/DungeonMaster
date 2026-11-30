@@ -435,6 +435,28 @@
   z-index: 3;
 }
 
+/* Destellos rojos en el borde de la pantalla hacia un combate propio fuera de la vista (game.tsx los coloca). */
+.combat-flashes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+.combat-flash {
+  position: absolute;
+  width: 46vmin;
+  height: 70vmin;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 40, 30, 0.85) 0%,
+    rgba(255, 30, 20, 0.45) 35%,
+    rgba(255, 20, 20, 0) 70%
+  );
+  opacity: 0;
+}
+
 /* Números flotantes (+velocidad, nivel...): game.ts los coloca y desvanece. */
 .floaters {
   position: absolute;

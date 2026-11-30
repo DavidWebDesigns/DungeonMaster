@@ -11,10 +11,12 @@ import type { Imp, MatchState, PlayerId, SimEvent, Task, TaskKind } from './type
  * Prioridad de cada tipo de tarea (menor = antes). Llevar cuerpos va primero (salvar a una criatura derrotada y
  * recoger cadáveres); después, sección 6.13: minar/excavar > reclamar > trampas > reforzar > reclamar cerca.
  */
-export function taskPriority(task: Task): number {
+export function taskPriority(task: Task, state?: MatchState): number {
   if (task.auto) return 5;
   switch (task.kind) {
     case 'rescue':
+      // Salvar a una criatura propia va antes que nada (incluso que llevarse cuerpos enemigos).
+      return state && isOwnRescue(state, task) ? -1 : 0;
     case 'bury':
       return 0;
     case 'dig':
@@ -27,6 +29,12 @@ export function taskPriority(task: Task): number {
     case 'reinforce':
       return 4;
   }
+}
+
+/** ¿Es una tarea de llevar a la Guarida a una criatura derrotada del propio jugador? */
+export function isOwnRescue(state: MatchState, task: Task): boolean {
+  if (task.kind !== 'rescue') return false;
+  return state.creatures.find((c) => c.id === task.bodyId)?.owner === task.owner;
 }
 
 export function getTask(state: MatchState, id: number): Task | undefined {
