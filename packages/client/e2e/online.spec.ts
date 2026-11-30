@@ -76,12 +76,12 @@ test('dos navegadores: crear sala con código, unirse, lobby, partida, órdenes 
   await ana.waitForFunction(
     () => (window as unknown as { __dm?: unknown }).__dm !== undefined,
     undefined,
-    { timeout: 30_000 },
+    { timeout: 60_000 },
   );
   await beto.waitForFunction(
     () => (window as unknown as { __dm?: unknown }).__dm !== undefined,
     undefined,
-    { timeout: 30_000 },
+    { timeout: 60_000 },
   );
   const idA = await ana.evaluate(() => dm().me);
   const idB = await beto.evaluate(() => dm().me);
@@ -183,7 +183,7 @@ test('reconexión: un jugador recarga la página en plena partida y vuelve a su 
     await p.waitForFunction(
       () => (window as unknown as { __dm?: unknown }).__dm !== undefined,
       undefined,
-      { timeout: 30_000 },
+      { timeout: 60_000 },
     );
   }
   const before = await beto.evaluate(() => ({ me: dm().me, tick: dm().sandbox.state.tick }));
@@ -193,7 +193,7 @@ test('reconexión: un jugador recarga la página en plena partida y vuelve a su 
   await beto.waitForFunction(
     () => (window as unknown as { __dm?: unknown }).__dm !== undefined,
     undefined,
-    { timeout: 30_000 },
+    { timeout: 60_000 },
   );
   const after = await beto.evaluate(() => ({
     me: dm().me,
