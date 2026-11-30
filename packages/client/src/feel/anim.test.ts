@@ -76,3 +76,18 @@ describe('muerte, flotantes y grietas', () => {
     expect(crackStage(1, 0)).toBe(0);
   });
 });
+
+describe('andar y respirar', () => {
+  it('andando se contonea a un lado y a otro e inclina hacia delante; quieto respira sin contonearse', async () => {
+    const { gaitPose } = await import('./anim');
+    const rolls = [0, 0.1, 0.2, 0.3, 0.4, 0.5].map((t) => gaitPose(t, 0, true).roll);
+    expect(Math.max(...rolls)).toBeGreaterThan(0.05);
+    expect(Math.min(...rolls)).toBeLessThan(-0.05);
+    expect(gaitPose(1, 0, true).lean).toBeGreaterThan(0);
+    const still = [0, 0.5, 1, 1.5].map((t) => gaitPose(t, 0, false));
+    expect(still.every((g) => g.roll === 0 && g.lean === 0)).toBe(true);
+    const b = still.map((g) => g.breath);
+    expect(Math.max(...b) - Math.min(...b)).toBeGreaterThan(0.01);
+    expect(Math.max(...b)).toBeLessThan(1.05);
+  });
+});

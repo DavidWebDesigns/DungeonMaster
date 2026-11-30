@@ -33,8 +33,8 @@ const BASE: Readonly<Record<string, BaseStyle>> = {
   diamondVein: { height: WALL, color: [0.55, 1, 1], surface: 'rough' },
   neutralFloor: { height: 0.08, color: [0.4, 0.34, 0.3], surface: 'dirt' },
   claimedFloor: { height: 0.1, color: [0.4, 0.37, 0.36], surface: 'brick' },
-  water: { height: 0.05, color: [0.15, 0.35, 0.7], surface: 'plain' },
-  lava: { height: 0.05, color: [0.95, 0.38, 0.1], surface: 'plain' },
+  water: { height: 0.05, color: [0.2, 0.46, 0.9], surface: 'plain' },
+  lava: { height: 0.05, color: [1, 0.5, 0.14], surface: 'plain' },
 };
 
 const FALLBACK: BaseStyle = { height: 0.1, color: [1, 0, 1], surface: 'plain' };

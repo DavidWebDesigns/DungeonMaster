@@ -167,6 +167,7 @@ export class Renderer {
         this.styles.styles,
       );
     }
+    this.terrain.animate(timeSeconds);
     this.entities.update(
       sandbox,
       this.data,

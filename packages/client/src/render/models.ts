@@ -464,7 +464,55 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       skirt(l, vest, 0.18, -0.2, 2.1),
       ...belt(l, -0.16, LEATHER, IRON),
       ball([-r * 0.75, -l.height * 0.24, r * 0.5], [r * 0.4, r * 0.45, r * 0.3], [0.55, 0.4, 0.22]),
-      ...arms(l, 'body', { claws: DARK }),
+      ...arms(l, 'body', { claws: DARK, cuff: LEATHER }),
+      // Hombreras de cuero con remaches.
+      ...[-1, 1].flatMap((side): ModelPart[] => {
+        const sh = armJoints(l, side).shoulder;
+        return [
+          ball(add(sh, [side * r * 0.05, r * 0.12, 0]), [r * 0.62, r * 0.3, r * 0.55], vest),
+          ball(add(sh, [side * r * 0.2, r * 0.22, r * 0.18]), r * 0.09, IRON),
+        ];
+      }),
+      // Mechón de pelo atado en lo alto y un aro en la oreja.
+      segment(
+        'cone',
+        [0, l.height / 2 - r * 0.15, -r * 0.2],
+        [0, l.height / 2 + r * 0.45, -r * 0.45],
+        r * 0.28,
+        DARK,
+      ),
+      ball([0, l.height / 2 - r * 0.08, -r * 0.22], r * 0.16, LEATHER),
+      {
+        shape: 'cylinder',
+        size: [r * 0.2, r * 0.04, r * 0.2],
+        at: [-r * 1.3, eyeY(l) - r * 0.2, r * 0.05],
+        rot: [0, 0, HALF_PI],
+        color: GOLD,
+      },
+      // Escudo redondo pequeño en el brazo izquierdo, con su tachón.
+      {
+        shape: 'cylinder',
+        size: [r * 0.95, r * 0.08, r * 0.95],
+        at: add(armJoints(l, -1).elbow, [-r * 0.22, -r * 0.05, r * 0.15]),
+        rot: [0, 0, HALF_PI],
+        color: DARK_WOOD,
+      },
+      {
+        shape: 'cylinder',
+        size: [r * 1.0, r * 0.04, r * 1.0],
+        at: add(armJoints(l, -1).elbow, [-r * 0.24, -r * 0.05, r * 0.15]),
+        rot: [0, 0, HALF_PI],
+        color: IRON,
+      },
+      ball(add(armJoints(l, -1).elbow, [-r * 0.3, -r * 0.05, r * 0.15]), r * 0.2, STEEL),
+      // Rodilleras.
+      ...[-1, 1].map((side) =>
+        ball(
+          [side * r * 0.45, -l.height / 2 + r * 0.62, r * 0.18],
+          [r * 0.3, r * 0.22, r * 0.2],
+          LEATHER,
+        ),
+      ),
       ...boots(l, WOOD, DARK, 0.4),
       ...sword(l, r * 0.85, { hilt: LEATHER }),
     ];
@@ -1525,6 +1573,41 @@ export function impParts(): ModelPart[] {
     ...belt(l, -0.12, LEATHER, IRON),
     ball([-r * 0.8, -IMP_HEIGHT * 0.2, r * 0.45], [r * 0.4, r * 0.45, r * 0.3], [0.55, 0.4, 0.22]),
     ...bareFeet(l, 'owner', DARK),
+    // Mechón despeinado entre los cuernos.
+    ...[-0.12, 0.05, 0.18].map((dx, k) =>
+      segment(
+        'cone',
+        [r * dx, top - r * 0.12, -r * 0.1],
+        [r * dx * 2.2, top + r * (0.32 + 0.08 * k), -r * 0.35],
+        r * 0.16,
+        DARK,
+      ),
+    ),
+    // Taparrabos de cuero y rodilleras de trabajo.
+    {
+      shape: 'box',
+      size: [r * 0.55, r * 0.5, r * 0.08],
+      at: [0, -IMP_HEIGHT * 0.22, r * 0.92],
+      rot: [0.12, 0, 0],
+      color: LEATHER,
+    },
+    ...[-1, 1].map((s) =>
+      ball([s * r * 0.4, -top + r * 0.55, r * 0.22], [r * 0.3, r * 0.22, r * 0.2], LEATHER),
+    ),
+    // Saco de herramientas a la espalda, atado con una correa.
+    ball(
+      [r * 0.1, IMP_HEIGHT * 0.02, -r * 0.95],
+      [r * 0.85, r * 0.95, r * 0.55],
+      [0.5, 0.38, 0.22],
+    ),
+    ball([r * 0.1, IMP_HEIGHT * 0.02 + r * 0.5, -r * 0.95], [r * 0.4, r * 0.18, r * 0.4], LEATHER),
+    segment(
+      'box',
+      [-r * 0.55, top - r * 0.6, r * 0.6],
+      [r * 0.6, -IMP_HEIGHT * 0.1, r * 0.75],
+      [r * 0.12, r * 0.05],
+      LEATHER,
+    ),
     // Cola con punta de flecha.
     segment('cylinder', tailBase, tailMid, r * 0.2, DARK),
     segment('cylinder', tailMid, tailTip, r * 0.16, DARK),

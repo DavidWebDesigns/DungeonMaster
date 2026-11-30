@@ -164,3 +164,25 @@ export function crackStage(work: number, total: number): 0 | 1 | 2 {
   const f = work / total;
   return f >= 2 / 3 ? 2 : f >= 1 / 3 ? 1 : 0;
 }
+
+/** Postura que se suma al modelo cada fotograma: contoneo lateral, inclinación hacia delante y respiración. */
+export interface Gait {
+  /** Giro lateral (radianes, eje z del modelo). */
+  roll: number;
+  /** Inclinación hacia delante (radianes, eje x del modelo). */
+  lean: number;
+  /** Escala vertical por la respiración (1 = nada). */
+  breath: number;
+}
+
+/**
+ * Al andar se contonea de un pie al otro y va un poco inclinado hacia delante; quieto respira despacio. `phase` separa
+ * a unas criaturas de otras para que no se muevan al unísono. Pura: solo depende del tiempo.
+ */
+export function gaitPose(t: number, phase: number, moving: boolean, stepsPerSecond = 1.6): Gait {
+  if (moving) {
+    const w = t * stepsPerSecond * Math.PI * 2 + phase;
+    return { roll: 0.09 * Math.sin(w), lean: 0.1, breath: 1 };
+  }
+  return { roll: 0, lean: 0, breath: 1 + 0.025 * Math.sin(t * 2.2 + phase) };
+}

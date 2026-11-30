@@ -26,7 +26,7 @@ import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 import { roomLook, treasuryFill } from './roomProps';
 import { IMP_HEIGHT, IMP_RADIUS, UNIT_SCALE as S, WALL_GROWTH } from './scale';
-import { AnimBoard, deathPose } from '../feel/anim';
+import { AnimBoard, deathPose, gaitPose } from '../feel/anim';
 import {
   hpColor,
   hpFraction,
@@ -255,7 +255,11 @@ export class EntitiesView {
       m.bubble.setEnabled(lazy);
       m.bubble.position.y =
         IMP_HEIGHT / 2 + 0.22 * S + (lazy ? 0.04 * S * Math.sin(timeSeconds * 3) : 0);
-      m.body.rotation.z = lazy ? 0.25 * Math.sin(timeSeconds * 2.5 + imp.id) : 0;
+      // Al andar se contonea e inclina; quieto, respira (holgazaneando, se balancea más).
+      const impMoving = Math.hypot(imp.x - prev.x, imp.y - prev.y) > 1e-4 && !imp.held;
+      const impGait = gaitPose(timeSeconds, imp.id * 1.7, impMoving, 2.4);
+      m.body.rotation.z = lazy ? 0.25 * Math.sin(timeSeconds * 2.5 + imp.id) : impGait.roll;
+      m.body.rotation.x = impGait.lean;
       // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más).
       const impHovered = hoverUnit?.kind === 'imp' && hoverUnit.id === imp.id && !imp.held;
       m.body.scaling.setAll(impHovered ? 1.7 : 1);
@@ -466,7 +470,18 @@ export class EntitiesView {
       if (downed) {
         m.body.scaling.set(1.5, 0.35, 1.5);
         m.body.position.y = 0.1 * S + (m.height * 0.35) / 2;
-      } else m.body.scaling.set(base * anim.sx, base * anim.sy, base * anim.sx);
+        m.body.rotation.z = 0;
+        m.body.rotation.x = 0;
+      } else {
+        const g = gaitPose(
+          timeSeconds,
+          c.id * 1.3,
+          !c.held && Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4,
+        );
+        m.body.scaling.set(base * anim.sx, base * anim.sy * g.breath, base * anim.sx);
+        m.body.rotation.z = g.roll;
+        m.body.rotation.x = g.lean;
+      }
       m.stars.setEnabled(downed && m.body.isEnabled());
       if (downed) {
         m.stars.position.set(

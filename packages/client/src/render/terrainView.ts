@@ -17,6 +17,7 @@ import {
   claimMarkPixels,
   dirtPixels,
   earthPixels,
+  liquidPixels,
   roughStonePixels,
   stoneBrickPixels,
   TEXTURE_SIZE,
@@ -71,7 +72,7 @@ export class TerrainView {
       earth: earthPixels(),
       brick: stoneBrickPixels(),
       dirt: dirtPixels(),
-      plain: null,
+      plain: liquidPixels(),
     };
     const make = (mesh: Mesh, mat: StandardMaterial): Layer => {
       const layer: Layer = { mesh, slots: new InstanceSlots(total) };
@@ -112,6 +113,15 @@ export class TerrainView {
   }
 
   /** Aplica el aspecto de los tiles que cambiaron. */
+  /** El agua y la lava fluyen: su textura se desliza despacio. */
+  animate(timeSeconds: number): void {
+    const tex = (this.layers.plain.mesh.material as StandardMaterial | null)?.diffuseTexture as
+      Texture | null | undefined;
+    if (!tex) return;
+    tex.uOffset = (timeSeconds * 0.03) % 1;
+    tex.vOffset = (Math.sin(timeSeconds * 0.4) * 0.04 + 1) % 1;
+  }
+
   update(changed: readonly number[], styles: readonly TileStyle[]): void {
     if (changed.length === 0) return;
     for (const i of changed) {

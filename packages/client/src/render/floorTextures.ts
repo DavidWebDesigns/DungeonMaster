@@ -264,6 +264,24 @@ export function dirtPixels(size = TEXTURE_SIZE): Uint8Array {
 }
 
 /** Brillo medio de una textura (canal rojo, 0 a 1): sirve para comprobar que no oscurece de más el color del tile. */
+/**
+ * Líquido (agua o lava; el color lo pone el tile): ondas suaves y una red de vetas claras como reflejos o costras que
+ * se repite sin costuras. Se desliza despacio en el juego para que parezca que fluye.
+ */
+export function liquidPixels(size = TEXTURE_SIZE): Uint8Array {
+  const out = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const w = worley(x + 0.5, y + 0.5, size, 5, 41);
+      const swell = fbm(x, y, size, 3, 43);
+      const vein = Math.max(0, 1 - (w.f2 - w.f1) / 0.12);
+      const v = 0.7 + (swell - 0.5) * 0.25 + vein * 0.3 - w.f1 * 0.08;
+      put(out, y * size + x, v, v, v);
+    }
+  }
+  return out;
+}
+
 export function meanLevel(px: Uint8Array): number {
   let sum = 0;
   for (let i = 0; i < px.length; i += 4) sum += px[i] as number;
