@@ -212,23 +212,23 @@ test('rotar la cámara con Z y X sigue apuntando al mismo tile', async ({ page }
 });
 
 test('sin errores en consola', async ({ page }) => {
+  // Una página nueva y limpia, con los avisos puestos antes de cargar: así se ven también los errores del arranque.
+  // (Recargar la de la prueba a veces no llegaba a darse por terminada en la tanda completa con la máquina cargada.)
+  const fresh = await page.context().newPage();
   const errors: string[] = [];
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  page.on('pageerror', (e) => errors.push(String(e)));
-  // Se espera a que el juego esté montado, no al evento «load» (en la tanda completa, con la máquina cargada, tardaba
-  // más de 90 s en llegar aunque el juego ya funcionaba).
-  // Se vuelve a abrir la página (no `reload`: en la tanda completa la recarga no llegaba a darse por terminada aunque el
-  // juego ya estaba en marcha) y se espera a que el juego esté montado.
-  await page.goto('/?mode=solo', { waitUntil: 'commit' });
-  await page.waitForFunction(
+  fresh.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  fresh.on('pageerror', (e) => errors.push(String(e)));
+  await fresh.goto('/?mode=solo', { waitUntil: 'commit' });
+  await fresh.waitForFunction(
     () => (window as unknown as { __dm?: unknown }).__dm !== undefined,
     undefined,
     {
       timeout: 60_000,
     },
   );
-  await page.waitForTimeout(1200);
+  await fresh.waitForTimeout(1200);
   expect(errors).toEqual([]);
+  await fresh.close();
 });
 
 test('el HUD muestra oro, maná y salas, y sus botones eligen la herramienta', async ({ page }) => {
