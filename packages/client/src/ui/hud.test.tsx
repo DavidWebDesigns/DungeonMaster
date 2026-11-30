@@ -566,16 +566,16 @@ describe('trampas en el HUD', () => {
     const sb = fresh();
     const m = buildHudModel(sb.state, data, 1, dig, []);
     expect(m.traps.map((t) => [t.hotkey, t.id, t.cost, t.requires, t.available])).toEqual([
-      ['1', 'spikeTrap', 300, 'Taller', false],
-      ['2', 'boulderTrap', 600, 'Taller', false],
-      ['3', 'crushingWalls', 800, 'Taller', false],
-      ['4', 'frostTrap', 450, 'Taller, Cámara de tortura y Biblioteca', false],
-      ['5', 'fireTrap', 500, 'Taller, Cámara de tortura y Biblioteca', false],
-      ['6', 'lightningTrap', 650, 'Taller, Cámara de tortura y Biblioteca', false],
-      ['7', 'arrowTrap', 700, 'Taller de nivel 10', false],
-      ['8', 'flameThrower', 900, 'Taller de nivel 10', false],
-      ['9', 'glueTrap', 500, 'Taller de nivel 10', false],
-      ['0', 'poisonCloud', 800, 'Taller de nivel 10', false],
+      ['1', 'spikeTrap', 400, 'Taller', false],
+      ['2', 'boulderTrap', 700, 'Taller', false],
+      ['3', 'crushingWalls', 900, 'Taller', false],
+      ['4', 'frostTrap', 550, 'Taller, Cámara de tortura y Biblioteca', false],
+      ['5', 'fireTrap', 600, 'Taller, Cámara de tortura y Biblioteca', false],
+      ['6', 'lightningTrap', 750, 'Taller, Cámara de tortura y Biblioteca', false],
+      ['7', 'arrowTrap', 800, 'Taller de nivel 10', false],
+      ['8', 'flameThrower', 1000, 'Taller de nivel 10', false],
+      ['9', 'glueTrap', 600, 'Taller de nivel 10', false],
+      ['0', 'poisonCloud', 900, 'Taller de nivel 10', false],
     ]);
   });
 

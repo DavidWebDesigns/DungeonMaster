@@ -122,7 +122,7 @@ describe('colocar trampas', () => {
     const gold = state.players[0]!.gold;
     expect(trap(state, data, 'spikeTrap', 9, 12).ok).toBe(true);
     expect(trap(state, data, 'fireTrap', 10, 12).ok).toBe(true);
-    expect(state.players[0]!.gold).toBe(gold - 300 - 500);
+    expect(state.players[0]!.gold).toBe(gold - 400 - 600);
     expect(state.traps[0]).toMatchObject({
       type: 'spikeTrap',
       owner: 1,
@@ -180,13 +180,13 @@ describe('colocar trampas', () => {
     const g = state.players[0]!.gold;
     applyCommand(state, data, 1, { type: 'sellTrap', tile: { x: 9, y: 12 } });
     step(state, data);
-    expect(state.players[0]!.gold).toBe(g + 300);
+    expect(state.players[0]!.gold).toBe(g + 400);
     trap(state, data, 'spikeTrap', 9, 12);
     run(state, data, 800);
     const g2 = state.players[0]!.gold;
     applyCommand(state, data, 1, { type: 'sellTrap', tile: { x: 9, y: 12 } });
     step(state, data);
-    expect(state.players[0]!.gold).toBe(g2 + 150);
+    expect(state.players[0]!.gold).toBe(g2 + 200);
   });
 
   it('vender lo ajeno o lo que no existe falla', () => {

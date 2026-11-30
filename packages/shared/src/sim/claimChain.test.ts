@@ -84,4 +84,35 @@ describe('reclamar en cadena', () => {
     expect(reinforce).toBeDefined();
     expect(imp.taskId).toBe(reinforce!.id);
   });
+
+  it('un suelo enemigo primero se neutraliza (el doble de tiempo) y luego se reclama', () => {
+    const { state, data } = matchAtCorner0();
+    const rules = rulesOf(data);
+    state.imps = state.imps.filter((i) => i.owner === 1).slice(0, 1);
+    const claimed = data.terrain.findIndex((t) => t.id === 'claimedFloor');
+    const tile = tileIndex(state, 11, 5);
+    state.terrain[tile] = claimed;
+    state.owner[tile] = 2;
+    state.mapVersion++;
+    send(state, data, 1, { type: 'claim', tiles: [pt(11, 5)] });
+    const imp = state.imps[0]!;
+    let started = -1;
+    let neutral = -1;
+    let mine = -1;
+    for (let k = 0; k < 600 && mine < 0; k++) {
+      run(state, data, 1);
+      if (started < 0 && imp.mode === 'working') started = state.tick;
+      if (neutral < 0 && state.owner[tile] === 0) {
+        neutral = state.tick;
+        expect(data.terrain[state.terrain[tile]!]!.id).toBe('neutralFloor');
+      }
+      if (state.owner[tile] === 1) mine = state.tick;
+    }
+    const w = rules.data.global.work;
+    expect(w.enemyClaimSeconds).toBe(2 * w.claimSeconds);
+    const rate = rules.data.global.tickRate;
+    expect(neutral - started).toBeCloseTo(w.enemyClaimSeconds * rate, -0.5);
+    expect(mine - neutral).toBeCloseTo(w.claimSeconds * rate, -0.5);
+    expect(data.terrain[state.terrain[tile]!]!.id).toBe('claimedFloor');
+  });
 });

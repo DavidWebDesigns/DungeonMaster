@@ -689,6 +689,11 @@ function work(state: MatchState, rules: Rules, imp: Imp, task: Task, events: Sim
   imp.work += rules.dt * speed;
   if (imp.work >= taskSeconds(state, rules, task) - EPS) {
     completeTask(state, rules, task, events);
+    // Suelo enemigo recién neutralizado: la tarea sigue y el Imp empieza a reclamarlo sin moverse.
+    if (getTask(state, task.id)) {
+      imp.work = 0;
+      return;
+    }
     imp.taskId = 0;
     imp.goal = 'none';
     imp.mode = 'idle';

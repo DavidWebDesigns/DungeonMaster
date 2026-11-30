@@ -253,6 +253,7 @@ export function taskSeconds(state: MatchState, rules: Rules, task: Task): number
     case 'dig':
       return rules.terrain[state.terrain[task.tile] as number]?.digSeconds ?? 0;
     case 'claim':
+      // Neutralizar un suelo enemigo (`enemyClaimSeconds`, el doble) y después reclamarlo (`claimSeconds`).
       return state.owner[task.tile] === 0 ? w.claimSeconds : w.enemyClaimSeconds;
     case 'reinforce':
       return (
@@ -293,7 +294,19 @@ export function workTiles(state: MatchState, rules: Rules, task: Task): number[]
   );
 }
 
-/** Aplica el resultado de una tarea terminada y la retira. */
+/** El terreno sin reclamar del que sale este al reclamarlo (suelo reclamado → suelo neutral), si lo hay. */
+function unclaimedOf(rules: Rules, terrain: number): number | undefined {
+  const id = rules.terrain[terrain]?.id;
+  const k = rules.terrain.findIndex(
+    (d) => d.becomesOnClaim !== undefined && d.becomesOnClaim === id,
+  );
+  return k < 0 ? undefined : k;
+}
+
+/**
+ * Aplica el resultado de una tarea terminada y la retira. Reclamar un suelo enemigo es en dos pasos: la primera vez solo
+ * lo neutraliza y la tarea sigue (ver `taskSeconds`).
+ */
 export function completeTask(
   state: MatchState,
   rules: Rules,
@@ -344,8 +357,19 @@ export function completeTask(
       // Junto a agua o lava, el tile recién abierto se inundará en unos segundos.
       scheduleFlood(state, rules, i);
     } else if (task.kind === 'claim') {
-      if (state.owner[i] !== 0) removeRoomTile(state, rules, i);
-      // Quien reclama un suelo enemigo se queda sin las trampas que había en él.
+      if (state.owner[i] !== 0) {
+        // Suelo enemigo: primero se neutraliza (pierde sala, trampas y dueño, y vuelve a ser suelo sin reclamar). La
+        // tarea sigue: el Imp lo reclama a continuación como cualquier suelo sin dueño.
+        removeRoomTile(state, rules, i);
+        state.traps = state.traps.filter((tr) => tr.tile !== i);
+        syncDoors(state, rules);
+        const neutral = unclaimedOf(rules, state.terrain[i] as number);
+        if (neutral !== undefined) state.terrain[i] = neutral;
+        state.owner[i] = 0;
+        state.mapVersion++;
+        events.push({ type: 'tileChanged', tile: i });
+        return;
+      }
       state.traps = state.traps.filter((tr) => tr.tile !== i);
       syncDoors(state, rules);
       const t = becomes(def.becomesOnClaim);

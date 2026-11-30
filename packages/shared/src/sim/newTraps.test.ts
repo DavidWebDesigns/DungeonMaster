@@ -137,7 +137,7 @@ describe('mejorar trampas a nivel 2', () => {
     expect(t.level).toBe(2);
     expect(trapMaxHp(rulesOf(data), t)).toBe(1800);
     expect(t.hp).toBe(1600);
-    expect(state.players[0]!.gold).toBe(gold - 150);
+    expect(state.players[0]!.gold).toBe(gold - 200);
     // Ya mejorada: no se puede otra vez.
     expect(applyCommand(state, data, 1, cmd)).toEqual({ ok: false, error: 'INVALID_TARGET' });
   });
