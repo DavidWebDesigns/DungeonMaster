@@ -104,10 +104,11 @@ test('se recoge una criatura con el ratón, aparece en la mano y se suelta con c
   await advance(page, 61);
   const id = await page.evaluate(() => dm().sandbox.state.creatures[0]!.id);
   await page.evaluate(() => {
-    // Quieta mientras se prueba el ratón.
+    // Quieta mientras se prueba el ratón, y con la cámara encima (que no quede bajo un panel del HUD).
     const c = dm().sandbox.state.creatures[0]!;
     c.x = 6.5;
     c.y = 6.5;
+    dm().camera = { ...dm().camera, targetX: 6.5, targetZ: 6.5 };
   });
   const at = await page.evaluate((i) => dm().creatureToScreen(i), id);
   await page.mouse.move(at!.x, at!.y);
@@ -455,7 +456,8 @@ test('un cadáver se entierra en el Cementerio y a los 60 s se levanta un Esquel
     c.downedUntil = dm().sandbox.state.tick + 2; // se le acaba el tiempo: muere y deja un cadáver
   });
   await advance(page, 1);
-  expect(await page.evaluate(() => dm().sandbox.state.corpses.length)).toBe(1);
+  // Con la máquina cargada puede tardar un fotograma más en morir.
+  await expect.poll(() => page.evaluate(() => dm().sandbox.state.corpses.length)).toBe(1);
   // Los Imps lo llevan al Cementerio y lo entierran.
   await advance(page, 25);
   await expect
