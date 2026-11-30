@@ -79,7 +79,24 @@ todo el mapa (solo en partidas locales). El minimapa (arriba a la izquierda) se 
 - **Salas con nivel:** arrastra para construir; el texto superior dice cuántas salas salen ("sala nueva de nivel 10 + sala nueva de nivel 2"). Pasa el cursor por una sala para ver su nivel. Un clic suelto construye 1 tile.
 - **Trampas:** tras su primer disparo el rival la ve y la puede atacar (también las elementales); tus Imps las reparan solos.
 
-## Qué apuntar
+## Novedades del 28 al 30 de noviembre
+
+- **Pozos ocultos y oro que reaparece:** 4 pozos de agua y 4 de lava escondidos bajo tierra. Se descubren al excavar a su
+  lado y se desbordan si se excava pegado: la lava mata y el agua aturde 1 minuto. Cuando se acaba el oro del mapa, sale
+  una veta nueva cada 3 minutos. ¿Se entiende el aviso? ¿Da miedo excavar?
+- **Imps:** rescatan primero a tus criaturas derrotadas; la bofetada o soltarlos junto a un cuerpo los manda a por él.
+  Andan y trabajan más rápido con cada nivel (lo dice su ficha).
+- **Alerta de combate:** si algo tuyo pelea fuera de la pantalla, el borde se ilumina en rojo hacia ese lado y suena un
+  cuerno. ¿Ayuda o molesta?
+- **Retirada (tecla 8 del menú E):** tus criaturas cerca del punto vuelven al Corazón sin pelear. ¿Salva partidas?
+- **Asedio al Corazón:** las criaturas en suelo enemigo con el Corazón rival cerca van a por él antes que a por los
+  defensores. ¿Las partidas se deciden ahora antes de los 45 minutos?
+- **Muro de obsidiana:** más barato y con menos vida; los Imps enemigos lo rompen si lo marcan con excavar.
+- **Guarida de nivel 10:** 3 camas más y Portal un 25 % más rápido.
+- **Bots:** construyen todas las salas, las hacen crecer, ponen trampas y puertas, se retiran si van perdiendo y
+  abofetean a sus Imps. ¿Se nota que juegan mejor? ¿Difícil es más difícil que Normal?
+- **Aspecto:** tiles más grandes y muros más altos, Corazón facetado, muebles de sala, diamantes tallados, agua y lava que
+  fluyen, polvo en el aire, criaturas que se contonean, respiran, dan tajos y destellan al recibir un golpe.
 
 Una línea por cosa, con el momento ("minuto 6, tras el segundo día de pago"):
 
@@ -94,5 +111,6 @@ otra partida enseguida. Pregúntalo al terminar.
 
 ## Cosas que se sabe que faltan
 
-- Balance final y dificultad Difícil realmente más difícil que Normal (docs/DUDAS.md #46, #61, #81).
+- Balance final (docs/DUDAS.md #46, #61, #81, #174 y `docs/INFORME-2026-11-30.md`): las partidas de 4 bots aún duran
+  unos 39 minutos de media y una esquina gana más que las demás.
 - Modelos 3D reales (hoy son formas simples de color), menús conectados y tutorial (después del MVP).
