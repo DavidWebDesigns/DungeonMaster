@@ -215,7 +215,16 @@ test('sin errores en consola', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.reload();
+  // Se espera a que el juego esté montado, no al evento «load» (en la tanda completa, con la máquina cargada, tardaba
+  // más de 90 s en llegar aunque el juego ya funcionaba).
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(
+    () => (window as unknown as { __dm?: unknown }).__dm !== undefined,
+    undefined,
+    {
+      timeout: 60_000,
+    },
+  );
   await page.waitForTimeout(1200);
   expect(errors).toEqual([]);
 });
