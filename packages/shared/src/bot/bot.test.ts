@@ -202,4 +202,32 @@ describe('el bot', () => {
     const dist = (t: { x: number; y: number }) => Math.abs(t.x - enemy.x) + Math.abs(t.y - enemy.y);
     expect(dist(tiles.at(-1)!)).toBeLessThan(dist(tiles[0]!));
   });
+
+  it('con useHaste, al atacar acelera a su criatura más fuerte que pelea; sin él, no', () => {
+    const make = () => {
+      const state = createMatch({ playerCount: 2 }, data, 3);
+      state.players[0]!.mana = 1500;
+      const heart = state.rooms.find((r) => r.owner === 1 && r.type === 'heart')!;
+      const army = Array.from({ length: 8 }, (_, k) => {
+        const c = newCreature(state, rulesOf(data), 1, 'goblin', heart.tiles[0]!);
+        c.level = k === 3 ? 6 : 3;
+        c.goal = 'combat';
+        state.creatures.push(c);
+        return c;
+      });
+      return { state, best: army[3]! };
+    };
+    const a = make();
+    const fast = createBot(1, 7, { thinkEveryTicks: 1, mistakeChance: 0, useHaste: true });
+    expect(fast.act(a.state, data)).toContainEqual({
+      type: 'castSpell',
+      spell: 'haste',
+      creature: a.best.id,
+    });
+    const b = make();
+    const plain = createBot(1, 7, { thinkEveryTicks: 1, mistakeChance: 0 });
+    expect(
+      plain.act(b.state, data).some((c) => c.type === 'castSpell' && c.spell === 'haste'),
+    ).toBe(false);
+  });
 });

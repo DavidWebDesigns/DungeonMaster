@@ -546,6 +546,7 @@ describe('errores de referencias cruzadas', () => {
       (r) => (r.rooms.find((x: any) => x.id === 'lair').portalSpeedAtMaxLevel = -0.25),
       (r) => (r.global.pools.minSpacing = 0),
       (r) => (r.global.goldRespawn.intervalSeconds = 0),
+      (r) => (r.pve.difficulties[2].bot.useHaste = 'sí'),
     ];
     for (const breakIt of cases) {
       const raw = realRawData();

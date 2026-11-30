@@ -11,5 +11,6 @@ export function botOptionsFor(data: DataSet, difficultyId: string): BotOptions |
     attackAfterTicks: Math.round(d.bot.attackAfterSeconds * data.global.tickRate),
     thinkEveryTicks: Math.max(1, Math.round(d.bot.thinkSeconds * data.global.tickRate)),
     mistakeChance: d.bot.mistakeChance,
+    useHaste: d.bot.useHaste,
   };
 }

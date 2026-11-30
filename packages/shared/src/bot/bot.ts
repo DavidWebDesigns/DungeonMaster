@@ -56,6 +56,8 @@ export interface BotOptions {
   thinkEveryTicks?: number;
   /** Fracción de decisiones que se salta (por defecto 0,05). Más alta = bot más torpe. */
   mistakeChance?: number;
+  /** Al atacar, lanza Acelerar sobre su criatura más fuerte que pelea (por defecto no). */
+  useHaste?: boolean;
 }
 
 const ROOM_ORDER = ['lair', 'hatchery', 'trainingRoom', 'library'] as const;
@@ -97,6 +99,7 @@ export function createBot(
     attackAfterTicks: 15000,
     thinkEveryTicks: 0,
     mistakeChance: 0.05,
+    useHaste: false,
     ...options,
   };
   const mem: BotMemory = memory ? { ...memory } : { rng: seed | 0, lastRoomTry: -1000, enemy: 0 };
@@ -546,6 +549,22 @@ export function createBot(
     const rules = rulesOf(data);
     const army = state.creatures.filter((c) => c.owner === playerId);
     if (!armyReady(state) || state.tick < (mem.regroupUntil ?? 0)) return;
+    // Acelerar a su criatura más fuerte que pelea (solo en las dificultades que lo usan).
+    if (opts.useHaste) {
+      const haste = rules.spells['haste'];
+      if (haste && p.mana >= haste.mana + 300 && state.tick >= (p.cooldowns['haste'] ?? 0)) {
+        const c = army
+          .filter(
+            (k) =>
+              !k.held &&
+              k.downedUntil === 0 &&
+              isInCombat(state, rules, k) &&
+              k.hasteUntil <= state.tick,
+          )
+          .sort((a, b) => b.level - a.level || a.id - b.id)[0];
+        if (c) out.push({ type: 'castSpell', spell: 'haste', creature: c.id });
+      }
+    }
     const vis = visibleMask(state, rules, playerId);
     // Sin enemigos a la vista, avanza: marca el tile visible más cercano a la base enemiga, y al llegar
     // las criaturas ven más lejos y encuentran por dónde seguir.

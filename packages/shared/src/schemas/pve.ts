@@ -13,6 +13,8 @@ export const PveBotSettings = z.strictObject({
   thinkSeconds: PositiveNumber,
   /** Fracción de decisiones que se salta. */
   mistakeChance: Fraction,
+  /** Si al atacar lanza Acelerar sobre su criatura más fuerte que pelea (como un jugador experto). */
+  useHaste: z.boolean(),
 });
 
 export const PveDifficulty = z.strictObject({

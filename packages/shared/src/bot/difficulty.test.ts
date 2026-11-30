@@ -31,5 +31,8 @@ describe('botOptionsFor', () => {
     // Y de más lenta y torpe a más ágil y precisa.
     expect(h.thinkEveryTicks!).toBeLessThan(e.thinkEveryTicks!);
     expect(h.mistakeChance!).toBeLessThan(e.mistakeChance!);
+    // Solo Difícil acelera a sus criaturas al atacar.
+    expect(h.useHaste).toBe(true);
+    expect(e.useHaste).toBe(false);
   });
 });

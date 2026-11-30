@@ -11,7 +11,8 @@
         "attackArmy": 12,
         "attackAfterSeconds": 2400,
         "thinkSeconds": 3,
-        "mistakeChance": 0.4
+        "mistakeChance": 0.4,
+        "useHaste": false
       }
     },
     {
@@ -22,7 +23,8 @@
         "attackArmy": 8,
         "attackAfterSeconds": 1500,
         "thinkSeconds": 1,
-        "mistakeChance": 0.05
+        "mistakeChance": 0.05,
+        "useHaste": false
       }
     },
     {
@@ -33,7 +35,8 @@
         "attackArmy": 8,
         "attackAfterSeconds": 1500,
         "thinkSeconds": 0.6,
-        "mistakeChance": 0.02
+        "mistakeChance": 0.02,
+        "useHaste": true
       }
     }
   ]
