@@ -34,7 +34,9 @@
       "h": 1
     },
     "maxTiles": 10,
-    "sellRefund": 0.5
+    "sellRefund": 0.5,
+    "extraBedsAtMaxLevel": 3,
+    "portalSpeedAtMaxLevel": 0.25
   },
   {
     "id": "hatchery",

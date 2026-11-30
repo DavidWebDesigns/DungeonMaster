@@ -239,11 +239,19 @@ export function attractionCandidates(
 
 /** Paso 2: cada Portal intenta atraer a una criatura cada 30 s. */
 export function tickPortals(state: MatchState, rules: Rules, events: SimEvent[]): void {
-  const interval = Math.round(
-    rules.data.global.portal.attractIntervalSeconds * rules.data.global.tickRate,
-  );
+  const base = rules.data.global.portal.attractIntervalSeconds * rules.data.global.tickRate;
+  const lair = rules.roomDefs['lair'];
   for (const room of state.rooms) {
     if (room.type !== 'portal') continue;
+    // Con una Guarida de nivel máximo, el Portal atrae más a menudo (+25 % de frecuencia).
+    const fast =
+      lair?.portalSpeedAtMaxLevel !== undefined &&
+      lair.maxTiles !== undefined &&
+      state.rooms.some(
+        (r) =>
+          r.owner === room.owner && r.type === 'lair' && r.tiles.length >= (lair.maxTiles ?? 0),
+      );
+    const interval = Math.round(fast ? base / (1 + (lair?.portalSpeedAtMaxLevel ?? 0)) : base);
     room.timer++;
     if (room.timer < interval) continue;
     room.timer = 0;

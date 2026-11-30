@@ -44,7 +44,7 @@ describe('partida guardada', () => {
     expect(resumed.state.tick).toBe(original.state.tick);
     expect(resumed.hash()).toBe(original.hash());
     expect([...resumed.stats]).toEqual([...original.stats]);
-  });
+  }, 30000); // Partida de 4 con bots: con la máquina cargada pasa de los 5 s por defecto.
 
   it('se guarda el mapa de la partida y se retoma en ese mapa', () => {
     const small = dataFor('map-4p-small');

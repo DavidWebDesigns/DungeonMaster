@@ -2,14 +2,25 @@ import { neighbors4 } from './grid';
 import type { Rules } from './rules';
 import type { Creature, MatchState, PlayerId } from './types';
 
-/** Tiles de Guarida del jugador que ninguna criatura ocupa. */
+/**
+ * Camas libres de Guarida del jugador: cada tile admite una criatura, y en una Guarida de nivel máximo los
+ * `extraBedsAtMaxLevel` primeros tiles admiten dos. Un tile sale una vez por cada hueco que le queda.
+ */
 export function freeLairTiles(state: MatchState, rules: Rules, owner: PlayerId): number[] {
-  const taken = new Set<number>();
-  for (const c of state.creatures) for (const t of c.beds) taken.add(t);
+  const taken = new Map<number, number>();
+  for (const c of state.creatures) for (const t of c.beds) taken.set(t, (taken.get(t) ?? 0) + 1);
   const out: number[] = [];
+  const def = rules.roomDefs['lair'];
   for (const room of state.rooms) {
     if (room.owner !== owner || room.type !== 'lair') continue;
-    for (const t of room.tiles) if (!taken.has(t)) out.push(t);
+    const full = def?.maxTiles !== undefined && room.tiles.length >= def.maxTiles;
+    const doubled = new Set(
+      full ? [...room.tiles].sort((a, b) => a - b).slice(0, def?.extraBedsAtMaxLevel ?? 0) : [],
+    );
+    for (const t of room.tiles) {
+      const free = (doubled.has(t) ? 2 : 1) - (taken.get(t) ?? 0);
+      for (let k = 0; k < free; k++) out.push(t);
+    }
   }
   return out.sort((a, b) => a - b);
 }

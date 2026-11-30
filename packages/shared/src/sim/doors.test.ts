@@ -260,8 +260,9 @@ describe('muros: nadie los cruza', () => {
     expect(stone).toMatchObject({ family: 'door', sealed: true, requiresRooms: [] });
     expect(obsidian).toMatchObject({ family: 'door', sealed: true, requiresRooms: ['workshop'] });
     expect(stone.hp).toBe(10 * basic.hp);
-    expect(obsidian.hp).toBe(100 * basic.hp);
-    expect(obsidian.goldCost).toBe(8 * stone.goldCost);
+    // Obsidiana: un tercio de la vida (100 veces la puerta básica / 3) y la mitad del oro que costaba (8 × piedra / 2).
+    expect(obsidian.hp * 3).toBe(100 * basic.hp);
+    expect(obsidian.goldCost).toBe(4 * stone.goldCost);
   });
 
   it('cierra el paso también a su dueño (criaturas, Imps y distancias de camino)', () => {
@@ -376,5 +377,35 @@ describe('muro de pinchos', () => {
     rival.y = Y + 0.5;
     run(state, data, 600);
     expect(wall.hp).toBeGreaterThanOrEqual(5000);
+  });
+});
+
+describe('los Imps contra el muro de obsidiana', () => {
+  it('un muro de obsidiana enemigo se marca con excavar y los Imps lo rompen a golpes', () => {
+    const { state, data, door, Y } = arena();
+    const wall = addDoor(state, data, 'obsidianWall', door, { hp: 400 });
+    const imp = state.imps.find((i) => i.owner === 2)!;
+    state.imps = [imp];
+    imp.x = 15.5;
+    imp.y = Y + 0.5;
+    data.global.imps.loaf.chance = 0;
+    const res = applyCommand(state, data, 2, { type: 'dig', tiles: [pt(17, Y)] });
+    expect(res.ok).toBe(true);
+    const events = [];
+    for (let n = 0; n < 200 && state.traps.some((t) => t.id === wall.id); n++)
+      events.push(...run(state, data, 1));
+    expect(state.traps.some((t) => t.id === wall.id)).toBe(false);
+    expect(state.doorAt[door]).toBe(0);
+    expect(events.some((e) => e.type === 'hit' && e.targetKind === 'trap')).toBe(true);
+  });
+
+  it('el muro de piedra no lo pueden romper los Imps ni el dueño marca su propio muro', () => {
+    const { state, data, door, Y } = arena();
+    addDoor(state, data, 'stoneWall', door);
+    expect(applyCommand(state, data, 2, { type: 'dig', tiles: [pt(17, Y)] }).ok).toBe(false);
+    state.traps = [];
+    syncDoors(state, rulesOf(data));
+    addDoor(state, data, 'obsidianWall', door);
+    expect(applyCommand(state, data, 1, { type: 'dig', tiles: [pt(17, Y)] }).ok).toBe(false);
   });
 });

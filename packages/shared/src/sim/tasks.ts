@@ -5,7 +5,7 @@ import { doorBlocks, sealedAt, syncDoors } from './doors';
 import { isBodyTaskValid } from './bodies';
 import { maxRoomLevel, removeRoomTile } from './rooms';
 import { isVeinTerrain, type Rules } from './rules';
-import type { Imp, MatchState, PlayerId, SimEvent, Task, TaskKind } from './types';
+import type { Imp, MatchState, PlayerId, SimEvent, Task, TaskKind, Trap } from './types';
 
 /**
  * Prioridad de cada tipo de tarea (menor = antes). Llevar cuerpos va primero (salvar a una criatura derrotada y
@@ -69,7 +69,28 @@ function hasOwnNeighbor(state: MatchState, rules: Rules, tile: number, player: P
 }
 
 /** ¿Se puede excavar este tile (marcarlo para minar)? */
+/** Muro enemigo construido que los Imps de `player` pueden romper (el de obsidiana), o undefined. */
+export function impBreakableWall(
+  state: MatchState,
+  rules: Rules,
+  tile: number,
+  player: PlayerId,
+): Trap | undefined {
+  if (!sealedAt(state, tile)) return undefined;
+  const trap = state.traps.find((t) => t.tile === tile && t.built);
+  if (!trap || trap.owner === player) return undefined;
+  return impWallDps(rules, trap.type) > 0 ? trap : undefined;
+}
+
+/** Vida por segundo que un Imp le quita a un muro de este tipo (0 si los Imps no pueden romperlo). */
+export function impWallDps(rules: Rules, type: string): number {
+  const def = rules.data.traps.find((d) => d.id === type);
+  return def && 'impDamagePerSecond' in def ? (def.impDamagePerSecond ?? 0) : 0;
+}
+
 export function canDig(state: MatchState, rules: Rules, tile: number, player: PlayerId): boolean {
+  // Un muro de obsidiana enemigo se marca con «excavar»: los Imps lo golpean hasta romperlo.
+  if (impBreakableWall(state, rules, tile, player)) return true;
   // Un pozo sin descubrir se marca como la tierra que parece (la marca se borra al descubrirlo).
   const def = rules.terrain[apparentTerrain(state, rules, tile)];
   if (!def?.diggable) return false;

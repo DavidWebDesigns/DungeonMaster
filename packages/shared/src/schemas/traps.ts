@@ -102,6 +102,8 @@ export const DoorDef = z.strictObject({
    * muros, así que nunca la sufren.
    */
   thornsFraction: Fraction.optional(),
+  /** Muro que los Imps enemigos pueden romper: se marca con «excavar» y cada Imp le quita esta vida por segundo. */
+  impDamagePerSecond: PositiveNumber.optional(),
 });
 export type DoorDef = z.infer<typeof DoorDef>;
 

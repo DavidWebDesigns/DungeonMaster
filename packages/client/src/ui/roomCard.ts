@@ -20,6 +20,10 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
       out.push(
         `Dormir cura un ${pct(s.lairHealFraction)} de la vida cada ${fmt(s.lairHealIntervalSeconds)} s y quita el veneno.`,
       );
+      if (r.extraBedsAtMaxLevel)
+        out.push(
+          `Con nivel ${r.maxTiles ?? 10}: ${r.extraBedsAtMaxLevel} camas más y el Portal atrae un ${pct(r.portalSpeedAtMaxLevel ?? 0)} más a menudo.`,
+        );
       break;
     }
     case 'hatchery':

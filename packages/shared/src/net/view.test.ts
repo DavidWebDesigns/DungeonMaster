@@ -641,3 +641,20 @@ describe('eventos por jugador', () => {
     expect(delta.ev).toEqual([{ type: 'payday', tick: 5 }]);
   });
 });
+
+describe('daño de las salas en red', () => {
+  it('el daño de un tile de sala llega al espejo y se borra al repararse', () => {
+    const { state } = duel();
+    buildRooms(state, data, ['lair']);
+    const room = state.rooms.find((r) => r.type === 'lair' && r.owner === 1)!;
+    const t = room.tiles[0]!;
+    const f = new Follower(1, state);
+    f.update(state);
+    state.tileDamage[t] = 250;
+    f.update(state);
+    expect(f.mirror.state.tileDamage[t]).toBe(250);
+    state.tileDamage[t] = 0;
+    f.update(state);
+    expect(f.mirror.state.tileDamage[t]).toBe(0);
+  });
+});

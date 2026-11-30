@@ -30,6 +30,8 @@ export class Mirror {
   private creatures = new Map<number, Creature>();
   private imps = new Map<number, MatchState['imps'][number]>();
   private rooms = new Map<number, Room>();
+  /** Tiles con daño de cada sala (para borrarlo cuando se repara o se pierde). */
+  private roomDamage = new Map<number, number[]>();
   private traps = new Map<number, Trap>();
   private tasks = new Map<number, Task>();
   private corpses = new Map<number, Corpse>();
@@ -262,6 +264,17 @@ export class Mirror {
         if ('t' in rec) r.type = str(rec['t']);
         if ('o' in rec) r.owner = num(rec['o']);
         if ('pg' in rec) r.piglets = num(rec['pg']);
+        if ('dm' in rec) {
+          // Daño de los tiles de la sala: borra el que ya no está y pone el nuevo.
+          for (const t of this.roomDamage.get(id) ?? []) this.state.tileDamage[t] = 0;
+          const dm = rec['dm'] as number[];
+          const tiles: number[] = [];
+          for (let k = 0; k < dm.length; k += 2) {
+            this.state.tileDamage[dm[k] as number] = dm[k + 1] as number;
+            tiles.push(dm[k] as number);
+          }
+          this.roomDamage.set(id, tiles);
+        }
         break;
       }
       case 'x': {

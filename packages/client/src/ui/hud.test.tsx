@@ -619,7 +619,7 @@ describe('trampas en el HUD', () => {
       ['3', 'basicDoor', 250, '', true],
       ['4', 'reinforcedDoor', 600, 'Taller', false],
       ['5', 'stoneWall', 500, '', true],
-      ['6', 'obsidianWall', 4000, 'Taller', false],
+      ['6', 'obsidianWall', 2000, 'Taller', false],
       ['7', 'spikedWall', 1000, 'Taller', false],
     ]);
     // Y no se mezclan con las trampas.

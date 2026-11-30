@@ -49,6 +49,9 @@ export const RoomDef = z.strictObject({
   /** Experiencia extra al entrenar según el nivel de la sala (fracción por tile; ver LevelBonus). */
   trainingXpBonus: LevelBonus.optional(),
   trainingMaxLevel: PositiveInt.optional(),
+  /** Guarida de nivel máximo: camas de más (tres tiles admiten dos criaturas) y Portal más rápido (+25 % de frecuencia). */
+  extraBedsAtMaxLevel: PositiveInt.optional(),
+  portalSpeedAtMaxLevel: PositiveNumber.optional(),
   trainingGoldPerSecond: NonNegativeInt.optional(),
   tilesPerTrainee: PositiveInt.optional(),
   /** Cementerio: un cadáver enterrado se convierte en Esqueleto del dueño del Cementerio a los `skeletonRiseSeconds`. */

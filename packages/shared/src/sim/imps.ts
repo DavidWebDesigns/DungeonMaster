@@ -1,4 +1,5 @@
 import { trapMaxHp } from './trapStats';
+import { destroyTrap } from './traps';
 import { impLevelFactor, impMaxHp } from './creatureStats';
 import { doorBlocks } from './doors';
 import {
@@ -18,6 +19,8 @@ import {
   completeTask,
   findAutoClaimTile,
   getTask,
+  impBreakableWall,
+  impWallDps,
   isMining,
   isOwnGround,
   isOwnRescue,
@@ -508,6 +511,34 @@ function work(state: MatchState, rules: Rules, imp: Imp, task: Task, events: Sim
       resetImp(state, imp);
     }
     return;
+  }
+
+  // Golpea un muro de obsidiana enemigo hasta romperlo.
+  if (task.kind === 'dig') {
+    const wall = impBreakableWall(state, rules, task.tile, imp.owner);
+    if (wall) {
+      const dps = impWallDps(rules, wall.type);
+      const dmg = dps * rules.dt * speed;
+      wall.hp -= dmg;
+      // Un aviso de golpe por segundo (para la barra, el sonido y la alerta del dueño), no uno por tick.
+      if ((state.tick + imp.id) % rules.data.global.tickRate === 0)
+        events.push({
+          type: 'hit',
+          attackerOwner: imp.owner,
+          targetOwner: wall.owner,
+          targetKind: 'trap',
+          damage: Math.round(dps),
+          x: (wall.tile % state.width) + 0.5,
+          y: Math.floor(wall.tile / state.width) + 0.5,
+        });
+      if (wall.hp <= 0) {
+        destroyTrap(state, rules, wall, events);
+        removeTask(state, task.id);
+        imp.taskId = 0;
+        resetImp(state, imp);
+      }
+      return;
+    }
   }
 
   if (isMining(state, rules, task)) {

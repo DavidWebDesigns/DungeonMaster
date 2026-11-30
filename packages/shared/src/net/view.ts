@@ -298,6 +298,12 @@ export function computeDelta(
         o: room.owner,
         // Solo su dueño sabe cuántos cerditos tiene su Criadero.
         ...(room.owner === pid && room.type === 'hatchery' ? { pg: room.piglets } : {}),
+        // Daño de sus tiles que se ven (tile, daño, ...): para dibujar la barra de vida de cada tile atacado.
+        dm: room.tiles.flatMap((t) =>
+          (state.tileDamage[t] as number) > 0 && (room.owner === pid || vis[t] === 1)
+            ? [t, Math.round(state.tileDamage[t] as number)]
+            : [],
+        ),
       });
   }
   for (const t of state.traps) {

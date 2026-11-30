@@ -308,6 +308,7 @@ export class EntitiesView {
     }
     this.updateTraps(state, data, localPlayer, visible);
     this.updateHeartBars(state, data, localPlayer, visible);
+    this.updateRoomTileBars(state, data, localPlayer, visible);
     this.updatePiglets(state, localPlayer, timeSeconds);
     this.updateCorpses(state, localPlayer, visible);
     this.updateRally(state, localPlayer, timeSeconds);
@@ -737,6 +738,44 @@ export class EntitiesView {
         this.heartBars.delete(id);
       }
     }
+  }
+
+  /** Barra de vida de cada tile de sala dañado (por tile). */
+  private readonly roomTileBars = new Map<number, { node: BabylonMesh; bar: HpBar }>();
+
+  /** Tiles de sala atacados (salvo el Corazón, que tiene su barra): una barra de vida sobre cada uno mientras se vea. */
+  private updateRoomTileBars(
+    state: MatchState,
+    data: DataSet,
+    localPlayer: number,
+    visible: Uint8Array | null,
+  ): void {
+    const maxHp = data.global.roomTileHp;
+    const alive = new Set<number>();
+    for (const room of state.rooms) {
+      if (room.type === 'heart') continue;
+      for (const t of room.tiles) {
+        const dmg = state.tileDamage[t] ?? 0;
+        if (dmg <= 0) continue;
+        if (room.owner !== localPlayer && visible !== null && visible[t] !== 1) continue;
+        alive.add(t);
+        let entry = this.roomTileBars.get(t);
+        if (!entry) {
+          const node = new BabylonMesh(`roomTileBarNode${t}`, this.scene);
+          node.position.set((t % state.width) + 0.5, 0, Math.floor(t / state.width) + 0.5);
+          entry = { node, bar: makeHpBar(this.scene, `roomTileBar${t}`, 0.7, 0.08, node, 0.9) };
+          this.roomTileBars.set(t, entry);
+        }
+        const frac = Math.max(0, 1 - dmg / maxHp);
+        entry.bar.set(frac, hpColor(frac));
+      }
+    }
+    for (const [t, e] of this.roomTileBars)
+      if (!alive.has(t)) {
+        e.bar.dispose();
+        e.node.dispose();
+        this.roomTileBars.delete(t);
+      }
   }
 
   private readonly trapMeshes = new Map<
