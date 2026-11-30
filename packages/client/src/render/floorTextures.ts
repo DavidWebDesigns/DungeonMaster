@@ -153,9 +153,19 @@ export function roughStonePixels(size = TEXTURE_SIZE): Uint8Array {
     for (let x = 0; x < size; x++) {
       const n = fbm(x, y, size, 4, 21);
       const fine = fbm(x, y, size, 16, 23);
+      // Bloques fracturados: cada celda es una cara de roca con su tono, clara arriba a la izquierda (de donde viene
+      // la luz) y oscura abajo a la derecha, con juntas hundidas entre bloques.
+      const w = worley(x + 0.5, y + 0.5, size, 3, 31);
+      const cs = size / 3;
+      const bevel = (-(x + 0.5 - w.cx) - (y + 0.5 - w.cy)) / cs;
+      const tone = (hash(w.id, 2, 33) - 0.5) * 0.12;
+      const joint = w.f2 - w.f1 < 0.06 ? -0.22 * (1 - (w.f2 - w.f1) / 0.06) : 0;
+      // Estratos: bandas finas y onduladas, apenas marcadas.
+      const strata = Math.sin((y + (n - 0.5) * 18) * ((Math.PI * 2 * 6) / size)) * 0.035;
       // Grietas: donde el ruido cruza 0,5 hay una línea oscura.
-      const crack = Math.abs(fbm(x, y, size, 3, 29) - 0.5) < 0.018 ? -0.2 : 0;
-      const v = 0.66 + (n - 0.5) * 0.4 + (fine - 0.5) * 0.18 + crack;
+      const crack = Math.abs(fbm(x, y, size, 3, 29) - 0.5) < 0.014 ? -0.16 : 0;
+      const v =
+        0.64 + (n - 0.5) * 0.22 + (fine - 0.5) * 0.14 + bevel * 0.1 + tone + joint + strata + crack;
       put(out, y * size + x, v, v * 0.98, v * 0.95);
     }
   }
