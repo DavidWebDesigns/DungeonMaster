@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand } from './applyCommand';
 import { impMaxHp } from './creatureStats';
 import { gainImpXp } from './imps';
+import { newCreature } from './portal';
 import { rulesOf } from './rules';
 import { step } from './step';
 import { buildRooms, matchAtCorner0, run } from './testUtils';
@@ -28,7 +29,7 @@ function buriedCorpse(state: MatchState) {
 describe('Cementerio: cada 10 Esqueletos, un Vampiro', () => {
   it('el décimo Esqueleto levantado trae además un Vampiro; el noveno, no', () => {
     const { state, data } = matchAtCorner0();
-    buildRooms(state, data, ['library', 'graveyard']);
+    buildRooms(state, data, ['lair', 'library', 'graveyard']);
     const me = state.players[0]!;
     me.skeletonsRaised = 8;
     buriedCorpse(state);
@@ -43,6 +44,26 @@ describe('Cementerio: cada 10 Esqueletos, un Vampiro', () => {
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'creatureSummoned', playerId: 1, creatureId: vampire!.id }),
     );
+  });
+
+  it('con la población al máximo de la Guarida, el Esqueleto espera a que haya sitio', () => {
+    const { state, data } = matchAtCorner0();
+    buildRooms(state, data, ['lair', 'library', 'graveyard']);
+    const rules = rulesOf(data);
+    const beds = state.rooms
+      .filter((r) => r.owner === 1 && r.type === 'lair')
+      .reduce((n, r) => n + r.tiles.length, 0);
+    const lair = state.rooms.find((r) => r.owner === 1 && r.type === 'lair')!.tiles[0]!;
+    for (let k = 0; k < beds; k++)
+      state.creatures.push(newCreature(state, rules, 1, 'goblin', lair));
+    buriedCorpse(state);
+    step(state, data);
+    expect(state.creatures.some((c) => c.type === 'skeleton')).toBe(false);
+    expect(state.corpses).toHaveLength(1);
+    // Queda sitio: se levanta (lo vuelve a intentar cada segundo).
+    state.creatures.pop();
+    run(state, data, 12);
+    expect(state.creatures.some((c) => c.type === 'skeleton')).toBe(true);
   });
 
   it('un cadáver sin enterrar se pudre a los 2 minutos', () => {

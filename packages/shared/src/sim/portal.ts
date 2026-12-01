@@ -42,6 +42,12 @@ export function populationOf(state: MatchState, rules: Rules, owner: PlayerId): 
   };
 }
 
+/** ¿Cabe otra criatura en la mazmorra del jugador (población por debajo del máximo de la Guarida)? */
+export function hasPopulationRoom(state: MatchState, rules: Rules, owner: PlayerId): boolean {
+  const p = populationOf(state, rules, owner);
+  return p.count < p.max;
+}
+
 /** Criaturas vivas de una especie que tiene el jugador. */
 export function speciesCount(state: MatchState, owner: PlayerId, type: string): number {
   let n = 0;
@@ -305,7 +311,7 @@ export function tickRevives(state: MatchState, rules: Rules, events: SimEvent[])
     if (!effect || effect.type !== 'undying') continue;
     const room = state.rooms.find((x) => x.owner === r.owner && x.type === effect.requiresRoom);
     if (!room) continue;
-    if (creatureCount(state, r.owner) >= rules.data.global.maxCreaturesPerPlayer) {
+    if (!hasPopulationRoom(state, rules, r.owner)) {
       keep.push(r);
       continue;
     }

@@ -582,7 +582,16 @@ export type SimEvent =
       x: number;
       y: number;
     }
-  | { type: 'trapDestroyed'; playerId: PlayerId; trap: string; tile: number; x: number; y: number }
+  /** La trampa desaparece: destruida o, con `spent`, gastada (agotó sus usos). */
+  | {
+      type: 'trapDestroyed';
+      playerId: PlayerId;
+      trap: string;
+      tile: number;
+      x: number;
+      y: number;
+      spent?: boolean;
+    }
   | { type: 'wallBreached'; playerId: PlayerId; tile: number }
   | {
       type: 'hit';

@@ -75,7 +75,7 @@ describe('Rearmarse (Esqueleto)', () => {
 
 describe('Inmortal (Vampiro)', () => {
   const withGraveyard = (state: MatchState, data: ReturnType<typeof duel>['data']) =>
-    buildRooms(state, data, ['library', 'graveyard']);
+    buildRooms(state, data, ['lair', 'library', 'graveyard']);
 
   it('con Cementerio, el Vampiro vuelve a los 60 s con un nivel menos', () => {
     const { state, data } = setup();

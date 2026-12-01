@@ -159,8 +159,16 @@ export function sellTrapNow(
   events.push({ type: 'trapSold', playerId: player.id, trap: trap.type, tile: trap.tile });
 }
 
-/** La trampa se destruye (daño, desgaste o último uso): desaparece con sus tareas y avisa. */
-export function destroyTrap(state: MatchState, rules: Rules, trap: Trap, events: SimEvent[]): void {
+/**
+ * La trampa desaparece con sus tareas y avisa: destruida (daño o desgaste) o, con `spent`, gastada (su último uso).
+ */
+export function destroyTrap(
+  state: MatchState,
+  rules: Rules,
+  trap: Trap,
+  events: SimEvent[],
+  spent = false,
+): void {
   state.traps = state.traps.filter((t) => t.id !== trap.id);
   syncDoors(state, rules);
   for (const k of state.tasks.filter((k) => k.tile === trap.tile && k.owner === trap.owner))
@@ -172,6 +180,7 @@ export function destroyTrap(state: MatchState, rules: Rules, trap: Trap, events:
     tile: trap.tile,
     x: (trap.tile % state.width) + 0.5,
     y: Math.floor(trap.tile / state.width) + 0.5,
+    ...(spent ? { spent: true } : {}),
   });
 }
 
@@ -401,7 +410,7 @@ export function updateTraps(state: MatchState, rules: Rules, events: SimEvent[])
     if (def.uses !== undefined) trap.usesLeft--;
     else trap.hp -= def.wearPerTrigger ?? 0;
     const gone = def.uses !== undefined ? trap.usesLeft <= 0 : trap.hp <= 0;
-    if (gone) destroyTrap(state, rules, trap, events);
+    if (gone) destroyTrap(state, rules, trap, events, def.uses !== undefined);
     else trap.readyAt = state.tick + Math.round(def.cooldownSeconds * rate);
   }
 }

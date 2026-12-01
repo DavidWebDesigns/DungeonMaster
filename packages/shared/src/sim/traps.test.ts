@@ -326,6 +326,8 @@ describe('disparar trampas', () => {
       dy: 1,
     });
     expect(state.traps).toHaveLength(0);
+    // Se avisa como gastada, no como destruida.
+    expect(events.find((e) => e.type === 'trapDestroyed')).toMatchObject({ spent: true });
   });
 
   it('la piedra rodante no se dispara contra quien no está en línea recta', () => {

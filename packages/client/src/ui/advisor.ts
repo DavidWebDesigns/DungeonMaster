@@ -181,7 +181,9 @@ export function adviceFor(
         break;
       case 'trapDestroyed':
         out.push({
-          text: `Han destruido tu ${data.traps.find((t) => t.id === e.trap)?.name?.toLowerCase() ?? 'trampa'}.`,
+          text: e.spent
+            ? `Tu ${data.traps.find((t) => t.id === e.trap)?.name?.toLowerCase() ?? 'trampa'} se ha gastado.`
+            : `Han destruido tu ${data.traps.find((t) => t.id === e.trap)?.name?.toLowerCase() ?? 'trampa'}.`,
           key: `trapdead${e.tile}`,
           cooldownTicks: 100,
         });

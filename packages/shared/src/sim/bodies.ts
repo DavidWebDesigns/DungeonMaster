@@ -13,7 +13,7 @@ import { creatureMaxHp, creatureWage } from './creatureStats';
 import { goldRoom } from './economy';
 import { assignBed } from './lairs';
 import { removeCreature } from './needs';
-import { creatureCount, newCreature } from './portal';
+import { hasPopulationRoom, newCreature } from './portal';
 import { isVisible } from './fog';
 import { nextFloat } from './rng';
 import { secondsToTicks, type Rules } from './rules';
@@ -359,7 +359,7 @@ function resolvePrisoner(
   if (!owner) return;
   const def = rules.roomDefs['tortureChamber'];
   const victimOwner = c.owner;
-  const canJoin = creatureCount(state, captorId) < rules.data.global.maxCreaturesPerPlayer;
+  const canJoin = hasPopulationRoom(state, rules, captorId);
   if (def?.convertChance !== undefined && canJoin && nextFloat(state) < def.convertChance) {
     c.downedUntil = 0;
     c.hp = Math.max(
@@ -422,7 +422,7 @@ export function tickCorpses(state: MatchState, rules: Rules, events: SimEvent[])
       } else if (state.tick >= b.riseAt) {
         const player = state.players.find((p) => p.id === room.owner);
         if (!player || player.eliminated) continue; // se pierde con su dueño
-        if (creatureCount(state, room.owner) < rules.data.global.maxCreaturesPerPlayer) {
+        if (hasPopulationRoom(state, rules, room.owner)) {
           const tile = Math.floor(b.y) * state.width + Math.floor(b.x);
           const skeleton = newCreature(state, rules, room.owner, 'skeleton', tile);
           state.creatures.push(skeleton);
@@ -440,7 +440,7 @@ export function tickCorpses(state: MatchState, rules: Rules, events: SimEvent[])
             g?.summonEveryRisen &&
             g.summonCreature &&
             player.skeletonsRaised % g.summonEveryRisen === 0 &&
-            creatureCount(state, room.owner) < rules.data.global.maxCreaturesPerPlayer
+            hasPopulationRoom(state, rules, room.owner)
           ) {
             const summoned = newCreature(state, rules, room.owner, g.summonCreature, tile);
             state.creatures.push(summoned);
