@@ -23,6 +23,7 @@ import { crackTiles } from './cracks';
 import { OverlayView } from './overlayView';
 import { ParticlesView } from './particlesView';
 import { BoulderView } from './boulderView';
+import { ReachView } from './reachView';
 import type { ParticleSim } from '../feel/particleSim';
 import type { Preview } from '../input/inputModel';
 import { TerrainView } from './terrainView';
@@ -43,6 +44,8 @@ export class Renderer {
   private readonly particles: ParticlesView;
   /** Piedras rodantes en camino (las añade el juego al recibir `boulderRolled`). */
   readonly boulders: BoulderView;
+  /** Al poseer: alcance del ataque y destello de cada golpe. */
+  private readonly reach: ReachView;
   private lastTick = -1;
   /** Aspecto dibujado de cada tile: el de `styles` con los muros delanteros bajados (ver cutaway.ts). */
   private shown: TileStyle[] = [];
@@ -80,6 +83,7 @@ export class Renderer {
     this.cracks = new OverlayView(this.scene, data.map.width, data.map.height, 'cracks');
     this.particles = new ParticlesView(this.scene);
     this.boulders = new BoulderView(this.scene);
+    this.reach = new ReachView(this.scene);
   }
 
   /** Animaciones puntuales de las criaturas. */
@@ -111,6 +115,11 @@ export class Renderer {
   /** Aspecto actual de la ventana (ancho / alto). */
   get aspect(): number {
     return this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+  }
+
+  /** Criaturas seleccionadas en grupo: brillan en blanco como la de la ficha. */
+  setGroup(ids: readonly number[]): void {
+    this.entities.group = new Set(ids);
   }
 
   resize(): void {
@@ -212,6 +221,13 @@ export class Renderer {
     this.cracks.setTiles(crackTiles(sandbox.state, this.data, this.localPlayer), this.shown);
     this.particles.update(particles);
     this.boulders.update(timeSeconds);
+    this.reach.update(
+      sandbox.state,
+      rulesOf(this.data),
+      firstPerson?.creatureId ?? null,
+      firstPerson,
+      timeSeconds,
+    );
     this.scene.render();
   }
 
