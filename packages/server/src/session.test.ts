@@ -5,6 +5,8 @@ import {
   hashState,
   loadGameDataForTests,
   MSG,
+  newCreature,
+  rulesOf,
   replay,
   step,
   type AckMsg,
@@ -355,6 +357,49 @@ describe('partida', () => {
     const info = s.endedInfo!;
     const again = replay({ playerCount: 2 }, data, info.seed, info.log, info.ticks);
     expect(hashState(again)).toBe(hashState(s.state!));
+  });
+});
+
+describe('órdenes de grupo en red', () => {
+  it('mover y atacar llegan por la red, se confirman y se cumplen; nadie manda en las criaturas de otro', () => {
+    const s = started();
+    const state = s.state!;
+    const rules = rulesOf(data);
+    const p1 = state.players[0]!;
+    const base = data.map.bases.find((b) => b.slot === p1.slot)!.claimed;
+    const at = (x: number, y: number) => y * state.width + x;
+    const cx = base.x + Math.floor(base.w / 2);
+    const cy = base.y + Math.floor(base.h / 2);
+    const mine = [0, 1].map((k) => {
+      const c = newCreature(state, rules, p1.id, 'goblin', at(cx + k, cy));
+      state.creatures.push(c);
+      return c;
+    });
+    // Un enemigo a la vista, dentro de la base (lo que el jugador ve).
+    const foe = newCreature(state, rules, state.players[1]!.id, 'goblin', at(cx, cy + 1));
+    foe.hp = 1e6;
+    state.creatures.push(foe);
+    state.creatures.sort((a, b) => a.id - b.id);
+    s.drain();
+    const ids = mine.map((c) => c.id);
+    s.handle('a', MSG.cmd, { seq: 1, cmd: { type: 'orderMove', ids, tile: { x: cx, y: cy - 1 } } });
+    s.handle('a', MSG.cmd, {
+      seq: 2,
+      cmd: { type: 'orderAttack', ids, target: { kind: 'creature', id: foe.id } },
+    });
+    // Beto no puede dar órdenes a las criaturas de Ana.
+    s.handle('b', MSG.cmd, { seq: 1, cmd: { type: 'orderMove', ids, tile: { x: cx, y: cy } } });
+    s.tick();
+    const msgs = s.drain();
+    const acksA = ofType<AckMsg>(msgs, MSG.ack, 'a');
+    expect(acksA.map((a) => a.ok)).toEqual([true, true]);
+    expect(ofType<AckMsg>(msgs, MSG.ack, 'b')[0]).toMatchObject({
+      ok: false,
+      error: 'INVALID_TARGET',
+    });
+    expect(mine.every((c) => c.assaultKind === 'creature' && c.assaultId === foe.id)).toBe(true);
+    for (let i = 0; i < 30; i++) s.tick();
+    expect(foe.hp).toBeLessThan(1e6);
   });
 });
 
