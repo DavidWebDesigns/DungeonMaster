@@ -227,9 +227,14 @@ test('hover resalta la criatura, muestra su tarjeta y se recoge aunque esté act
   await pick(page, 'rooms', '1'); // vuelve a modo construir: antes esto impedía recoger
   await advance(page, 61);
   await page.evaluate(() => {
-    const c = dm().sandbox.state.creatures[0]!;
+    const s = dm().sandbox.state;
+    const c = s.creatures[0]!;
     c.x = 6.5;
     c.y = 6.5;
+    // Quieta mientras se apunta: si se va andando, el clic cae en el suelo.
+    const u = c as unknown as { path: unknown[]; statuses: unknown[] };
+    u.path = [];
+    u.statuses.push({ kind: 'stun', until: s.tick + 600, value: 0 });
   });
   const id = await page.evaluate(() => dm().sandbox.state.creatures[0]!.id);
   const at = await page.evaluate((i) => dm().creatureToScreen(i), id);
