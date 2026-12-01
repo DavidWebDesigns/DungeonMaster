@@ -121,10 +121,11 @@ export class TerrainView {
     this.meshes = entries.map(([, l]) => l.mesh);
 
     const markMat = new StandardMaterial('claimMarkMat', scene);
-    markMat.diffuseColor = new Color3(1, 1, 1);
+    // Apagadas: el color del dueño se lee sin chillar sobre la piedra.
+    markMat.diffuseColor = new Color3(0.6, 0.6, 0.6);
     markMat.specularColor = new Color3(0, 0, 0);
     // Un poco de brillo propio: los ladrillos del dueño se leen aunque haya penumbra.
-    markMat.emissiveColor = new Color3(0.25, 0.25, 0.25);
+    markMat.emissiveColor = new Color3(0.1, 0.1, 0.1);
     const markTex = texture(scene, 'claimMarkTex', claimMarkPixels());
     markTex.hasAlpha = true;
     markMat.diffuseTexture = markTex;

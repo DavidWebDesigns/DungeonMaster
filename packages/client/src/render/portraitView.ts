@@ -33,7 +33,7 @@ export class PortraitView {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false });
     this.scene = new Scene(this.engine);
     this.scene.useRightHandedSystem = true;
-    this.scene.clearColor = new Color4(0.09, 0.07, 0.12, 1);
+    this.scene.clearColor = new Color4(0.07, 0.05, 0.04, 1);
     const sky = new HemisphericLight('portraitSky', new Vector3(0, 1, 0.4), this.scene);
     sky.intensity = 0.75;
     sky.groundColor = new Color3(0.25, 0.2, 0.3);

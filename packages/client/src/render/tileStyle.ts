@@ -3,7 +3,7 @@
  * El tile se dibuja como un cubo estirado: muros altos, suelos casi planos.
  */
 import { apparentTerrain, rulesOf, type DataSet, type MatchState, type TaskKind } from '@dm/shared';
-import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
+import { mix, playerColor, ROOM_COLORS, STONE, type RGB } from './palette';
 import { WALL_GROWTH } from './scale';
 
 /** Qué textura lleva el tile: roca en bruto, tierra en terrones, losas de piedra, tierra suelta o liso (agua, lava). */
@@ -24,15 +24,16 @@ type BaseStyle = Omit<TileStyle, 'mark'>;
 
 // Los colores de los tiles con textura van algo más claros: la textura (gris, media ~0,75) los oscurece.
 const BASE: Readonly<Record<string, BaseStyle>> = {
-  solidRock: { height: 1.6 * WALL_GROWTH, color: [0.21, 0.2, 0.25], surface: 'rough' },
-  earth: { height: WALL, color: [0.58, 0.4, 0.25], surface: 'earth' },
-  reinforcedWall: { height: WALL, color: [0.46, 0.48, 0.57], surface: 'brick' },
+  // Paleta de mazmorra gótica: roca casi negra, tierra parda apagada, piedra gris y fría.
+  solidRock: { height: 1.6 * WALL_GROWTH, color: [0.17, 0.165, 0.18], surface: 'rough' },
+  earth: { height: WALL, color: [0.48, 0.36, 0.27], surface: 'earth' },
+  reinforcedWall: { height: WALL, color: [0.44, 0.44, 0.47], surface: 'brick' },
   // Nivel 2: más oscuro y un poco más alto, para distinguirlo a simple vista.
-  reinforcedWall2: { height: 1.15 * WALL_GROWTH, color: [0.29, 0.31, 0.43], surface: 'brick' },
-  goldVein: { height: WALL, color: [1, 0.8, 0.16], surface: 'vein' },
+  reinforcedWall2: { height: 1.15 * WALL_GROWTH, color: [0.28, 0.29, 0.36], surface: 'brick' },
+  goldVein: { height: WALL, color: [0.95, 0.72, 0.2], surface: 'vein' },
   diamondVein: { height: WALL, color: [0.6, 1, 1], surface: 'crystal' },
-  neutralFloor: { height: 0.08, color: [0.4, 0.34, 0.3], surface: 'dirt' },
-  claimedFloor: { height: 0.1, color: [0.4, 0.37, 0.36], surface: 'brick' },
+  neutralFloor: { height: 0.08, color: [0.36, 0.31, 0.27], surface: 'dirt' },
+  claimedFloor: { height: 0.1, color: [0.52, 0.48, 0.44], surface: 'brick' },
   water: { height: 0.05, color: [0.2, 0.46, 0.9], surface: 'plain' },
   lava: { height: 0.05, color: [1, 0.5, 0.14], surface: 'plain' },
 };
@@ -78,7 +79,12 @@ export function styleForTile(
     if (room) {
       height = ROOM_HEIGHT;
       surface = 'brick';
-      color = mix(ROOM_COLORS[room.type] ?? FALLBACK.color, playerColor(room.owner), 0.25);
+      // Color de la sala, apagado con piedra para que no chille en la penumbra, y un toque del dueño.
+      color = mix(
+        mix(ROOM_COLORS[room.type] ?? FALLBACK.color, STONE, 0.3),
+        playerColor(room.owner),
+        0.2,
+      );
       // Dos salas del mismo tipo pegadas no tienen borde: se distinguen por un ligero cambio de tono según su id.
       if (room.id % 2 === 0) color = mix(color, [1, 1, 1], 0.12);
     }

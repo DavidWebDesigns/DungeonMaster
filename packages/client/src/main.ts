@@ -1,6 +1,7 @@
 import './ui/hud.css';
 import './online/online.css';
 import './menus/menus.css';
+import './ui/theme.css';
 import { dataForMap, loadGameData } from './data/loadGameData';
 import { Game, type GameMenuActions } from './game';
 import { startOnline } from './online/app';

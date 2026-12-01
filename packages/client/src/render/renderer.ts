@@ -4,9 +4,6 @@
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Camera } from '@babylonjs/core/Cameras/camera';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
-import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { rulesOf, visibleMask, type DataSet } from '@dm/shared';
@@ -27,6 +24,9 @@ import { ReachView } from './reachView';
 import type { ParticleSim } from '../feel/particleSim';
 import type { Preview } from '../input/inputModel';
 import { TerrainView } from './terrainView';
+import { Atmosphere } from './atmosphere';
+import { torchGlow, torchSpots, warmed } from './torches';
+import { TorchView } from './torchView';
 import { TerrainStyles } from './terrainStyles';
 import { shownHeight, withNeighbours } from './cutaway';
 import type { TileStyle } from './tileStyle';
@@ -52,6 +52,12 @@ export class Renderer {
   /** Giro de la cámara con el que se bajaron los muros (−1: primera persona, sin bajar; −2: aún nada). */
   private shownRotation = -2;
   private visible: Uint8Array | null = null;
+  private readonly atmosphere: Atmosphere;
+  private readonly torches: TorchView;
+  /** Luz de antorcha de cada tile (0 a 1). */
+  private glow: Float32Array = new Float32Array(0);
+  /** Centro del Corazón propio (para su resplandor), o null. */
+  private heartAt: { x: number; y: number } | null = null;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -62,20 +68,15 @@ export class Renderer {
     this.scene = new Scene(this.engine);
     // El mundo de dibujo es de mano derecha (x = columna, z = fila, y = altura).
     this.scene.useRightHandedSystem = true;
-    this.scene.clearColor = new Color4(0.05, 0.04, 0.07, 1);
     this.scene.autoClear = true;
-
-    // Mazmorra oscura y acogedora: ambiente bajo y una luz direccional para dar volumen a los bloques.
-    const ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), this.scene);
-    ambient.intensity = 0.55;
-    ambient.groundColor = new Color3(0.25, 0.22, 0.3);
-    const sun = new DirectionalLight('sun', new Vector3(-0.5, -1, -0.3), this.scene);
-    sun.intensity = 0.8;
 
     this.camera = new FreeCamera('cam', new Vector3(0, 50, 0), this.scene);
     this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
     this.camera.minZ = 0.1;
     this.camera.maxZ = 400;
+    // Penumbra, farol, Corazón y acabado de imagen.
+    this.atmosphere = new Atmosphere(this.scene, this.camera);
+    this.torches = new TorchView(this.scene);
 
     this.terrain = new TerrainView(this.scene, data.map.width, data.map.height);
     this.entities = new EntitiesView(this.scene);
@@ -171,7 +172,8 @@ export class Renderer {
       this.camera.orthoBottom = b.bottom;
     }
 
-    let changed: readonly number[] = [];
+    const { width, height } = this.data.map;
+    let changed: number[] = [];
     if (sandbox.state.tick !== this.lastTick) {
       this.lastTick = sandbox.state.tick;
       const player = sandbox.state.players.find((p) => p.id === this.localPlayer);
@@ -184,10 +186,14 @@ export class Renderer {
           : null;
       this.visible = mask ? mask.visible : null;
       changed = this.styles.sync(sandbox.state, this.data, this.localPlayer, mask);
+      if (changed.length > 0) changed = this.relight(sandbox, mask?.seen ?? null, changed);
+      const heart = sandbox.state.rooms.find(
+        (r) => r.type === 'heart' && r.owner === this.localPlayer,
+      );
+      this.heartAt = heart ? tilesCentre(heart.tiles, width) : null;
     }
     // Muros delanteros bajos: al girar la cámara se recalculan todos; si no, los que cambiaron y sus vecinos.
     const rotation = firstPerson ? -1 : cam.rotation;
-    const { width, height } = this.data.map;
     const base = this.styles.styles;
     const redo =
       rotation !== this.shownRotation
@@ -201,8 +207,23 @@ export class Renderer {
       const s = base[i];
       if (!s) continue;
       const h = shownHeight(heightOf, width, height, i, rotation);
-      this.shown[i] = h === s.height ? s : { ...s, height: h };
+      const g = this.glow[i] ?? 0;
+      this.shown[i] =
+        h === s.height && g === 0 ? s : { ...s, height: h, color: warmed(s.color, g) };
     }
+    if (redo.length > 0) this.torches.set(this.torchList, width, (i) => this.shown[i]?.height ?? 0);
+    this.torches.animate(timeSeconds);
+    this.atmosphere.update(
+      this.scene,
+      timeSeconds,
+      firstPerson
+        ? { x: firstPerson.x, y: firstPerson.y, height: firstPerson.eye + 0.3 }
+        : handAt
+          ? { x: handAt.x, y: handAt.y, height: 2.6 }
+          : null,
+      this.heartAt,
+      !!firstPerson,
+    );
     this.terrain.update(redo, this.shown);
     this.terrain.animate(timeSeconds);
     this.entities.update(
@@ -231,8 +252,45 @@ export class Renderer {
     this.scene.render();
   }
 
+  private torchList: ReturnType<typeof torchSpots> = [];
+
+  /**
+   * Recoloca las antorchas y su luz tras un cambio de terreno. Devuelve los tiles que hay que redibujar: los que
+   * cambiaron y aquellos cuya luz cambió.
+   */
+  private relight(
+    sandbox: GameSource,
+    seen: ArrayLike<number> | null,
+    changed: number[],
+  ): number[] {
+    const { width, height } = this.data.map;
+    const state = sandbox.state;
+    const styles = this.styles.styles;
+    const isWall = (i: number) => (styles[i]?.height ?? 0) >= 1;
+    const isLit = (i: number) =>
+      (state.owner[i] as number) !== 0 && (seen === null || seen[i] === 1);
+    this.torchList = torchSpots(width, height, isWall, isLit);
+    const glow = torchGlow(width, height, this.torchList);
+    const out = new Set(changed);
+    for (let i = 0; i < glow.length; i++) if (glow[i] !== this.glow[i]) out.add(i);
+    this.glow = glow;
+    return [...out];
+  }
+
   dispose(): void {
     this.scene.dispose();
     this.engine.dispose();
   }
+}
+
+/** Centro de un grupo de tiles (en coordenadas de dibujo). */
+function tilesCentre(tiles: readonly number[], width: number): { x: number; y: number } | null {
+  if (tiles.length === 0) return null;
+  let x = 0;
+  let y = 0;
+  for (const t of tiles) {
+    x += t % width;
+    y += Math.floor(t / width);
+  }
+  return { x: x / tiles.length, y: y / tiles.length };
 }

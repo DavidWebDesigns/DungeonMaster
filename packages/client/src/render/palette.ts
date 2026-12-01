@@ -3,10 +3,11 @@ export type RGB = readonly [number, number, number];
 
 /** Color de cada jugador, por id (1 a 4). */
 export const PLAYER_COLORS: readonly RGB[] = [
-  [0.88, 0.27, 0.23], // rojo
-  [0.23, 0.48, 0.88], // azul
-  [0.23, 0.77, 0.42], // verde
-  [0.88, 0.69, 0.23], // amarillo
+  // Tonos heráldicos, algo apagados para la penumbra.
+  [0.76, 0.17, 0.14], // rojo sangre
+  [0.22, 0.4, 0.8], // azul real
+  [0.2, 0.62, 0.36], // verde esmeralda
+  [0.84, 0.64, 0.2], // oro viejo
 ];
 
 export function playerColor(id: number): RGB {
@@ -28,6 +29,9 @@ export const ROOM_COLORS: Readonly<Record<string, RGB>> = {
   temple: [0.46, 0.3, 0.52],
   casino: [0.14, 0.46, 0.3],
 };
+
+/** Piedra gris parda: con ella se apagan los colores de las salas. */
+export const STONE: RGB = [0.36, 0.33, 0.3];
 
 export const mix = (a: RGB, b: RGB, t: number): RGB => [
   a[0] + (b[0] - a[0]) * t,

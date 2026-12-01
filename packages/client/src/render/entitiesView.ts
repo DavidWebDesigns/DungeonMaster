@@ -1101,7 +1101,7 @@ export class EntitiesView {
             this.scene,
           ),
         );
-        m.material = propMaterial(this.scene, [0.95, 0.2, 0.25], 0.7);
+        m.material = propMaterial(this.scene, [0.7, 0.06, 0.1], 0.55);
         m.position.set(cx, 1.15, cz);
         this.pulsing.push(m);
         const stone = propMaterial(this.scene, [0.28, 0.25, 0.3]);
@@ -1148,7 +1148,7 @@ export class EntitiesView {
             this.scene,
           ),
         );
-        m.material = propMaterial(this.scene, [0.65, 0.35, 0.95], 0.6);
+        m.material = propMaterial(this.scene, [0.5, 0.26, 0.85], 0.55);
         m.position.set(cx, 1.1, cz);
         m.rotation.x = Math.PI / 2;
         this.spinning.push(m);

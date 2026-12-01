@@ -1,0 +1,369 @@
+/*
+ * Tema gótico de la interfaz: hierro ennegrecido, bordes de oro viejo, letra con serifa y pergamino. Se carga después
+ * de hud.css, online.css y menus.css y solo cambia el aspecto (colores, bordes, letra), nunca la disposición.
+ * Inspiración de género (ARPG oscuro), sin copiar letras, marcos ni imágenes de ningún juego.
+ */
+:root {
+  --dm-ink: #0b0907;
+  --dm-iron: #18130f;
+  --dm-iron-2: #231c16;
+  --dm-iron-hi: #30261c;
+  --dm-bronze: #6e5532;
+  --dm-gold: #c9a04a;
+  --dm-gold-hi: #f0cf7a;
+  --dm-parchment: #dccba4;
+  --dm-parchment-dim: #a8987a;
+  --dm-blood: #8e1d16;
+  --dm-ember: #e0702a;
+  --dm-serif: 'Palatino Linotype', 'Book Antiqua', Palatino, 'Times New Roman', Georgia, serif;
+  /* Marco: filo de oro por dentro, hierro y una sombra negra por fuera. */
+  --dm-frame:
+    inset 0 0 0 1px rgba(240, 207, 122, 0.08), inset 0 1px 0 rgba(240, 207, 122, 0.18),
+    0 0 0 1px #000, 0 3px 10px rgba(0, 0, 0, 0.75);
+  --dm-panel: linear-gradient(180deg, #221a14 0%, #15100c 55%, #0f0b08 100%);
+  --dm-button: linear-gradient(180deg, #2c231b 0%, #1a140f 100%);
+  --dm-button-hover: linear-gradient(180deg, #3b2e21 0%, #221a12 100%);
+  --dm-button-on: linear-gradient(180deg, #5a3f1a 0%, #2e200e 100%);
+}
+
+/* ---------- Letra ---------- */
+.hud,
+.menus-app,
+.menus-preview,
+.online,
+.settingsmenu,
+.hovercard,
+.infoline {
+  font-family: var(--dm-serif);
+  color: var(--dm-parchment);
+}
+.hovercard,
+.infoline {
+  font: 600 13px var(--dm-serif);
+}
+.hud kbd {
+  font-family: var(--dm-serif);
+}
+
+/* Títulos grabados: versalitas espaciadas en oro. */
+.menu-card h1,
+.menu-card h2,
+.online h1,
+.settings-card h2,
+.gameover h1,
+.creatures-title,
+.menu-title,
+.unit-name {
+  font-family: var(--dm-serif);
+  color: var(--dm-gold-hi);
+  letter-spacing: 0.08em;
+  text-shadow:
+    0 1px 0 #000,
+    0 0 12px rgba(201, 160, 74, 0.35);
+}
+.menu-card h1,
+.menu-card h2,
+.online h1,
+.settings-card h2,
+.gameover h1 {
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+/* ---------- Paneles, fichas y tarjetas ---------- */
+.panel,
+.chip,
+.infoline,
+.hovercard,
+.ordersbar,
+.unit-panel,
+.creatures {
+  background: var(--dm-panel);
+  border: 1px solid var(--dm-bronze);
+  border-radius: 3px;
+  box-shadow: var(--dm-frame);
+}
+.chip {
+  color: var(--dm-parchment);
+  letter-spacing: 0.02em;
+}
+.chip.hand {
+  border-color: var(--dm-gold);
+}
+.chip.full {
+  color: var(--dm-gold-hi);
+  border-color: var(--dm-ember);
+}
+.chip.clock .speed {
+  color: var(--dm-gold-hi);
+}
+
+.menu-card,
+.online .card,
+.settings-card,
+.gameover-card {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(201, 160, 74, 0.1), transparent 60%), var(--dm-panel);
+  border: 2px solid var(--dm-bronze);
+  border-radius: 3px;
+  box-shadow:
+    var(--dm-frame),
+    inset 0 0 40px rgba(0, 0, 0, 0.7);
+}
+/* Remaches de oro en las cuatro esquinas de las tarjetas grandes. */
+.menu-card::before,
+.online .card::before,
+.settings-card::before,
+.gameover-card::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(201, 160, 74, 0.28);
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 0 0, var(--dm-gold) 2.5px, transparent 3.5px),
+    radial-gradient(circle at 100% 0, var(--dm-gold) 2.5px, transparent 3.5px),
+    radial-gradient(circle at 0 100%, var(--dm-gold) 2.5px, transparent 3.5px),
+    radial-gradient(circle at 100% 100%, var(--dm-gold) 2.5px, transparent 3.5px);
+}
+.gameover.victory .gameover-card {
+  border-color: var(--dm-gold);
+}
+.gameover.defeat .gameover-card {
+  border-color: var(--dm-blood);
+}
+.gameover,
+.settingsmenu {
+  background: radial-gradient(ellipse at center, rgba(12, 8, 6, 0.55), rgba(0, 0, 0, 0.88));
+}
+
+/* ---------- Botones ---------- */
+.btn,
+.menu-card button,
+.online button,
+.settings-card button,
+.surrender,
+.settingsbtn,
+.menu-back,
+.list-tab,
+.creature,
+.locate,
+.unit-close,
+.ordersbar button {
+  background: var(--dm-button);
+  color: var(--dm-parchment);
+  border: 1px solid #4a3a26;
+  border-radius: 2px;
+  font-family: var(--dm-serif);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 207, 122, 0.1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s,
+    color 0.12s;
+}
+.btn:hover,
+.menu-card button:hover,
+.online button:hover,
+.settings-card button:hover,
+.surrender:hover,
+.settingsbtn:hover,
+.menu-back:hover,
+.list-tab:hover,
+.creature:hover,
+.locate:hover,
+.ordersbar button:hover {
+  background: var(--dm-button-hover);
+  border-color: var(--dm-gold);
+  color: #f3e6c4;
+}
+/* Elegido: brasa por dentro y filo de oro. */
+.btn.active,
+.menu-card button.sel,
+.list-tab.active {
+  background: var(--dm-button-on);
+  border-color: var(--dm-gold-hi);
+  box-shadow:
+    inset 0 0 0 1px rgba(240, 207, 122, 0.35),
+    inset 0 0 12px rgba(224, 112, 42, 0.35),
+    0 0 8px rgba(240, 207, 122, 0.25);
+}
+.menu-card button.primary,
+.online button.primary,
+.settings-card button.primary {
+  background: linear-gradient(180deg, #7a1c14 0%, #4a0f0a 100%);
+  border-color: var(--dm-gold);
+  color: #f6e3b4;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 0 #000;
+}
+.menu-card button.primary:hover,
+.online button.primary:hover,
+.settings-card button.primary:hover {
+  background: linear-gradient(180deg, #96251a 0%, #5a140d 100%);
+  border-color: var(--dm-gold-hi);
+}
+.btn.category.open {
+  border-color: var(--dm-gold);
+  background: var(--dm-button-hover);
+}
+.btn.category.active {
+  background: var(--dm-button);
+  box-shadow: inset 0 -2px 0 var(--dm-ember);
+}
+.btn.category.active.open {
+  background: var(--dm-button-hover);
+}
+.btn.category .current {
+  color: var(--dm-parchment-dim);
+}
+.btn.category.active .current,
+.btn .cost {
+  color: var(--dm-gold-hi);
+}
+.btn.poor .cost,
+.btn .cost.live.poor,
+.btn.skill.cooling .cost {
+  color: #e0645a;
+}
+.btn.locked .cost {
+  color: var(--dm-parchment-dim);
+}
+.btn kbd {
+  color: var(--dm-gold);
+  opacity: 0.75;
+}
+.surrender.armed {
+  background: linear-gradient(180deg, #7a1c14, #3e0c08);
+  border-color: #e0645a;
+  color: #fff;
+}
+.btn.skill.exit,
+.btn.possess {
+  border-color: var(--dm-bronze);
+}
+
+/* ---------- Barras de oro y maná: cristal con líquido dentro ---------- */
+.bar {
+  background: linear-gradient(180deg, #050403, #15100b);
+  border: 1px solid var(--dm-bronze);
+  border-radius: 13px;
+  box-shadow:
+    0 0 0 1px #000,
+    inset 0 2px 6px rgba(0, 0, 0, 0.9),
+    0 2px 8px rgba(0, 0, 0, 0.7);
+}
+.bar.gold .bar-fill {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(180deg, #d9a52c 0%, #8c5c0c 70%, #5a3906 100%);
+  box-shadow: inset 0 0 6px rgba(255, 220, 120, 0.4);
+}
+.bar.mana .bar-fill {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(180deg, #3d63d8 0%, #1d2f8c 70%, #0f1a55 100%);
+  box-shadow: inset 0 0 6px rgba(140, 170, 255, 0.45);
+}
+.bar-text {
+  font-family: var(--dm-serif);
+  color: #f6ecd2;
+  letter-spacing: 0.03em;
+  text-shadow:
+    0 1px 0 #000,
+    0 0 4px #000;
+}
+
+/* ---------- Lista de la derecha y fichas ---------- */
+.creature .cact,
+.creature small {
+  color: var(--dm-parchment-dim);
+  opacity: 1;
+}
+.hpbar,
+.unit-bar-track {
+  background: #0a0706;
+  border: 1px solid #3a2c1c;
+  border-radius: 1px;
+}
+.unit-portrait {
+  border: 1px solid var(--dm-bronze);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #000;
+}
+.unit-tag {
+  border-radius: 2px;
+  border-color: var(--dm-bronze);
+}
+
+/* ---------- Minimapa: marco de hierro con filo de oro ---------- */
+.minimap {
+  border: 2px solid var(--dm-bronze);
+  border-radius: 2px;
+  background: var(--dm-ink);
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 0 4px #15100c,
+    0 0 0 5px rgba(201, 160, 74, 0.45),
+    0 4px 14px rgba(0, 0, 0, 0.8);
+}
+
+/* ---------- Avisos ---------- */
+.notice {
+  font-family: var(--dm-serif);
+  background: linear-gradient(180deg, rgba(48, 14, 10, 0.95), rgba(22, 8, 6, 0.95));
+  border: 1px solid var(--dm-blood);
+  border-radius: 2px;
+  color: #f1dcc0;
+  box-shadow:
+    0 0 0 1px #000,
+    0 2px 10px rgba(0, 0, 0, 0.7);
+}
+.help {
+  color: var(--dm-parchment-dim);
+  opacity: 0.85;
+  text-shadow: 0 1px 2px #000;
+}
+
+/* ---------- Selección en grupo y mira ---------- */
+.selectbox {
+  border-color: rgba(240, 207, 122, 0.9);
+  background: rgba(240, 207, 122, 0.08);
+}
+.crosshair.reach {
+  border-color: rgba(240, 207, 122, 0.9);
+}
+
+/* ---------- Menús de inicio y red: piedra en penumbra con un resplandor de brasas abajo ---------- */
+.menus-app,
+.online .screen {
+  background:
+    radial-gradient(ellipse at 50% 110%, rgba(200, 70, 20, 0.22), transparent 55%),
+    radial-gradient(ellipse at 50% 35%, #231a14 0%, #0c0907 60%, #040303 100%);
+}
+.menus-preview {
+  background: #0c0907;
+}
+.menu-sub,
+.online .sub,
+.menu-card .label,
+.menu-note {
+  color: var(--dm-parchment-dim);
+  opacity: 1;
+  font-style: italic;
+}
+.menu-card input.seed,
+.online input {
+  background: #0a0706;
+  color: var(--dm-parchment);
+  border: 1px solid #4a3a26;
+  border-radius: 2px;
+  font-family: var(--dm-serif);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.8);
+}
+.menu-card tr.winner td {
+  color: var(--dm-gold-hi);
+}

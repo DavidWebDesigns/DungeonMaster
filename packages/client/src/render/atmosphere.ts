@@ -1,0 +1,124 @@
+/**
+ * Ambiente de mazmorra gótica: penumbra fría, un farol cálido que sigue a la mano (o a la criatura poseída), el
+ * resplandor rojo del Corazón propio y el acabado de imagen (tonos cálidos en las luces y fríos en las sombras,
+ * contraste, viñeta, bloom en lo que brilla y un poco de grano). Solo dibujo.
+ */
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
+import { PointLight } from '@babylonjs/core/Lights/pointLight';
+import type { Camera } from '@babylonjs/core/Cameras/camera';
+import { ColorCurves } from '@babylonjs/core/Materials/colorCurves';
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
+import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
+import { Scene } from '@babylonjs/core/scene';
+
+/** Fondo: casi negro, con un punto de azul. */
+export const VOID_COLOR = new Color4(0.025, 0.022, 0.03, 1);
+
+export class Atmosphere {
+  private readonly lantern: PointLight;
+  private readonly heart: PointLight;
+  private readonly pipeline: DefaultRenderingPipeline | null = null;
+
+  constructor(scene: Scene, camera: Camera) {
+    scene.clearColor = VOID_COLOR;
+    // Penumbra fría: el cielo de la luz ambiente es gris piedra y el suelo, violeta muy oscuro.
+    const ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), scene);
+    ambient.intensity = 0.5;
+    ambient.diffuse = new Color3(0.78, 0.8, 0.92);
+    ambient.groundColor = new Color3(0.14, 0.11, 0.16);
+    ambient.specular = new Color3(0, 0, 0);
+    // Luz alta y fría que da volumen a los bloques (como luna entrando por grietas).
+    const key = new DirectionalLight('sun', new Vector3(-0.5, -1, -0.3), scene);
+    key.intensity = 0.62;
+    key.diffuse = new Color3(0.82, 0.84, 1);
+    key.specular = new Color3(0.15, 0.15, 0.2);
+    // Farol: luz cálida que va con la mano.
+    this.lantern = new PointLight('lantern', new Vector3(0, 3, 0), scene);
+    this.lantern.diffuse = new Color3(1, 0.72, 0.42);
+    this.lantern.specular = new Color3(0.3, 0.2, 0.1);
+    this.lantern.range = 7;
+    this.lantern.intensity = 0;
+    // Corazón: latido rojo.
+    this.heart = new PointLight('heartGlow', new Vector3(0, 2, 0), scene);
+    this.heart.diffuse = new Color3(1, 0.22, 0.16);
+    this.heart.specular = new Color3(0, 0, 0);
+    this.heart.range = 6;
+    this.heart.intensity = 0;
+
+    try {
+      const p = new DefaultRenderingPipeline('gothic', true, scene, [camera]);
+      p.samples = 4;
+      p.fxaaEnabled = true;
+      p.bloomEnabled = true;
+      p.bloomThreshold = 0.82;
+      p.bloomWeight = 0.45;
+      p.bloomKernel = 48;
+      p.bloomScale = 0.5;
+      p.grainEnabled = true;
+      p.grain.intensity = 5;
+      p.grain.animated = true;
+      p.imageProcessingEnabled = true;
+      const ip = p.imageProcessing;
+      ip.toneMappingEnabled = true;
+      ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+      ip.exposure = 1.25;
+      ip.contrast = 1.35;
+      ip.vignetteEnabled = true;
+      ip.vignetteWeight = 2.6;
+      ip.vignetteStretch = 0.25;
+      ip.vignetteColor = new Color4(0, 0, 0, 0);
+      ip.vignetteCameraFov = 0.9;
+      const curves = new ColorCurves();
+      // Algo menos de color, luces doradas y sombras azuladas.
+      curves.globalSaturation = -18;
+      curves.highlightsHue = 38;
+      curves.highlightsDensity = 22;
+      curves.highlightsSaturation = 30;
+      curves.shadowsHue = 225;
+      curves.shadowsDensity = 30;
+      curves.shadowsSaturation = 25;
+      ip.colorCurvesEnabled = true;
+      ip.colorCurves = curves;
+      this.pipeline = p;
+    } catch {
+      // Sin posproceso (p. ej. un navegador sin texturas de coma flotante): se ve igual, solo que sin acabado.
+    }
+  }
+
+  /**
+   * Cada frame: farol sobre la mano (o a la altura de los ojos de la criatura poseída), latido del Corazón y la
+   * niebla de la primera persona.
+   */
+  update(
+    scene: Scene,
+    t: number,
+    lantern: { x: number; y: number; height: number } | null,
+    heart: { x: number; y: number } | null,
+    firstPerson: boolean,
+  ): void {
+    const flicker = 1 + 0.06 * Math.sin(t * 9.3) + 0.04 * Math.sin(t * 17.1);
+    if (lantern) {
+      this.lantern.position.set(lantern.x, lantern.height, lantern.y);
+      this.lantern.intensity = (firstPerson ? 1.1 : 0.95) * flicker;
+      this.lantern.range = firstPerson ? 9 : 7;
+    } else this.lantern.intensity = 0;
+    if (heart) {
+      this.heart.position.set(heart.x, 1.8, heart.y);
+      // Latido: dos golpes rápidos y una pausa.
+      const beat = (t * 1.1) % 1;
+      const pulse =
+        Math.exp(-((beat - 0.1) ** 2) / 0.004) + 0.6 * Math.exp(-((beat - 0.3) ** 2) / 0.004);
+      this.heart.intensity = 0.7 + 0.6 * pulse;
+    } else this.heart.intensity = 0;
+    // En primera persona, la oscuridad se come lo lejano.
+    if (firstPerson) {
+      scene.fogMode = Scene.FOGMODE_EXP2;
+      scene.fogDensity = 0.09;
+      scene.fogColor = new Color3(VOID_COLOR.r, VOID_COLOR.g, VOID_COLOR.b);
+    } else scene.fogMode = Scene.FOGMODE_NONE;
+    if (this.pipeline) this.pipeline.imageProcessing.vignetteWeight = firstPerson ? 3.4 : 2.6;
+  }
+}
