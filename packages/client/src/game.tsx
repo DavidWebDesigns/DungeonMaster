@@ -14,6 +14,7 @@ import {
 } from '@dm/shared';
 import { deriveEffects, takeSnapshot, type FeelSnapshot, type SoundName } from './feel/effects';
 import { crosshairOf, reachOf } from './feel/attackReach';
+import { ControlGroups, centroid, isGroupSlot, type GroupSlot } from './input/controlGroups';
 import {
   isDrag,
   orderFor,
@@ -138,6 +139,8 @@ export class Game {
   /** Mira del centro de la pantalla al poseer: se enciende con un enemigo a tiro. */
   private readonly crosshair: HTMLDivElement;
   private ordersKey = '';
+  /** Grupos guardados con Mayús + 1…5. */
+  private readonly groups = new ControlGroups();
   /** Zoom de antes de seguir a alguien (se recupera al cerrar la ficha) y zoom con el que se le sigue. */
   private savedZoom = 0;
   private followZoom = FOLLOW_ZOOM;
@@ -320,6 +323,7 @@ export class Game {
         else this.camera = applyWheel(this.camera, dy);
       },
       key: (k) => this.onKey(k),
+      saveGroup: (slot) => this.saveGroup(slot),
     });
 
     this.hudHost = document.createElement('div');
@@ -781,6 +785,8 @@ export class Game {
       else if (k === 'm') this.toggleMute();
       return;
     }
+    // 1…5 sin ningún menú abierto: recupera el grupo guardado (dos veces seguidas, centra la cámara en él).
+    if (!this.barMenu && isGroupSlot(key) && this.recallGroup(key)) return;
     const me = this.sandbox.state.players.find((p) => p.id === this.me);
     const rallyActive = !!me && me.rallyTile >= 0 && this.sandbox.state.tick < me.rallyUntil;
     const action = keyAction(key, this.data, { rallyActive, menu: this.barMenu });
@@ -990,11 +996,45 @@ export class Game {
     this.ordersBar.style.display = 'flex';
     this.ordersBar.innerHTML = '';
     const text = document.createElement('span');
-    text.textContent = `${n} ${n === 1 ? 'criatura seleccionada' : 'criaturas seleccionadas'} · clic izquierdo: mover · clic derecho sobre un enemigo o su sala: atacar`;
+    text.textContent = `${n} ${n === 1 ? 'criatura seleccionada' : 'criaturas seleccionadas'} · clic izquierdo: mover · clic derecho sobre un enemigo o su sala: atacar · Mayús+1…5: guardar grupo`;
     const release = document.createElement('button');
     release.textContent = 'Soltar (Esc)';
     release.addEventListener('click', () => this.setGroup([]));
     this.ordersBar.append(text, release);
+  }
+
+  /** Guarda el grupo seleccionado en un hueco (Mayús + 1…5). */
+  private saveGroup(slot: GroupSlot): void {
+    if (this.possessing()) return;
+    this.groups.save(slot, this.group);
+    this.say(
+      this.group.length > 0
+        ? `Grupo ${slot} guardado (${this.group.length}). Pulsa ${slot} para volver a elegirlo.`
+        : `Grupo ${slot} borrado.`,
+    );
+    this.ordersKey = '';
+  }
+
+  /** Recupera un grupo guardado; devuelve si había alguno. */
+  private recallGroup(slot: GroupSlot): boolean {
+    const { state } = this.sandbox;
+    const ok = new Set(
+      pruneGroup(
+        state.creatures.map((c) => c.id),
+        state.creatures,
+        this.me,
+      ),
+    );
+    const r = this.groups.recall(slot, this.nowSeconds, (id) => ok.has(id));
+    if (!r) return false;
+    this.setGroup(r.ids);
+    if (this.selected) this.clearSelection();
+    if (r.center) {
+      const at = centroid(state.creatures.filter((c) => r.ids.includes(c.id)));
+      if (at) this.camera = { ...this.camera, targetX: at.x, targetZ: at.y };
+    }
+    this.playSound('click', 0.6);
+    return true;
   }
 
   /** Ids del grupo seleccionado (para pruebas de navegador). */

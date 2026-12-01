@@ -112,8 +112,25 @@ test('arrastrar con el clic derecho selecciona en grupo y el clic izquierdo las 
     )
     .toEqual([4 * 64 + 8, 4 * 64 + 8]);
 
-  // Esc suelta el grupo.
+  // Mayús+1 lo guarda; Esc lo suelta y 1 lo recupera.
+  await page.keyboard.press('Shift+Digit1');
+  await expect(page.locator('.notice', { hasText: 'Grupo 1 guardado (2)' }).first()).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.ordersbar')).toBeHidden();
   expect(await page.evaluate(() => dm().groupIds.length)).toBe(0);
+  // Con un menú de la barra abierto, los números eligen en él: se cierra antes (Salas › Construir › nada).
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.menu-head')).toBeHidden();
+  await page.keyboard.press('1');
+  expect(await page.evaluate(() => [...dm().groupIds])).toEqual([...ids].sort((x, y) => x - y));
+  // Dos veces seguidas: la cámara se centra en el grupo.
+  await page.evaluate(() => {
+    dm().camera = { ...dm().camera, targetX: 30, targetZ: 30 };
+  });
+  await page.keyboard.press('1');
+  await page.keyboard.press('1');
+  const cam = await page.evaluate(() => [dm().camera.targetX, dm().camera.targetZ]);
+  expect(cam[0]).toBeLessThan(15);
+  expect(cam[1]).toBeLessThan(15);
 });

@@ -4,6 +4,7 @@
  */
 import type { CameraInput } from '../render/cameraController';
 import type { HoverUnit } from './inputModel';
+import { slotOfCode, type GroupSlot } from './controlGroups';
 
 /** Posición del puntero en la pantalla normalizada a [-1, 1] con y hacia arriba. */
 export function toNdc(
@@ -47,6 +48,8 @@ export interface DomHandlers {
   ): void;
   up(tile: { x: number; y: number } | null, button?: number, at?: PointerAt): void;
   key(key: string): void;
+  /** Mayús (o Ctrl) + 1…5: guardar el grupo seleccionado en ese hueco. */
+  saveGroup?(slot: GroupSlot): void;
   wheel(deltaY: number): void;
 }
 
@@ -117,6 +120,13 @@ export class DomInput {
     window.addEventListener(
       'keydown',
       (e) => {
+        // Mayús o Ctrl + 1…5 guardan un grupo (Chrome se queda Ctrl+número para cambiar de pestaña: por eso Mayús).
+        const slot = slotOfCode(e.code);
+        if (slot && (e.shiftKey || e.ctrlKey) && !e.altKey && !e.metaKey && h.saveGroup) {
+          e.preventDefault();
+          if (!e.repeat) h.saveGroup(slot);
+          return;
+        }
         if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         this.held.add(k);
