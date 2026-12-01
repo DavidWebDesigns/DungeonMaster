@@ -44,10 +44,13 @@ export function pigletCount(state: MatchState, owner: PlayerId): number {
   return n;
 }
 
-/** Tope de cerditos: `pigletCapPerMaxCreature` por cada criatura de la población máxima actual (el "N/M" del HUD). */
+/**
+ * Tope de cerditos: `pigletCapPerMaxCreature` (1,5) por cada criatura de la población máxima actual (el "N/M" del HUD),
+ * redondeado hacia abajo.
+ */
 export function pigletCap(state: MatchState, rules: Rules, owner: PlayerId): number {
   const per = rules.roomDefs['hatchery']?.pigletCapPerMaxCreature ?? 0;
-  return per * populationOf(state, rules, owner).max;
+  return Math.floor(per * populationOf(state, rules, owner).max);
 }
 
 /**

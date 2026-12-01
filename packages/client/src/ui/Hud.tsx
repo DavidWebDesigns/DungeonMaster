@@ -298,7 +298,7 @@ export function Hud({
           kind="mana"
           value={model.mana}
           max={model.manaMax}
-          label={`Maná ${fmt(model.mana)} (+${model.manaRegen.toFixed(1)}/s)`}
+          label={`Maná ${fmt(model.mana)} / ${fmt(model.manaMax)} (+${model.manaRegen.toFixed(1)}/s)`}
           title={model.manaHint}
         />
         <div

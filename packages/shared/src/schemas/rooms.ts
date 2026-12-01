@@ -41,7 +41,7 @@ export const RoomDef = z.strictObject({
    * `pigletEatBelowHpFraction` de su vida se come uno y recupera `pigletHealFraction` de su vida máxima.
    */
   pigletIntervalSeconds: PositiveNumber.optional(),
-  pigletCapPerMaxCreature: PositiveInt.optional(),
+  pigletCapPerMaxCreature: PositiveNumber.optional(),
   pigletHealFraction: Fraction.optional(),
   pigletEatBelowHpFraction: Fraction.optional(),
   /** Sala de entrenamiento. */

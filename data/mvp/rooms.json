@@ -54,7 +54,7 @@
     "tilesPerProducer": 3,
     "maxChickensPerTile": 2,
     "pigletIntervalSeconds": 20,
-    "pigletCapPerMaxCreature": 3,
+    "pigletCapPerMaxCreature": 1.5,
     "pigletHealFraction": 0.3,
     "pigletEatBelowHpFraction": 0.7
   },

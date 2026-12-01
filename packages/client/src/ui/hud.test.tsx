@@ -354,6 +354,8 @@ describe('Hud', () => {
     const out = html();
     expect(out).toContain('Oro 5000 / 9000');
     expect(out).toContain('Maná 1000');
+    // El maná sobre su máximo y, entre paréntesis, lo que sube por segundo.
+    expect(out).toMatch(/Maná 1000 \/ [\d.]+ \(\+[\d.]+\/s\)/);
     expect(out).toContain('Imps 4/15');
     const rooms = html(undefined, 'rooms');
     for (const name of ['Guarida', 'Criadero', 'Tesorería', 'Sala de entrenamiento', 'Biblioteca'])

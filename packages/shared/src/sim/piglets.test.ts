@@ -38,6 +38,8 @@ const hatchery = (state: MatchState) => state.rooms.find((r) => r.type === 'hatc
 describe('Criadero: cerditos', () => {
   it('cada tile cría un cerdito cada 20 s', () => {
     const { state, data } = world(undefined, true);
+    // Sin tope que estorbe: aquí solo se mide el ritmo.
+    data.rooms.find((r) => r.id === 'hatchery')!.pigletCapPerMaxCreature = 100;
     for (let i = 0; i < 3; i++) goblin(state, data);
     const tiles = hatchery(state).tiles.length;
     expect(data.rooms.find((r) => r.id === 'hatchery')!.pigletIntervalSeconds).toBe(20);
@@ -61,16 +63,17 @@ describe('Criadero: cerditos', () => {
     expect(hatchery(state).piglets).toBe(1);
   });
 
-  it('el tope es 3 por cada criatura de la población máxima actual y no se pasa', () => {
+  it('el tope es 1,5 por cada criatura de la población máxima actual (hacia abajo) y no se pasa', () => {
     const { state, data } = world(undefined, true);
     const rules = rulesOf(data);
     const max = populationOf(state, rules, 1).max;
     expect(max).toBeGreaterThan(0);
-    expect(pigletCap(state, rules, 1)).toBe(3 * max);
+    const cap = Math.floor(1.5 * max);
+    expect(pigletCap(state, rules, 1)).toBe(cap);
     run(state, data, 20 * 10 * 30); // mucho más de lo que hace falta para llenar el tope
-    expect(pigletCount(state, 1)).toBe(3 * max);
+    expect(pigletCount(state, 1)).toBe(cap);
     run(state, data, 400);
-    expect(pigletCount(state, 1)).toBe(3 * max);
+    expect(pigletCount(state, 1)).toBe(cap);
   });
 
   it('sin población máxima (sin Guarida ni nadie) no se cría ninguno', () => {
