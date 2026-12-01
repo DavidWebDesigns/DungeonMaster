@@ -84,7 +84,8 @@ test('menú principal: contra la IA en el mapa pequeño, guardar con Esc y conti
       return { tick: st.tick, width: st.width, players: st.players.length };
     });
   expect(await read()).toMatchObject({ width: 48, players: 2 });
-  await expect.poll(async () => (await read()).tick).toBeGreaterThan(20);
+  // La primera partida desde el menú tarda en arrancar con la máquina cargada (compila los sombreadores): más margen.
+  await expect.poll(async () => (await read()).tick, { timeout: 20_000 }).toBeGreaterThan(20);
 
   // Esc abre los ajustes (y pausa); guardar deja la partida en el navegador.
   await page.locator('canvas').first().focus();
