@@ -573,6 +573,14 @@ test('el coste se ve en vivo al pasar el cursor y un tile que conecta dos salas 
       [x, y] as const,
     );
   // El tile del hueco que une las dos bibliotecas (4 + 3 + 1 = 8): se paga como el tile n.º 8.
+  // El dibujo tiene que ir al día con el suelo que la prueba acaba de reclamar a mano (con la máquina cargada, el
+  // primer fotograma puede tardar): si no, el ratón aún «ve» los muros de antes.
+  await page.waitForFunction(
+    () =>
+      ((
+        window as unknown as { __dm: { renderer: { tileHeight(x: number, y: number): number } } }
+      ).__dm.renderer.tileHeight(6, 11) ?? 1) < 0.5,
+  );
   const gap = await at(6, 11);
   await page.mouse.move(gap.x, gap.y);
   await expect(page.locator('.buildtag')).toContainText('tile n.º 8');

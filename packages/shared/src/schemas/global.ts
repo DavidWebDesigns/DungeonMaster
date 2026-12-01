@@ -94,6 +94,11 @@ export const GlobalConfig = z.strictObject({
     maxTilesPerCommand: PositiveInt,
   }),
   hand: z.strictObject({ capacity: PositiveInt }),
+  /**
+   * Órdenes a un grupo de criaturas seleccionadas: tras llegar a donde se las mandó, se quedan allí `holdSeconds`
+   * (defendiendo el sitio) antes de volver a lo suyo. `maxUnits`: criaturas por orden como mucho.
+   */
+  orders: z.strictObject({ holdSeconds: PositiveNumber, maxUnits: PositiveInt }),
   slap: z.strictObject({
     cooldownSeconds: Seconds,
     workSpeedBonus: NonNegativeNumber,

@@ -877,3 +877,35 @@
   padding: 4px 6px;
   border-color: #8a6aa6;
 }
+
+/* Rectángulo de selección en grupo (arrastrando con el clic derecho). */
+.selectbox {
+  position: fixed;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* Barra de órdenes del grupo seleccionado. */
+.ordersbar {
+  position: fixed;
+  left: 50%;
+  top: 48px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  background: rgba(20, 16, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  color: #f2ece0;
+  font-size: 13px;
+  z-index: 15;
+}
+
+.ordersbar button {
+  cursor: pointer;
+}

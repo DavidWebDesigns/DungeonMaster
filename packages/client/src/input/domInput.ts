@@ -24,19 +24,28 @@ const KEY_GROUPS = {
   right: ['d', 'ArrowRight'],
 } as const;
 
+/** Dónde está el puntero: en píxeles de la ventana y normalizado a [-1, 1]. */
+export interface PointerAt {
+  x: number;
+  y: number;
+  nx: number;
+  ny: number;
+}
+
 export interface DomHandlers {
   /** Qué tile hay bajo la posición normalizada (o null si ninguno). */
   pick(nx: number, ny: number): { x: number; y: number } | null;
   /** Criatura o Imp propio que se ve bajo ese punto de la pantalla, si hay. */
   unitAt(nx: number, ny: number): HoverUnit | null;
-  move(tile: { x: number; y: number } | null, unit: HoverUnit | null): void;
+  move(tile: { x: number; y: number } | null, unit: HoverUnit | null, at?: PointerAt): void;
   down(
     tile: { x: number; y: number } | null,
     button: 0 | 2,
     shift: boolean,
     unit: HoverUnit | null,
+    at?: PointerAt,
   ): void;
-  up(tile: { x: number; y: number } | null): void;
+  up(tile: { x: number; y: number } | null, button?: number, at?: PointerAt): void;
   key(key: string): void;
   wheel(deltaY: number): void;
 }
@@ -63,7 +72,7 @@ export class DomInput {
         const r = canvas.getBoundingClientRect();
         this.mouse = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
         const n = toNdc(e.clientX, e.clientY, r);
-        h.move(tileAt(e), h.unitAt(n.nx, n.ny));
+        h.move(tileAt(e), h.unitAt(n.nx, n.ny), { x: e.clientX, y: e.clientY, ...n });
       },
       opts,
     );
@@ -81,11 +90,22 @@ export class DomInput {
         if (e.button !== 0 && e.button !== 2) return;
         canvas.setPointerCapture(e.pointerId);
         const n = toNdc(e.clientX, e.clientY, canvas.getBoundingClientRect());
-        h.down(tileAt(e), e.button, e.shiftKey, h.unitAt(n.nx, n.ny));
+        h.down(tileAt(e), e.button, e.shiftKey, h.unitAt(n.nx, n.ny), {
+          x: e.clientX,
+          y: e.clientY,
+          ...n,
+        });
       },
       opts,
     );
-    canvas.addEventListener('pointerup', (e) => h.up(tileAt(e)), opts);
+    canvas.addEventListener(
+      'pointerup',
+      (e) => {
+        const n = toNdc(e.clientX, e.clientY, canvas.getBoundingClientRect());
+        h.up(tileAt(e), e.button, { x: e.clientX, y: e.clientY, ...n });
+      },
+      opts,
+    );
     canvas.addEventListener(
       'wheel',
       (e) => {

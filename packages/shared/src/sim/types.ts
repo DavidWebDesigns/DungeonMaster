@@ -170,7 +170,9 @@ export type CreatureGoal =
   /** Se retira al Corazón (hechizo Retirada) sin combatir. */
   | 'retreat'
   /** Ángel caído: va a quitarle el veneno a una criatura aliada (targetId). */
-  | 'dispel';
+  | 'dispel'
+  /** Va al tile que le mandó el jugador (orden de mover) y lo defiende un rato. */
+  | 'order';
 export type CreatureMode = 'idle' | 'needPath' | 'moving' | 'acting';
 
 /** Un estado temporal en una criatura (inmovilizada, ralentizada, aturdida, debilitada). */
@@ -259,6 +261,10 @@ export interface Creature {
   /** Objetivo de asalto: al soltarla con la mano va al enemigo visible más cercano al punto de suelta. */
   assaultKind: 'none' | 'creature' | 'imp' | 'structure';
   assaultId: number;
+  /** Orden de mover: tile al que va (-1 o sin definir = ninguna). */
+  orderTile?: number;
+  /** Tick hasta el que defiende ese tile tras llegar (0 = aún va de camino). */
+  orderUntil?: number;
   /** Acelerada hasta este tick. */
   hasteUntil: number;
   /** En retirada (hechizo Retirada) hasta este tick: vuelve al Corazón sin combatir; 0 = no. */
@@ -430,6 +436,14 @@ export type Command =
   | { type: 'drop'; tile: Point }
   /** Cancela la Llamada a las armas activa: las criaturas vuelven a lo que hacían. */
   | { type: 'cancelRally' }
+  /** Las criaturas propias `ids` van a `tile` y lo defienden un rato. */
+  | { type: 'orderMove'; ids: number[]; tile: Point }
+  /** Las criaturas propias `ids` atacan a un enemigo visible (criatura, Imp o el tile de una sala, trampa o puerta). */
+  | {
+      type: 'orderAttack';
+      ids: number[];
+      target: { kind: 'creature' | 'imp' | 'structure'; id: number };
+    }
   | { type: 'slap'; id: number; kind?: 'creature' | 'imp' };
 
 export type ErrorCode =

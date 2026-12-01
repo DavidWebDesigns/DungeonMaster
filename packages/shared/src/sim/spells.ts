@@ -1,3 +1,4 @@
+import { clearOrder } from './behavior';
 import { areaDamage, isHasted } from './combat';
 import { creatureMaxHp } from './creatureStats';
 import { destroyTrap, trapMaxHp } from './traps';
@@ -30,6 +31,7 @@ export function castEffect(
         if (c.id === player.possessId) continue;
         if (Math.hypot(c.x - x, c.y - y) > e.radius) continue;
         c.retreatUntil = until;
+        clearOrder(c);
         c.assaultKind = 'none';
         c.assaultId = 0;
         c.doorTarget = -1;

@@ -92,6 +92,10 @@
   "hand": {
     "capacity": 10
   },
+  "orders": {
+    "holdSeconds": 60,
+    "maxUnits": 99
+  },
   "slap": {
     "cooldownSeconds": 1,
     "workSpeedBonus": 0.25,

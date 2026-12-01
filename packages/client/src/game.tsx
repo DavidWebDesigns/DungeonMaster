@@ -4,6 +4,7 @@
  */
 import { render as renderUi } from 'preact';
 import {
+  attackableTile,
   canSee,
   isInCombat,
   rulesOf,
@@ -12,6 +13,15 @@ import {
   type SimEvent,
 } from '@dm/shared';
 import { deriveEffects, takeSnapshot, type FeelSnapshot, type SoundName } from './feel/effects';
+import {
+  isDrag,
+  orderFor,
+  pruneGroup,
+  screenRect,
+  unitsInRect,
+  type OrderTarget,
+  type Px,
+} from './input/groupOrders';
 import { ParticleSim } from './feel/particleSim';
 import { AudioEngine } from './feel/sounds';
 import { DomInput } from './input/domInput';
@@ -112,6 +122,19 @@ export class Game {
   private barMenu: Menu | null = null;
   /** Criatura o Imp con la ficha abierta (la cámara lo sigue), o null. */
   private selected: UnitSelection | null = null;
+  /** Criaturas propias seleccionadas en grupo (arrastrando con el clic derecho): reciben órdenes. */
+  private group: number[] = [];
+  /** Clic derecho pulsado: dónde empezó y dónde va (si se arrastra, es un rectángulo de selección). */
+  private rightPress: {
+    start: Px;
+    cur: Px;
+    tile: { x: number; y: number } | null;
+    unit: HoverUnit | null;
+  } | null = null;
+  /** Rectángulo de selección en pantalla y barra de órdenes del grupo. */
+  private readonly selectBox: HTMLDivElement;
+  private readonly ordersBar: HTMLDivElement;
+  private ordersKey = '';
   /** Zoom de antes de seguir a alguien (se recupera al cerrar la ficha) y zoom con el que se le sigue. */
   private savedZoom = 0;
   private followZoom = FOLLOW_ZOOM;
@@ -234,23 +257,59 @@ export class Game {
         return hit.floorBefore ?? behind ?? hit.tile;
       },
       unitAt: (nx, ny) => this.unitAt(nx, ny),
-      move: (t, unit) => this.input.pointerMove(t, unit),
-      down: (t, button, shift, unit) => {
+      move: (t, unit, at) => {
+        if (this.rightPress && at) {
+          this.rightPress.cur = { x: at.x, y: at.y };
+          this.drawSelectBox();
+        }
+        this.input.pointerMove(t, unit);
+        // Con un grupo, el cursor avisa cuando hay un enemigo al que atacar debajo.
+        canvas.style.cursor =
+          this.group.length > 0 && at && this.enemyTarget(at.nx, at.ny, t) ? 'crosshair' : '';
+      },
+      down: (t, button, shift, unit, at) => {
         this.audio.unlock();
         if (this.possessing()) {
           if (button === 0) this.input.command({ type: 'possessAct', slot: 0 }, true);
           return;
         }
         this.playSound('click', 1);
-        // Clic derecho sobre una criatura o un Imp propio (con la mano vacía): queda seleccionado.
-        const u = unit as { kind: 'creature' | 'imp'; id: number } | null;
-        if (button === 2 && u && typeof u === 'object' && this.input.handSize === 0) {
-          this.selectUnit({ kind: u.kind, id: u.id });
+        // Clic derecho con la mano vacía: se decide al soltar (arrastrar = rectángulo de selección; clic = lo de siempre).
+        if (button === 2 && this.input.handSize === 0 && at) {
+          this.rightPress = {
+            start: { x: at.x, y: at.y },
+            cur: { x: at.x, y: at.y },
+            tile: t,
+            unit,
+          };
+          return;
+        }
+        // Con un grupo seleccionado, el clic izquierdo en el suelo (no sobre una unidad propia) lo manda allí.
+        if (button === 0 && this.group.length > 0 && !unit && at) {
+          this.giveOrder(0, at, t);
           return;
         }
         this.input.pointerDown(t, button, shift, unit);
       },
-      up: (t) => this.input.pointerUp(t),
+      up: (t, button, at) => {
+        const press = this.rightPress;
+        if (button === 2 && press) {
+          this.rightPress = null;
+          this.selectBox.style.display = 'none';
+          if (at && isDrag(press.start, { x: at.x, y: at.y })) {
+            this.selectInRect(press.start, { x: at.x, y: at.y });
+            return;
+          }
+          // Clic derecho sin arrastrar: con un grupo, sobre un enemigo, atacar.
+          if (at && this.group.length > 0 && this.giveOrder(2, at, press.tile)) return;
+          // Si no, lo de siempre: sobre una unidad propia, su ficha; si no, cancelar o volver a excavar.
+          const u = press.unit as { kind: 'creature' | 'imp'; id: number } | null;
+          if (u && typeof u === 'object') this.selectUnit({ kind: u.kind, id: u.id });
+          else this.input.pointerDown(press.tile, 2, false, null);
+          return;
+        }
+        this.input.pointerUp(t);
+      },
       wheel: (dy) => {
         // Siguiendo a una criatura, la rueda cambia lo cerca que se la sigue.
         if (this.selected)
@@ -273,6 +332,14 @@ export class Game {
     this.buildTag.className = 'buildtag';
     this.buildTag.style.display = 'none';
     host.appendChild(this.buildTag);
+    this.selectBox = document.createElement('div');
+    this.selectBox.className = 'selectbox';
+    this.selectBox.style.display = 'none';
+    host.appendChild(this.selectBox);
+    this.ordersBar = document.createElement('div');
+    this.ordersBar.className = 'ordersbar';
+    this.ordersBar.style.display = 'none';
+    host.appendChild(this.ordersBar);
     window.addEventListener('resize', () => this.renderer.resize());
   }
 
@@ -328,6 +395,7 @@ export class Game {
       );
       this.updateHover();
       this.updateBuildTag();
+      this.updateGroup();
       this.countFps(nowMs);
       requestAnimationFrame(frame);
     };
@@ -716,6 +784,7 @@ export class Game {
       // Esc cierra los ajustes; si no, suelta la herramienta (vuelve a excavar), luego retrocede un menú de la barra y,
       // si no queda nada que cancelar, abre los ajustes.
       if (this.settingsOpen) this.closeSettings();
+      else if (this.group.length > 0) this.setGroup([]);
       else if (this.selected) this.clearSelection();
       else if (this.input.tool.kind !== 'dig') this.input.setTool({ kind: 'dig' });
       else if (this.barMenu) this.setMenu(parentMenu(this.barMenu));
@@ -774,6 +843,151 @@ export class Game {
       eye: 0.1 * UNIT_SCALE + look.height * 0.92,
       facing: this.fp.facing,
     };
+  }
+
+  /** Cambia el grupo seleccionado (y lo que se resalta). */
+  private setGroup(ids: number[]): void {
+    this.group = ids;
+    this.renderer.setGroup(ids);
+    this.ordersKey = '';
+  }
+
+  /** Selecciona las criaturas propias cuyo punto en pantalla cae en el rectángulo arrastrado. */
+  private selectInRect(a: Px, b: Px): void {
+    const { state } = this.sandbox;
+    const units = pruneGroup(
+      state.creatures.map((c) => c.id),
+      state.creatures,
+      this.me,
+    ).flatMap((id) => {
+      const s = this.creatureToScreen(id);
+      return s ? [{ id, ...s }] : [];
+    });
+    const ids = unitsInRect(units, screenRect(a, b));
+    this.setGroup(ids);
+    if (ids.length > 0 && this.selected) this.clearSelection();
+    this.playSound(ids.length > 0 ? 'pickup' : 'click', 0.6);
+  }
+
+  /** Enemigo (criatura o Imp) visible bajo el punto, o la estructura enemiga atacable del tile. */
+  private enemyTarget(
+    nx: number,
+    ny: number,
+    tile: { x: number; y: number } | null,
+  ): OrderTarget | null {
+    const { state } = this.sandbox;
+    const rules = rulesOf(this.data);
+    let enemy: OrderTarget['enemy'] = null;
+    let bestD = CREATURE_PICK_RADIUS;
+    const test = (kind: 'creature' | 'imp', id: number, x: number, y: number, h: number) => {
+      if (!canSee(state, rules, this.me, x, y)) return;
+      const s = worldToScreen(this.camera, x, h, y);
+      const d = Math.hypot((nx - s.nx) * this.camera.aspect, ny - s.ny);
+      if (d < bestD) {
+        bestD = d;
+        enemy = { kind, id };
+      }
+    };
+    for (const c of state.creatures)
+      if (c.owner !== this.me && !c.held && c.hp > 0) test('creature', c.id, c.x, c.y, 0.35);
+    for (const i of state.imps)
+      if (i.owner !== this.me && !i.held && i.hp > 0) test('imp', i.id, i.x, i.y, 0.3);
+    let structure: number | null = null;
+    if (!enemy && tile) {
+      const i = tile.y * state.width + tile.x;
+      if (
+        canSee(state, rules, this.me, tile.x + 0.5, tile.y + 0.5) &&
+        attackableTile(state, rules, this.me, i)
+      )
+        structure = i;
+    }
+    return enemy || structure !== null ? { enemy, structure, tile } : null;
+  }
+
+  /** Da la orden del botón al grupo. Devuelve si había orden que dar. */
+  private giveOrder(
+    button: 0 | 2,
+    at: { nx: number; ny: number },
+    tile: { x: number; y: number } | null,
+  ): boolean {
+    const target = this.enemyTarget(at.nx, at.ny, tile) ?? { enemy: null, structure: null, tile };
+    const cmd = orderFor(this.group, button, target);
+    if (!cmd) return false;
+    this.input.command(cmd);
+    // Marca donde va la orden: verde al mover, roja al atacar.
+    const p =
+      cmd.type === 'orderMove'
+        ? { x: cmd.tile.x + 0.5, y: cmd.tile.y + 0.5 }
+        : this.orderPoint(cmd.target);
+    if (p)
+      this.particles.burst({
+        x: p.x,
+        y: 0.2,
+        z: p.y,
+        color: cmd.type === 'orderMove' ? [0.45, 1, 0.55] : [1, 0.3, 0.25],
+        count: 14,
+        speed: 1.4,
+        up: 1.6,
+        size: 0.1,
+      });
+    return true;
+  }
+
+  /** Punto (en tiles) del objetivo de una orden de atacar. */
+  private orderPoint(t: { kind: 'creature' | 'imp' | 'structure'; id: number }) {
+    const { state } = this.sandbox;
+    if (t.kind === 'structure')
+      return { x: (t.id % state.width) + 0.5, y: Math.floor(t.id / state.width) + 0.5 };
+    const u =
+      t.kind === 'creature'
+        ? state.creatures.find((c) => c.id === t.id)
+        : state.imps.find((i) => i.id === t.id);
+    return u ? { x: u.x, y: u.y } : null;
+  }
+
+  /** Dibuja el rectángulo de selección mientras se arrastra con el clic derecho. */
+  private drawSelectBox(): void {
+    const p = this.rightPress;
+    if (!p || !isDrag(p.start, p.cur)) {
+      this.selectBox.style.display = 'none';
+      return;
+    }
+    const r = screenRect(p.start, p.cur);
+    Object.assign(this.selectBox.style, {
+      display: 'block',
+      left: `${r.left}px`,
+      top: `${r.top}px`,
+      width: `${r.right - r.left}px`,
+      height: `${r.bottom - r.top}px`,
+    });
+  }
+
+  /** Cada frame: el grupo pierde a las que ya no pueden recibir órdenes y la barra de órdenes dice qué hacer. */
+  private updateGroup(): void {
+    if (this.group.length === 0 && this.ordersKey === 'none') return;
+    const kept = pruneGroup(this.group, this.sandbox.state.creatures, this.me);
+    if (kept.length !== this.group.length) this.setGroup(kept);
+    const key = kept.length === 0 ? 'none' : String(kept.length);
+    if (key === this.ordersKey) return;
+    this.ordersKey = key;
+    if (kept.length === 0) {
+      this.ordersBar.style.display = 'none';
+      return;
+    }
+    const n = kept.length;
+    this.ordersBar.style.display = 'flex';
+    this.ordersBar.innerHTML = '';
+    const text = document.createElement('span');
+    text.textContent = `${n} ${n === 1 ? 'criatura seleccionada' : 'criaturas seleccionadas'} · clic izquierdo: mover · clic derecho sobre un enemigo o su sala: atacar`;
+    const release = document.createElement('button');
+    release.textContent = 'Soltar (Esc)';
+    release.addEventListener('click', () => this.setGroup([]));
+    this.ordersBar.append(text, release);
+  }
+
+  /** Ids del grupo seleccionado (para pruebas de navegador). */
+  get groupIds(): readonly number[] {
+    return this.group;
   }
 
   /** Abre la ficha de una criatura o Imp propio y hace que la cámara lo siga de cerca. */

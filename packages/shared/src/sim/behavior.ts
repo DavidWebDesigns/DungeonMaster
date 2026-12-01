@@ -190,6 +190,12 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
     c.retreatUntil = 0;
   }
 
+  // Orden de mover: de camino no se para a combatir; al llegar defiende el sitio (más abajo) hasta `orderUntil`.
+  const ordered = c.orderTile !== undefined && c.orderTile >= 0;
+  if (ordered && (blocked('order') || ((c.orderUntil ?? 0) > 0 && state.tick >= c.orderUntil!)))
+    clearOrder(c);
+  else if (ordered && !c.orderUntil) return { goal: 'order', room: 0 };
+
   // La puerta que le cortaba el paso ya no está (rota o vendida): vuelve a su camino.
   if (c.doorTarget >= 0 && !attackableTile(state, rules, c.owner, c.doorTarget)) c.doorTarget = -1;
 
@@ -254,6 +260,9 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
     if (tile >= 0) return { goal: 'siege', room: 0, targetKind: 'structure', targetId: tile };
   }
 
+  // Defendiendo el tile de su orden: vuelve a él (o se queda) cuando no hay a quién combatir.
+  if (c.orderTile !== undefined && c.orderTile >= 0) return { goal: 'order', room: 0 };
+
   // Envenenada: tiene que ir a dormir a su cama, que es lo que la cura.
   if (isPoisoned(c) && def.needs.sleeps && c.beds.length > 0 && !blocked('bed'))
     return { goal: 'bed', room: 0 };
@@ -317,6 +326,12 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
   if (moodBandOf(rules, c.mood).behavior === 'headsToPortal' && portal)
     return { goal: 'portal', room: 0 };
   return { goal: 'wander', room: 0 };
+}
+
+/** Quita la orden de mover (al cogerla con la mano, al soltarla, con otra orden o al acabar). */
+export function clearOrder(c: Creature): void {
+  c.orderTile = -1;
+  c.orderUntil = 0;
 }
 
 export function stopCreature(c: Creature): void {
@@ -431,6 +446,9 @@ function goalTiles(state: MatchState, rules: Rules, c: Creature): Set<number> {
     case 'wander':
       if (c.wanderTile >= 0) tiles.add(c.wanderTile);
       break;
+    case 'order':
+      if (c.orderTile !== undefined && c.orderTile >= 0) tiles.add(c.orderTile);
+      break;
     case 'rally': {
       const p = state.players.find((k) => k.id === c.owner);
       if (p && p.rallyTile >= 0) tiles.add(p.rallyTile);
@@ -525,6 +543,12 @@ function arrive(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]
     case 'portal':
     case 'rally':
       c.mode = 'acting'; // espera donde le dijeron
+      return;
+    case 'order':
+      // Llegó: defiende el sitio `holdSeconds` (la cuenta empieza la primera vez que llega).
+      if (!c.orderUntil)
+        c.orderUntil = state.tick + secondsToTicks(rules, rules.data.global.orders.holdSeconds);
+      c.mode = 'acting';
       return;
     case 'retreat':
       // Ya está a salvo junto al Corazón: la retirada termina y vuelve a lo suyo.

@@ -171,6 +171,9 @@ function creatureActivity(c: Creature, moving: boolean): Activity {
 }
 
 export class EntitiesView {
+  /** Criaturas seleccionadas en grupo (brillan y llevan la barra con marco, como la de la ficha). */
+  group: ReadonlySet<number> = new Set();
+
   private readonly imps = new Map<number, ImpMesh>();
   private readonly creatures = new Map<number, CreatureMesh>();
   /** Animaciones puntuales de las criaturas (bofetada, soltar, subir de nivel, morir). */
@@ -619,7 +622,11 @@ export class EntitiesView {
       if (bodyMat) {
         // Seleccionada: brillo blanco que late suave; bajo el cursor, el amarillento de siempre.
         const glow =
-          selectedId === c.id ? selectedGlow(timeSeconds) : hovered ? HOVER_GLOW : NO_GLOW;
+          selectedId === c.id || this.group.has(c.id)
+            ? selectedGlow(timeSeconds)
+            : hovered
+              ? HOVER_GLOW
+              : NO_GLOW;
         // Envenenada: late en verde.
         const [pr, pg, pb] = poisonGlow(c.poisonedSince >= 0 && !downed, timeSeconds);
         bodyMat.emissiveColor.set(
@@ -631,7 +638,7 @@ export class EntitiesView {
       const frac = hpFraction(c, creatureMaxHp(rules, c));
       const bar = creatureBarOf(c.owner, localPlayer, frac);
       // La criatura con la ficha abierta: barra siempre visible, con marco blanco y un halo suave.
-      const selected = selectedId === c.id;
+      const selected = selectedId === c.id || this.group.has(c.id);
       const showBar = (bar.show || selected) && !downed;
       m.bar.setVisible(showBar);
       if (showBar) {

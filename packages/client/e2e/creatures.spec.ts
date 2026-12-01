@@ -458,7 +458,8 @@ test('un cadáver se entierra en el Cementerio y a los 60 s se levanta un Esquel
   });
   await advance(page, 26);
   await page.evaluate(() => {
-    const c = dm().sandbox.state.creatures[0]!;
+    // Una que deje cadáver (con el Cementerio también puede llegar un Esqueleto, que estalla en huesos).
+    const c = dm().sandbox.state.creatures.find((k) => k.type !== 'skeleton')!;
     c.x = 9.5;
     c.y = 13.5;
     c.hp = 0;

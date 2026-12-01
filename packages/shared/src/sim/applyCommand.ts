@@ -4,8 +4,8 @@ import { endPossession, possessAct } from './possession';
 import { createImpCost, getPlayer, impCount, spellCooldownReduction } from './economy';
 import { inBounds, neighbors4, tileIndex } from './grid';
 import { makeImp } from './createMatch';
-import { stopCreature } from './behavior';
-import { findAssaultTarget, isInCombat } from './combat';
+import { clearOrder, stopCreature } from './behavior';
+import { attackableTile, findAssaultTarget, findUnit, isInCombat } from './combat';
 import { dropImp, resetImp, wakeImp } from './imps';
 import {
   checkBuildTrap,
@@ -15,7 +15,7 @@ import {
   trapAt,
   upgradeTrapNow,
 } from './traps';
-import { isVisible } from './fog';
+import { canSee, isVisible } from './fog';
 import { castEffect } from './spells';
 import { eliminatePlayer } from './victory';
 import {
@@ -100,6 +100,32 @@ function chained(
     }
   }
   return candidates.filter((t) => visited.has(t));
+}
+
+/**
+ * Criaturas a las que se puede dar una orden de grupo: las propias de `ids` que están en el mapa (ni en la mano, ni
+ * derrotadas, ni prisioneras, ni poseídas). Error si la lista está mal o no queda ninguna.
+ */
+function orderUnits(
+  state: MatchState,
+  rules: Rules,
+  player: PlayerState,
+  ids: unknown,
+): Creature[] | ErrorCode {
+  if (!Array.isArray(ids) || !ids.every(isInt)) return 'INVALID_COMMAND';
+  if (ids.length === 0 || ids.length > rules.data.global.orders.maxUnits) return 'INVALID_TARGET';
+  const want = new Set(ids as number[]);
+  const out = state.creatures.filter(
+    (c) =>
+      want.has(c.id) &&
+      c.owner === player.id &&
+      !c.held &&
+      c.hp > 0 &&
+      c.downedUntil <= 0 &&
+      c.prisonerOf === 0 &&
+      c.id !== player.possessId,
+  );
+  return out.length > 0 ? out : 'INVALID_TARGET';
 }
 
 function validate(state: MatchState, rules: Rules, player: PlayerState, cmd: Command): Validation {
@@ -308,6 +334,37 @@ function validate(state: MatchState, rules: Rules, player: PlayerState, cmd: Com
     }
     case 'surrender':
       return { ok: true, tiles: [] };
+    case 'orderMove': {
+      if (!isPoint(cmd.tile)) return fail('INVALID_COMMAND');
+      const units = orderUnits(state, rules, player, cmd.ids);
+      if (typeof units === 'string') return fail(units);
+      if (!inBounds(state, cmd.tile.x, cmd.tile.y)) return fail('INVALID_TARGET');
+      const i = tileIndex(state, cmd.tile.x, cmd.tile.y);
+      if (!rules.walkable[state.terrain[i] as number]) return fail('INVALID_TARGET');
+      return { ok: true, tiles: [i] };
+    }
+    case 'orderAttack': {
+      const t = cmd.target as { kind?: unknown; id?: unknown } | undefined;
+      if (!t || typeof t !== 'object' || !isInt(t.id)) return fail('INVALID_COMMAND');
+      if (t.kind !== 'creature' && t.kind !== 'imp' && t.kind !== 'structure')
+        return fail('INVALID_COMMAND');
+      const units = orderUnits(state, rules, player, cmd.ids);
+      if (typeof units === 'string') return fail(units);
+      // Solo contra lo que el jugador ve (así no se sondean unidades ni trampas ocultas).
+      if (t.kind === 'structure') {
+        if (t.id < 0 || t.id >= state.width * state.height) return fail('INVALID_TARGET');
+        const x = (t.id % state.width) + 0.5;
+        const y = Math.floor(t.id / state.width) + 0.5;
+        if (!canSee(state, rules, pid, x, y) || !attackableTile(state, rules, pid, t.id))
+          return fail('INVALID_TARGET');
+      } else {
+        const u = findUnit(state, t.kind, t.id);
+        if (!u || u.owner === pid || u.hp <= 0 || ('held' in u && u.held))
+          return fail('INVALID_TARGET');
+        if (!canSee(state, rules, pid, u.x, u.y)) return fail('INVALID_TARGET');
+      }
+      return { ok: true, tiles: [] };
+    }
     case 'cancelRally':
       // Solo si hay una Llamada a las armas en marcha.
       if (player.rallyTile < 0 || state.tick >= player.rallyUntil) return fail('INVALID_TARGET');
@@ -378,6 +435,7 @@ function execute(
       const c = state.creatures.find((k) => k.id === cmd.id);
       if (!c) break;
       stopCreature(c);
+      clearOrder(c);
       c.assaultKind = 'none';
       c.held = true;
       player.hand.push({ kind: 'creature', id: c.id });
@@ -398,6 +456,7 @@ function execute(
       c.x = (tile % state.width) + 0.5;
       c.y = Math.floor(tile / state.width) + 0.5;
       stopCreature(c);
+      clearOrder(c);
       c.blocked = {};
       // Suelta = asalto: va al enemigo visible más cercano al punto donde cayó (si lo hay).
       const target = findAssaultTarget(state, rules, player.id, tile);
@@ -452,6 +511,31 @@ function execute(
     case 'surrender':
       eliminatePlayer(state, rules, player, events);
       break;
+    case 'orderMove': {
+      const units = orderUnits(state, rules, player, cmd.ids);
+      if (typeof units === 'string') break;
+      for (const c of units) {
+        stopCreature(c);
+        c.assaultKind = 'none';
+        c.assaultId = 0;
+        c.blocked = {};
+        c.orderTile = v.tiles[0] as number;
+        c.orderUntil = 0;
+      }
+      break;
+    }
+    case 'orderAttack': {
+      const units = orderUnits(state, rules, player, cmd.ids);
+      if (typeof units === 'string') break;
+      for (const c of units) {
+        stopCreature(c);
+        clearOrder(c);
+        c.blocked = {};
+        c.assaultKind = cmd.target.kind;
+        c.assaultId = cmd.target.id;
+      }
+      break;
+    }
     case 'cancelRally':
       // Las criaturas que acudían dejan de querer ir al punto y retoman lo suyo (entrenar, pasear, el Casino...) solas.
       player.rallyTile = -1;
