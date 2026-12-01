@@ -114,3 +114,15 @@ export function swingPose(s: Swing, now: number): { sweep: number; alpha: number
     done: t >= 1,
   };
 }
+
+/**
+ * Mira del centro de la pantalla al poseer: `front` si hay un enemigo a tiro delante (dentro del abanico de un golpe),
+ * `reach` si lo hay a tiro pero no delante, `none` si no hay nadie a tiro.
+ */
+export function crosshairOf(
+  c: { x: number; y: number; facing: number },
+  inReach: readonly InReach[],
+): 'none' | 'reach' | 'front' {
+  if (inReach.length === 0) return 'none';
+  return inReach.some((e) => angleOff(c, e.x, e.y) <= MELEE_HALF_ARC) ? 'front' : 'reach';
+}

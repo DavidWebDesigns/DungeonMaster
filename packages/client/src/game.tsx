@@ -13,6 +13,7 @@ import {
   type SimEvent,
 } from '@dm/shared';
 import { deriveEffects, takeSnapshot, type FeelSnapshot, type SoundName } from './feel/effects';
+import { crosshairOf, reachOf } from './feel/attackReach';
 import {
   isDrag,
   orderFor,
@@ -134,6 +135,8 @@ export class Game {
   /** Rectángulo de selección en pantalla y barra de órdenes del grupo. */
   private readonly selectBox: HTMLDivElement;
   private readonly ordersBar: HTMLDivElement;
+  /** Mira del centro de la pantalla al poseer: se enciende con un enemigo a tiro. */
+  private readonly crosshair: HTMLDivElement;
   private ordersKey = '';
   /** Zoom de antes de seguir a alguien (se recupera al cerrar la ficha) y zoom con el que se le sigue. */
   private savedZoom = 0;
@@ -336,6 +339,10 @@ export class Game {
     this.selectBox.className = 'selectbox';
     this.selectBox.style.display = 'none';
     host.appendChild(this.selectBox);
+    this.crosshair = document.createElement('div');
+    this.crosshair.className = 'crosshair';
+    this.crosshair.style.display = 'none';
+    host.appendChild(this.crosshair);
     this.ordersBar = document.createElement('div');
     this.ordersBar.className = 'ordersbar';
     this.ordersBar.style.display = 'none';
@@ -368,6 +375,7 @@ export class Game {
       const possessed = this.possessing();
       if (possessed) this.updatePossession(dt / 1000);
       else {
+        this.crosshair.style.display = 'none';
         this.camera = updateCamera(
           { ...this.camera, aspect: this.renderer.aspect },
           this.dom.cameraInput(),
@@ -812,6 +820,10 @@ export class Game {
     const c = this.possessing();
     if (!c) return;
     if (this.selected) this.clearSelection();
+    // Mira: apagada sin nadie a tiro, encendida con alguien a tiro y roja si está delante (el golpe le da).
+    const aim = crosshairOf(c, reachOf(this.sandbox.state, rulesOf(this.data), c).inReach);
+    this.crosshair.style.display = 'block';
+    this.crosshair.className = `crosshair ${aim}`;
     const move = possessMoveFromKeys(this.dom.heldKeys());
     if (!sameMove(move, this.lastMove)) {
       this.lastMove = move;

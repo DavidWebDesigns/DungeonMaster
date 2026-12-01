@@ -64,11 +64,7 @@ export class ReachView {
 
   constructor(scene: Scene) {
     this.ringMat = glowMaterial(scene, 'reachRingMat', new Color3(1, 0.95, 0.75), 0.45);
-    this.ring = CreateTorus(
-      'reachRing',
-      { diameter: 2, thickness: 0.025, tessellation: 64 },
-      scene,
-    );
+    this.ring = CreateTorus('reachRing', { diameter: 2, thickness: 0.07, tessellation: 64 }, scene);
     this.ring.material = this.ringMat;
     const markMat = glowMaterial(scene, 'reachMarkMat', new Color3(1, 0.25, 0.2), 0.8);
     for (let k = 0; k < MAX_MARKS; k++) {
@@ -116,7 +112,7 @@ export class ReachView {
     this.ring.position.set(pos.x, FLOOR_Y, pos.y);
     this.ring.scaling.set(reach.reach, 1, reach.reach);
     // Más vivo cuando hay alguien a tiro.
-    this.ringMat.alpha = reach.inReach.length > 0 ? 0.7 : 0.35;
+    this.ringMat.alpha = reach.inReach.length > 0 ? 0.85 : 0.5;
     // Aros rojos bajo los enemigos a tiro.
     this.marks.forEach((m, k) => {
       const e = reach.inReach[k];

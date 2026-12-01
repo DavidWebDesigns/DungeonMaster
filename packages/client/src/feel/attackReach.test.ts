@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { attackReach, newCreature, rulesOf } from '@dm/shared';
 import { loadGameData } from '../data/loadGameData';
 import { Sandbox } from '../sandbox/sandbox';
-import { SWING_SECONDS, angleOff, reachOf, swingOf, swingPose } from './attackReach';
+import { SWING_SECONDS, angleOff, crosshairOf, reachOf, swingOf, swingPose } from './attackReach';
 
 const data = loadGameData();
 const rules = rulesOf(data);
@@ -50,5 +50,13 @@ describe('alcance al poseer', () => {
     expect(r.reach).toBe(reach);
     expect(r.ranged).toBe(false);
     expect(r.inReach.map((e) => e.id)).toEqual([near.id]);
+  });
+
+  it('la mira se enciende con un enemigo a tiro, y más si está delante', () => {
+    const c = { x: 0, y: 0, facing: 0 };
+    const at = (x: number, y: number) => [{ kind: 'creature' as const, id: 1, x, y }];
+    expect(crosshairOf(c, [])).toBe('none');
+    expect(crosshairOf(c, at(0, 1))).toBe('front');
+    expect(crosshairOf(c, at(0, -1))).toBe('reach');
   });
 });
