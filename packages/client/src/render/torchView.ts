@@ -33,7 +33,7 @@ export class TorchView {
     fire.diffuseColor = new Color3(0, 0, 0);
     fire.specularColor = new Color3(0, 0, 0);
     // Muy por encima de 1: el bloom la hace brillar.
-    fire.emissiveColor = new Color3(2.4, 0.75, 0.15);
+    fire.emissiveColor = new Color3(1.9, 0.48, 0.07);
     fire.disableLighting = true;
     this.flame = CreateSphere('torchFlame', { diameter: 0.15, segments: 6 }, scene);
     this.flame.material = fire;

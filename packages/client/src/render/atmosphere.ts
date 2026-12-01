@@ -9,6 +9,7 @@ import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import type { Camera } from '@babylonjs/core/Cameras/camera';
+import type { Engine } from '@babylonjs/core/Engines/engine';
 import { ColorCurves } from '@babylonjs/core/Materials/colorCurves';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
@@ -17,12 +18,23 @@ import { Scene } from '@babylonjs/core/scene';
 /** Fondo: casi negro, con un punto de azul. */
 export const VOID_COLOR = new Color4(0.025, 0.022, 0.03, 1);
 
+/** Por debajo de estos fps durante `SLOW_SECONDS`, el acabado se aligera. */
+const SLOW_FPS = 28;
+const SLOW_SECONDS = 3;
+
 export class Atmosphere {
   private readonly lantern: PointLight;
   private readonly heart: PointLight;
-  private readonly pipeline: DefaultRenderingPipeline | null = null;
+  private pipeline: DefaultRenderingPipeline | null = null;
+  /** Segundos seguidos por debajo de `SLOW_FPS` (para aligerar el acabado). */
+  private slowFor = 0;
+  private lastT = -1;
+  /** 0: acabado completo; 1: sin bloom, grano ni antialias múltiple; 2: sin posproceso. */
+  private level = 0;
+  private readonly scene: Scene;
 
   constructor(scene: Scene, camera: Camera) {
+    this.scene = scene;
     scene.clearColor = VOID_COLOR;
     // Penumbra fría: el cielo de la luz ambiente es gris piedra y el suelo, violeta muy oscuro.
     const ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), scene);
@@ -48,6 +60,14 @@ export class Atmosphere {
     this.heart.range = 6;
     this.heart.intensity = 0;
 
+    // Sin tarjeta gráfica (pintado por software, como en las pruebas de navegador), el posproceso cuesta segundos
+    // por frame: solo el retoque de color barato que va dentro de los materiales.
+    const gpu = (scene.getEngine() as Engine).getGlInfo?.().renderer ?? '';
+    if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) {
+      this.cheapGrade();
+      this.level = 2;
+      return;
+    }
     try {
       const p = new DefaultRenderingPipeline('gothic', true, scene, [camera]);
       p.samples = 4;
@@ -84,7 +104,46 @@ export class Atmosphere {
       ip.colorCurves = curves;
       this.pipeline = p;
     } catch {
-      // Sin posproceso (p. ej. un navegador sin texturas de coma flotante): se ve igual, solo que sin acabado.
+      // Sin posproceso (p. ej. un navegador sin texturas de coma flotante): solo el retoque barato.
+      this.cheapGrade();
+      this.level = 2;
+    }
+  }
+
+  /** Retoque de color dentro de los materiales (sin posproceso): tono, contraste y viñeta. */
+  private cheapGrade(): void {
+    const ip = this.scene.imageProcessingConfiguration;
+    ip.toneMappingEnabled = true;
+    ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+    ip.exposure = 1.25;
+    ip.contrast = 1.35;
+    ip.vignetteEnabled = true;
+    ip.vignetteWeight = 2.2;
+    ip.vignetteColor = new Color4(0, 0, 0, 0);
+  }
+
+  /**
+   * Si el equipo no llega (más de `SLOW_SECONDS` seguidos por debajo de `SLOW_FPS`), primero se quitan bloom, grano y
+   * antialias múltiple y, si aún no llega, todo el posproceso.
+   */
+  private adapt(t: number): void {
+    const dt = this.lastT < 0 ? 0 : Math.max(0, Math.min(1, t - this.lastT));
+    this.lastT = t;
+    if (this.level >= 2 || !this.pipeline) return;
+    const fps = this.scene.getEngine().getFps();
+    this.slowFor = fps < SLOW_FPS ? this.slowFor + dt : 0;
+    if (this.slowFor < SLOW_SECONDS) return;
+    this.slowFor = 0;
+    if (this.level === 0) {
+      this.pipeline.samples = 1;
+      this.pipeline.bloomEnabled = false;
+      this.pipeline.grainEnabled = false;
+      this.level = 1;
+    } else {
+      this.pipeline.dispose();
+      this.pipeline = null;
+      this.cheapGrade();
+      this.level = 2;
     }
   }
 
@@ -99,6 +158,7 @@ export class Atmosphere {
     heart: { x: number; y: number } | null,
     firstPerson: boolean,
   ): void {
+    this.adapt(t);
     const flicker = 1 + 0.06 * Math.sin(t * 9.3) + 0.04 * Math.sin(t * 17.1);
     if (lantern) {
       this.lantern.position.set(lantern.x, lantern.height, lantern.y);

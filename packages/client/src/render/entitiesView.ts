@@ -26,7 +26,7 @@ import {
 } from '@dm/shared';
 import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
-import { roomLook, treasuryFill } from './roomProps';
+import { brazierSpots, roomLook, treasuryFill } from './roomProps';
 import { IMP_HEIGHT, IMP_RADIUS, UNIT_SCALE as S, WALL_GROWTH } from './scale';
 import {
   actionLean,
@@ -89,15 +89,20 @@ function propMaterial(scene: Scene, color: RGB, emissive = 0): StandardMaterial 
   return m;
 }
 
-const HOVER_GLOW = new Color3(0.4, 0.4, 0.3);
+/**
+ * Borde de luz cálida de las criaturas e Imps (ver `buildModelMesh`: el brillo propio se ve sobre todo en el contorno),
+ * para que se lean en la penumbra. Los brillos de cursor y selección van encima.
+ */
+const RIM = new Color3(0.22, 0.17, 0.12);
+const HOVER_GLOW = new Color3(0.22 + 0.65, 0.17 + 0.65, 0.12 + 0.5);
 /** Marco de la barra de vida de la criatura seleccionada. */
 const SELECTED_FRAME: RGB = [1, 1, 1];
 /** Brillo blanco de la unidad seleccionada: late despacio entre suave y algo más fuerte. */
 const selectedGlow = (t: number): Color3 => {
-  const k = 0.28 + 0.1 * Math.sin(t * 3);
-  return new Color3(k, k, k);
+  const k = 0.5 + 0.18 * Math.sin(t * 3);
+  return new Color3(RIM.r + k, RIM.g + k, RIM.b + k);
 };
-const NO_GLOW = new Color3(0, 0, 0);
+const NO_GLOW = RIM;
 
 interface ImpMesh {
   body: Mesh;
@@ -183,6 +188,8 @@ export class EntitiesView {
   private props: AbstractMesh[] = [];
   private pulsing: Mesh[] = [];
   private spinning: Mesh[] = [];
+  /** Llamas de los braseros: titilan cada una a su ritmo. */
+  private flickering: Mesh[] = [];
   private treasuryBlocks: Array<{ mesh: Mesh; tile: number; roomId: number; girth?: number }> = [];
   private readonly goldMat: StandardMaterial;
 
@@ -410,6 +417,11 @@ export class EntitiesView {
     this.syncProps(state, data);
     for (const p of this.pulsing) p.scaling.setAll(1 + 0.06 * Math.sin(timeSeconds * 3));
     for (const s of this.spinning) s.rotation.y = timeSeconds * 0.8;
+    this.flickering.forEach((f, k) => {
+      const a =
+        1 + 0.12 * Math.sin(timeSeconds * 12 + k * 1.7) + 0.07 * Math.sin(timeSeconds * 27 + k);
+      f.scaling.set(a, a * (1.15 + 0.15 * Math.sin(timeSeconds * 9 + k * 2.3)), a);
+    });
     // Una vez por sala, no por montón.
     const fills = new Map<number, number>();
     for (const b of this.treasuryBlocks) {
@@ -1072,6 +1084,7 @@ export class EntitiesView {
     this.props = [];
     this.pulsing = [];
     this.spinning = [];
+    this.flickering = [];
     this.treasuryBlocks = [];
     for (const room of state.rooms) this.buildProps(state, data, room);
   }
@@ -1529,7 +1542,7 @@ export class EntitiesView {
         // Columnas con basa y capitel; cada dos tiles, un brasero con su llama.
         const stoneMat = propMaterial(this.scene, [0.62, 0.55, 0.7]);
         const darkMat = propMaterial(this.scene, [0.38, 0.33, 0.44]);
-        const flameMat = propMaterial(this.scene, [1, 0.55, 0.15], 1);
+        const flameMat = propMaterial(this.scene, [1, 0.3, 0.05], 1.6);
         room.tiles.forEach((t, k) => {
           const [x, z] = tileXY(t);
           if (k % 2 === 0) {
@@ -1594,10 +1607,66 @@ export class EntitiesView {
         break;
       }
     }
+    this.addBraziers(state, room);
     // La sala crece con su nivel (su número de tiles): accesorios más grandes.
     const def = data.rooms.find((r) => r.id === room.type);
     if (def?.buildable) this.applyLevelLook(first, roomLook(room.tiles.length, def.maxTiles ?? 10));
     this.mergeStaticProps(first);
+  }
+
+  /** Braseros de hierro con fuego en las esquinas de la sala (ver `brazierSpots`). */
+  private addBraziers(state: MatchState, room: Room): void {
+    const spots = brazierSpots(room.type, room.tiles, state.width);
+    if (spots.length === 0) return;
+    const iron = propMaterial(this.scene, [0.14, 0.12, 0.11]);
+    const stone = propMaterial(this.scene, [0.3, 0.28, 0.27]);
+    const coal = propMaterial(this.scene, [1, 0.2, 0.04], 1.1);
+    const fire = propMaterial(this.scene, [1, 0.26, 0.04], 1.9);
+    for (const s of spots) {
+      const x = (s.tile % state.width) + 0.5 + s.sx * 0.3;
+      const z = Math.floor(s.tile / state.width) + 0.5 + s.sz * 0.3;
+      const id = `${room.id}_${s.tile}`;
+      const foot = CreateCylinder(
+        `brzFoot${id}`,
+        { diameterTop: 0.14, diameterBottom: 0.26, height: 0.12, tessellation: 6 },
+        this.scene,
+      );
+      foot.material = stone;
+      foot.position.set(x, 0.18, z);
+      const leg = CreateCylinder(
+        `brzLeg${id}`,
+        { diameter: 0.06, height: 0.42, tessellation: 5 },
+        this.scene,
+      );
+      leg.material = iron;
+      leg.position.set(x, 0.42, z);
+      const bowl = CreateCylinder(
+        `brzBowl${id}`,
+        { diameterTop: 0.3, diameterBottom: 0.12, height: 0.14, tessellation: 8 },
+        this.scene,
+      );
+      bowl.material = iron;
+      bowl.position.set(x, 0.68, z);
+      const embers = CreateCylinder(
+        `brzCoal${id}`,
+        { diameter: 0.24, height: 0.03, tessellation: 8 },
+        this.scene,
+      );
+      embers.material = coal;
+      embers.position.set(x, 0.75, z);
+      const flame = CreateCylinder(
+        `brzFlame${id}`,
+        { diameterTop: 0, diameterBottom: 0.18, height: 0.26, tessellation: 5 },
+        this.scene,
+      );
+      flame.material = fire;
+      flame.position.set(x, 0.89, z);
+      for (const m of [foot, leg, bowl, embers, flame]) {
+        m.isPickable = false;
+        this.props.push(m);
+      }
+      this.flickering.push(flame);
+    }
   }
 
   /**
@@ -1609,6 +1678,7 @@ export class EntitiesView {
     const animated = new Set<AbstractMesh>([
       ...this.pulsing,
       ...this.spinning,
+      ...this.flickering,
       ...this.treasuryBlocks.map((b) => b.mesh),
     ]);
     const mine = this.props.slice(first);

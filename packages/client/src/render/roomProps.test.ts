@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roomLook } from './roomProps';
+import { brazierSpots, MAX_BRAZIERS, roomLook } from './roomProps';
 
 describe('roomLook: la sala cambia de tamaño y forma con el nivel', () => {
   it('el nivel 1 es el aspecto de siempre', () => {
@@ -31,5 +31,27 @@ describe('roomLook: la sala cambia de tamaño y forma con el nivel', () => {
     expect(roomLook(5, 5).tier).toBe(4);
     expect(roomLook(0).level).toBe(1);
     expect(roomLook(99).level).toBe(10);
+  });
+});
+
+describe('braseros de las salas', () => {
+  // Sala de 3×3 en un mapa de 10 de ancho: tiles 11-13, 21-23, 31-33.
+  const square = [11, 12, 13, 21, 22, 23, 31, 32, 33];
+
+  it('van en las cuatro esquinas, arrimados hacia fuera', () => {
+    expect(brazierSpots('lair', square, 10)).toEqual([
+      { tile: 11, sx: -1, sz: -1 },
+      { tile: 13, sx: 1, sz: -1 },
+      { tile: 31, sx: -1, sz: 1 },
+      { tile: 33, sx: 1, sz: 1 },
+    ]);
+  });
+
+  it('no hay más de los permitidos y las salas pequeñas o con luz propia no llevan', () => {
+    // Una L con muchas esquinas.
+    const many = [0, 1, 2, 3, 10, 13, 20, 23, 30, 31, 32, 33, 40, 50];
+    expect(brazierSpots('library', many, 10).length).toBeLessThanOrEqual(MAX_BRAZIERS);
+    expect(brazierSpots('lair', [11, 12, 21], 10)).toEqual([]);
+    expect(brazierSpots('heart', square, 10)).toEqual([]);
   });
 });

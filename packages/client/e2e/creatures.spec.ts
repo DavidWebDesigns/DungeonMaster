@@ -418,6 +418,10 @@ test('una criatura derrotada queda aplastada con estrellas, los Imps la llevan a
     return c.id;
   });
   await advance(page, 1);
+  // En pausa mientras se mira: si no, un Imp cercano puede llevarla a la Guarida antes de que la lista se pinte.
+  await page.evaluate(() => {
+    (dm() as unknown as { sandbox: { paused: boolean } }).sandbox.paused = true;
+  });
   // Derrotada: fila bloqueada con la cuenta atrás y las estrellitas de aturdimiento sobre ella.
   await expect(page.locator('.creature').first()).toBeDisabled();
   await expect(page.locator('.creature').first()).toContainText('Derrotada y aturdida');
@@ -435,6 +439,9 @@ test('una criatura derrotada queda aplastada con estrellas, los Imps la llevan a
   expect(stars).toBe(true);
   await expect(page.locator('.notice', { hasText: 'ha caído' }).first()).toBeVisible();
   // Los Imps la salvan: vuelve a estar en pie, en la Guarida.
+  await page.evaluate(() => {
+    (dm() as unknown as { sandbox: { paused: boolean } }).sandbox.paused = false;
+  });
   await advance(page, 40);
   const after = await page.evaluate(() => {
     const c = dm().sandbox.state.creatures[0]!;

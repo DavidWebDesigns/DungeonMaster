@@ -8,6 +8,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Mesh as BabylonMesh, type Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -169,8 +170,15 @@ export function buildModelMesh(
   }
   const mat = new StandardMaterial(`${name}Mat`, scene);
   mat.diffuseColor = new Color3(1, 1, 1);
-  mat.specularColor = new Color3(0.14, 0.14, 0.14);
-  mat.specularPower = 24;
+  // Algo de brillo bajo el farol (metal, piel húmeda) y un borde de luz: el brillo propio (`emissiveColor`, que
+  // pone entitiesView) se ve entero en el contorno y apenas de frente, como una luz que recorta la silueta.
+  mat.specularColor = new Color3(0.24, 0.22, 0.2);
+  mat.specularPower = 32;
+  mat.emissiveFresnelParameters = new FresnelParameters();
+  mat.emissiveFresnelParameters.leftColor = new Color3(1.5, 1.45, 1.35);
+  mat.emissiveFresnelParameters.rightColor = new Color3(0.3, 0.3, 0.3);
+  mat.emissiveFresnelParameters.power = 2.2;
+  mat.emissiveFresnelParameters.bias = 0.05;
   body.material = mat;
   body.isPickable = false;
   let glowMat: StandardMaterial | null = null;

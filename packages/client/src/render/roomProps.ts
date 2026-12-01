@@ -31,3 +31,42 @@ export function roomLook(level: number, maxLevel = 10): RoomLook {
   const tier = lv >= max ? 4 : lv >= Math.ceil(0.7 * max) ? 3 : lv >= Math.ceil(0.4 * max) ? 2 : 1;
   return { level: lv, tier, girth: 1 + 0.2 * p, height: 1 + 0.35 * p };
 }
+
+/** Un brasero en la esquina exterior de una sala: el tile y hacia dónde se aparta del centro del tile (−1 o 1). */
+export interface BrazierSpot {
+  tile: number;
+  sx: number;
+  sz: number;
+}
+
+/** Braseros por sala, como mucho. */
+export const MAX_BRAZIERS = 4;
+/** Salas que no llevan braseros (ya tienen su propia luz o sus montones lo llenan todo). */
+const NO_BRAZIERS = new Set(['heart', 'portal', 'treasury', 'temple']);
+
+/**
+ * Braseros de una sala: en sus esquinas exteriores (tiles a los que les falta un vecino de la sala en horizontal y otro
+ * en vertical), arrimados a esa esquina para no pisar los muebles. Como mucho `MAX_BRAZIERS`, repartidos entre las
+ * esquinas, en orden de tile. Puro y probado.
+ */
+export function brazierSpots(type: string, tiles: readonly number[], width: number): BrazierSpot[] {
+  if (NO_BRAZIERS.has(type) || tiles.length < 4) return [];
+  const set = new Set(tiles);
+  const corners: BrazierSpot[] = [];
+  for (const t of [...tiles].sort((a, b) => a - b)) {
+    const x = t % width;
+    const has = (dx: number, dz: number) => {
+      const nx = x + dx;
+      return nx >= 0 && nx < width && set.has(t + dx + dz * width);
+    };
+    const sx = !has(-1, 0) ? -1 : !has(1, 0) ? 1 : 0;
+    const sz = !has(0, -1) ? -1 : !has(0, 1) ? 1 : 0;
+    if (sx !== 0 && sz !== 0) corners.push({ tile: t, sx, sz });
+  }
+  if (corners.length <= MAX_BRAZIERS) return corners;
+  const step = corners.length / MAX_BRAZIERS;
+  return Array.from(
+    { length: MAX_BRAZIERS },
+    (_, k) => corners[Math.floor(k * step)] as BrazierSpot,
+  );
+}

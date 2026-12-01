@@ -12,20 +12,20 @@ export interface CreatureLook {
   height: number;
 }
 
-/** Placeholders por tipo. El Imp mide 0,22 de ancho; las criaturas son más grandes cuanto más fuertes. */
+/** Placeholders por tipo (colores algo apagados, de mazmorra). El Imp mide 0,22 de ancho; las criaturas son más grandes cuanto más fuertes. */
 export const CREATURE_LOOKS: Readonly<Record<string, CreatureLook>> = {
-  goblin: { color: [0.35, 0.75, 0.3], radius: 0.17 * UNIT_SCALE, height: 0.62 * UNIT_SCALE },
+  goblin: { color: [0.38, 0.6, 0.27], radius: 0.17 * UNIT_SCALE, height: 0.62 * UNIT_SCALE },
   troll: { color: [0.55, 0.55, 0.62], radius: 0.26 * UNIT_SCALE, height: 0.9 * UNIT_SCALE },
-  warlock: { color: [0.55, 0.4, 0.9], radius: 0.18 * UNIT_SCALE, height: 0.8 * UNIT_SCALE },
-  bileDemon: { color: [0.62, 0.7, 0.2], radius: 0.36 * UNIT_SCALE, height: 1.05 * UNIT_SCALE },
+  warlock: { color: [0.46, 0.33, 0.78], radius: 0.18 * UNIT_SCALE, height: 0.8 * UNIT_SCALE },
+  bileDemon: { color: [0.56, 0.6, 0.24], radius: 0.36 * UNIT_SCALE, height: 1.05 * UNIT_SCALE },
   executioner: { color: [0.25, 0.22, 0.28], radius: 0.3 * UNIT_SCALE, height: 0.95 * UNIT_SCALE },
-  torturer: { color: [0.8, 0.35, 0.55], radius: 0.18 * UNIT_SCALE, height: 0.7 * UNIT_SCALE },
-  salamander: { color: [0.95, 0.5, 0.15], radius: 0.2 * UNIT_SCALE, height: 0.6 * UNIT_SCALE },
+  torturer: { color: [0.68, 0.3, 0.45], radius: 0.18 * UNIT_SCALE, height: 0.7 * UNIT_SCALE },
+  salamander: { color: [0.88, 0.42, 0.14], radius: 0.2 * UNIT_SCALE, height: 0.6 * UNIT_SCALE },
   skeleton: { color: [0.88, 0.86, 0.78], radius: 0.17 * UNIT_SCALE, height: 0.85 * UNIT_SCALE },
   witch: { color: [0.45, 0.2, 0.6], radius: 0.17 * UNIT_SCALE, height: 0.78 * UNIT_SCALE },
   vampire: { color: [0.5, 0.08, 0.15], radius: 0.19 * UNIT_SCALE, height: 0.9 * UNIT_SCALE },
   darkKnight: { color: [0.2, 0.22, 0.3], radius: 0.3 * UNIT_SCALE, height: 1.0 * UNIT_SCALE },
-  bandit: { color: [0.58, 0.38, 0.2], radius: 0.17 * UNIT_SCALE, height: 0.72 * UNIT_SCALE },
+  bandit: { color: [0.52, 0.35, 0.2], radius: 0.17 * UNIT_SCALE, height: 0.72 * UNIT_SCALE },
   banditArcher: { color: [0.42, 0.45, 0.25], radius: 0.17 * UNIT_SCALE, height: 0.74 * UNIT_SCALE },
   assassin: { color: [0.16, 0.12, 0.22], radius: 0.19 * UNIT_SCALE, height: 0.95 * UNIT_SCALE },
   fallenAngel: { color: [0.75, 0.72, 0.85], radius: 0.24 * UNIT_SCALE, height: 1.15 * UNIT_SCALE },
