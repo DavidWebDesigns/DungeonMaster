@@ -68,7 +68,9 @@ for (let i = 0; i < args.count; i++) {
     .catch(() => ({ error: { message: `HTTP ${res.status}` } }));
   const { images, text, problem } = readResponse(json);
   if (problem) {
-    console.error(`  ${i + 1}: ${problem}`);
+    console.error(`  ${i + 1}: ${problem.split('\n')[0] ?? problem}`);
+    // Sin cuota o clave no válida: las demás peticiones fallarían igual.
+    if (res.status === 429 || res.status === 400 || res.status === 403) break;
     continue;
   }
   for (const [k, img] of images.entries()) {
