@@ -24,7 +24,8 @@
     "duel": "tsx tools/sim/duel.ts",
     "e2e": "playwright test",
     "server": "pnpm --filter @dm/server start",
-    "perf": "vitest run --config vitest.perf.config.ts"
+    "perf": "vitest run --config vitest.perf.config.ts",
+    "concept": "tsx tools/concept-art/index.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

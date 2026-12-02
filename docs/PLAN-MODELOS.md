@@ -81,7 +81,7 @@ El Imp es lo que más se ve en pantalla y ya tiene trabajo previo. El Goblin es 
    - paleta con los hex;
    - dónde va la zona de equipo.
 
-   Se genera con el prompt maestro de `ASSETS.md` §15, ajustado a las reglas de la sección 2.
+   Se genera con el prompt maestro de `ASSETS.md` §15, ajustado a las reglas de la sección 2, usando Nano Banana: `pnpm concept --creature Imp --n 4` (clave en `GEMINI_API_KEY` del `.env`; `--ref` para repetir el personaje elegido, `--pro` para el modelo Pro). Las imágenes se guardan en `B:\3dworkstation\ZProjects\DungeonMaster\refs\concepts`.
 
 2. **Bloqueo en Blender:** proporciones a escala (1 tile = 1 m) comprobadas con un render desde la cámara isométrica del juego.
 3. **Escultura de formas grandes:** silueta, pliegues y placas.
