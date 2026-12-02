@@ -9,6 +9,8 @@ import {
   crystalPixels,
   isOwnerBrick,
   meanLevel,
+  obsidianGlowPixels,
+  obsidianPixels,
   roughStonePixels,
   stoneBrickPixels,
   TEXTURE_SIZE,
@@ -27,6 +29,7 @@ describe('texturas del terreno', () => {
     liquido: liquidPixels(),
     veta: veinPixels(),
     cristal: crystalPixels(),
+    obsidiana: obsidianPixels(),
   };
 
   it('son grises claros y opacos: aclaran u oscurecen poco el color de cada tile', () => {
@@ -119,5 +122,19 @@ describe('vetas', () => {
     let diff = 0;
     for (let i = 0; i < gold.length; i += 4) diff += Math.abs((gold[i] ?? 0) - (diamond[i] ?? 0));
     expect(diff / (gold.length / 4)).toBeGreaterThan(20);
+  });
+
+  it('la obsidiana brilla solo en sus vetas, en morado', () => {
+    const glow = obsidianGlowPixels();
+    let lit = 0;
+    for (let i = 0; i < glow.length; i += 4) {
+      const r = glow[i] as number;
+      const b = glow[i + 2] as number;
+      expect(b).toBeGreaterThanOrEqual(r);
+      if (b > 40) lit++;
+    }
+    // Las vetas son finas: una parte pequeña del tile, pero alguna hay.
+    expect(lit).toBeGreaterThan(0);
+    expect(lit / (S * S)).toBeLessThan(0.25);
   });
 });

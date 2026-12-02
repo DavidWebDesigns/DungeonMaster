@@ -4,6 +4,7 @@
  * dueño en su color. Solo reescribe los tiles que cambian.
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Constants } from '@babylonjs/core/Engines/constants';
 // Efectos laterales: añaden los métodos de instancias ligeras (thinInstance*) a Mesh.
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
@@ -20,6 +21,8 @@ import {
   liquidPixels,
   veinPixels,
   crystalPixels,
+  obsidianGlowPixels,
+  obsidianPixels,
   roughStonePixels,
   stoneBrickPixels,
   TEXTURE_SIZE,
@@ -35,10 +38,13 @@ const SURFACES: readonly Surface[] = [
   'plain',
   'vein',
   'crystal',
+  'obsidian',
 ];
 
 /** Altura de la lámina de marcas sobre el suelo (evita que parpadee con él). */
 const MARK_LIFT = 0.004;
+/** Cuánto sobresale la funda de las vetas de la obsidiana por cada lado (evita que parpadee con el bloque). */
+const GLOW_SKIN = 0.004;
 
 interface Layer {
   mesh: Mesh;
@@ -81,6 +87,7 @@ export class TerrainView {
   readonly marks: Mesh;
   private readonly layers: Record<Surface, Layer>;
   private readonly markLayer: Layer;
+  private readonly glowLayer: Layer;
 
   constructor(
     scene: Scene,
@@ -96,6 +103,7 @@ export class TerrainView {
       plain: liquidPixels(),
       vein: veinPixels(),
       crystal: crystalPixels(),
+      obsidian: obsidianPixels(),
     };
     const make = (mesh: Mesh, mat: StandardMaterial): Layer => {
       const layer: Layer = { mesh, slots: new InstanceSlots(total) };
@@ -115,6 +123,11 @@ export class TerrainView {
       mat.specularColor = new Color3(0, 0, 0);
       const px = pixels[surface];
       if (px) mat.diffuseTexture = texture(scene, `terrainTex-${surface}`, px);
+      if (surface === 'obsidian') {
+        // Vidrio: reflejo fuerte y concentrado (las vetas que brillan van en su propia capa, ver `glowLayer`).
+        mat.specularColor = new Color3(0.5, 0.44, 0.62);
+        mat.specularPower = 72;
+      }
       return [surface, make(openBox(scene, `terrain-${surface}`), mat)] as const;
     });
     this.layers = Object.fromEntries(entries) as Record<Surface, Layer>;
@@ -134,6 +147,22 @@ export class TerrainView {
     markMat.backFaceCulling = false;
     this.markLayer = make(CreateGround('claimMarks', { width: 1, height: 1 }, scene), markMat);
     this.marks = this.markLayer.mesh;
+
+    // Vetas de la obsidiana: una funda apenas mayor que el bloque que suma luz morada (mezcla aditiva, sin luces).
+    // En StandardMaterial el brillo propio se multiplica por el color del tile, y en la roca casi negra no se vería.
+    // El color de cada instancia es la niebla: en la niebla recordada brilla a medias.
+    const glowMat = new StandardMaterial('obsidianGlowMat', scene);
+    glowMat.disableLighting = true;
+    glowMat.diffuseColor = new Color3(0, 0, 0);
+    glowMat.specularColor = new Color3(0, 0, 0);
+    glowMat.emissiveColor = new Color3(1, 1, 1);
+    glowMat.diffuseTexture = texture(scene, 'obsidianGlowTex', obsidianGlowPixels());
+    glowMat.alphaMode = Constants.ALPHA_ADD;
+    glowMat.alpha = 0.999;
+    const shell = CreateBox('obsidianGlow', { size: 1 + 2 * GLOW_SKIN }, scene);
+    const sIdx = shell.getIndices();
+    if (sIdx && sIdx.length === 36) shell.setIndices(Array.from(sIdx).slice(0, 30));
+    this.glowLayer = make(shell, glowMat);
   }
 
   /** Aplica el aspecto de los tiles que cambiaron. */
@@ -153,6 +182,12 @@ export class TerrainView {
       mat.emissiveColor.set(k, k, k);
     };
     glow('vein', 0.04, 0.08, 1.6);
+    // Las vetas de la obsidiana laten muy despacio, sin apagarse del todo.
+    const obs = this.glowLayer.mesh.material as StandardMaterial | null;
+    if (obs) {
+      const k = 0.42 + 0.25 * (0.5 + 0.5 * Math.sin(timeSeconds * 0.9));
+      obs.emissiveColor.set(k, k, k);
+    }
     glow('crystal', 0.08, 0.14, 2.3);
   }
 
@@ -167,10 +202,13 @@ export class TerrainView {
       for (const surface of SURFACES)
         if (surface !== s.surface) this.layers[surface].slots.remove(i);
       this.layers[s.surface].slots.set(i, x, z, s.height, s.height / 2, s.color);
+      if (s.glow)
+        this.glowLayer.slots.set(i, x, z, s.height, s.height / 2, [s.glow, s.glow, s.glow]);
+      else this.glowLayer.slots.remove(i);
       if (s.mark) this.markLayer.slots.set(i, x, z, 1, s.height + MARK_LIFT, s.mark);
       else this.markLayer.slots.remove(i);
     }
-    for (const layer of [...Object.values(this.layers), this.markLayer]) {
+    for (const layer of [...Object.values(this.layers), this.markLayer, this.glowLayer]) {
       if (!layer.slots.dirty) continue;
       layer.mesh.thinInstanceCount = Math.max(1, layer.slots.count);
       layer.mesh.thinInstanceBufferUpdated('matrix');

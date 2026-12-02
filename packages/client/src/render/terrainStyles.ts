@@ -7,6 +7,7 @@ const sameRgb = (a: TileStyle['mark'], b: TileStyle['mark']) =>
 const same = (a: TileStyle, b: TileStyle) =>
   a.height === b.height &&
   a.surface === b.surface &&
+  (a.glow ?? 0) === (b.glow ?? 0) &&
   sameRgb(a.mark, b.mark) &&
   a.color[0] === b.color[0] &&
   a.color[1] === b.color[1] &&

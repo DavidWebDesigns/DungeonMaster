@@ -7,7 +7,8 @@ import { mix, playerColor, ROOM_COLORS, STONE, type RGB } from './palette';
 import { WALL_GROWTH } from './scale';
 
 /** Qué textura lleva el tile: roca en bruto, tierra en terrones, losas de piedra, tierra suelta o liso (agua, lava). */
-export type Surface = 'rough' | 'earth' | 'brick' | 'dirt' | 'plain' | 'vein' | 'crystal';
+export type Surface =
+  'rough' | 'earth' | 'brick' | 'dirt' | 'plain' | 'vein' | 'crystal' | 'obsidian';
 
 export interface TileStyle {
   height: number;
@@ -15,6 +16,8 @@ export interface TileStyle {
   surface: Surface;
   /** Color de los ladrillos de esquina del dueño en el suelo reclamado (ya oscurecido por la niebla), o null. */
   mark: RGB | null;
+  /** Brillo de las vetas (obsidiana): 1 a la vista, menos en la niebla recordada; 0 o ausente, sin brillo. */
+  glow?: number;
 }
 
 /** Altura de un muro (un 40 % más alto que el tile de 1 de lado del principio). */
@@ -25,7 +28,8 @@ type BaseStyle = Omit<TileStyle, 'mark'>;
 // Los colores de los tiles con textura van algo más claros: la textura (gris, media ~0,75) los oscurece.
 const BASE: Readonly<Record<string, BaseStyle>> = {
   // Paleta de mazmorra gótica: roca casi negra, tierra parda apagada, piedra gris y fría.
-  solidRock: { height: 1.6 * WALL_GROWTH, color: [0.17, 0.165, 0.18], surface: 'rough' },
+  // La roca que no se excava es obsidiana: vidrio negro violáceo con vetas que brillan en morado.
+  solidRock: { height: 1.6 * WALL_GROWTH, color: [0.24, 0.2, 0.31], surface: 'obsidian' },
   earth: { height: WALL, color: [0.48, 0.36, 0.27], surface: 'earth' },
   reinforcedWall: { height: WALL, color: [0.44, 0.44, 0.47], surface: 'brick' },
   // Nivel 2: más oscuro y un poco más alto, para distinguirlo a simple vista.
@@ -95,9 +99,12 @@ export function styleForTile(
     if (def?.walkable) mark = playerColor(owner);
   }
   if (marked) color = mix(color, MARK[marked].color, MARK[marked].amount);
+  // En la niebla nunca vista, la obsidiana no brilla (su brillo delataría la forma del mapa): roca sin más.
+  if (surface === 'obsidian' && fog < FOG.remembered) surface = 'rough';
+  const glow = surface === 'obsidian' ? fog : 0;
   if (fog < 1) {
     color = [color[0] * fog, color[1] * fog, color[2] * fog];
     if (mark) mark = [mark[0] * fog, mark[1] * fog, mark[2] * fog];
   }
-  return { height, color, surface, mark };
+  return glow > 0 ? { height, color, surface, mark, glow } : { height, color, surface, mark };
 }

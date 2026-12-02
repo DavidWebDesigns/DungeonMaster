@@ -130,9 +130,9 @@
     "bodyRadius": 0.22
   },
   "vision": {
-    "creatureRadius": 6,
-    "heartRadius": 8,
-    "ownTileRadius": 2
+    "creatureRadius": 6.9,
+    "heartRadius": 9.2,
+    "ownTileRadius": 2.3
   },
   "pathfinding": {
     "maxPerTickPerPlayer": 8,

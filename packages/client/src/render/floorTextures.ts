@@ -346,3 +346,50 @@ export function meanLevel(px: Uint8Array): number {
   for (let i = 0; i < px.length; i += 4) sum += px[i] as number;
   return sum / (px.length / 4) / 255;
 }
+
+/**
+ * Obsidiana (roca que no se puede excavar): caras de vidrio volcánico con un degradado liso cada una, filos claros
+ * donde se juntan (fractura concoidea) y vetas finas más oscuras, que son las que brillan (ver `obsidianGlowPixels`).
+ */
+export function obsidianPixels(size = TEXTURE_SIZE): Uint8Array {
+  const out = new Uint8Array(size * size * 4);
+  const cs = size / 4;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const w = worley(x + 0.5, y + 0.5, size, 4, 71);
+      // Cada cara, inclinada a su manera: un degradado liso, como un plano de vidrio.
+      const a = hash(w.id, 5, 73) * Math.PI * 2;
+      const slope = (Math.cos(a) * (x + 0.5 - w.cx) + Math.sin(a) * (y + 0.5 - w.cy)) / cs;
+      const edge = w.f2 - w.f1;
+      const ridge = edge < 2.2 ? 0.16 * (1 - edge / 2.2) : 0;
+      const vein = obsidianVein(x, y, size);
+      const v = 0.66 + slope * 0.16 + (hash(w.id, 6, 74) - 0.5) * 0.1 + ridge - vein * 0.2;
+      put(out, y * size + x, v, v * 0.97, v * 1.03);
+    }
+  }
+  return out;
+}
+
+/** Intensidad de las vetas de la obsidiana en un píxel (0 a 1): líneas finas donde el ruido cruza 0,5. */
+function obsidianVein(x: number, y: number, size: number): number {
+  const d = Math.abs(fbm(x, y, size, 3, 77) - 0.5);
+  const d2 = Math.abs(fbm(x, y, size, 5, 79) - 0.5);
+  const line = (dist: number, width: number) => (dist < width ? 1 - dist / width : 0);
+  return Math.max(line(d, 0.05), 0.7 * line(d2, 0.032));
+}
+
+/** Brillo propio de la obsidiana: negro salvo las vetas, en morado, con un halo suave alrededor. */
+export function obsidianGlowPixels(size = TEXTURE_SIZE): Uint8Array {
+  const out = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const v = obsidianVein(x, y, size);
+      // Halo: el brillo se apaga despacio hacia los lados de la veta.
+      const d = Math.abs(fbm(x, y, size, 3, 77) - 0.5);
+      const halo = d < 0.13 ? 0.3 * (1 - d / 0.13) ** 2 : 0;
+      const k = Math.min(1, Math.max(v ** 1.5, halo));
+      put(out, y * size + x, k * 0.7, k * 0.32, k * 1, 1);
+    }
+  }
+  return out;
+}
