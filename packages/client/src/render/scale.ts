@@ -10,8 +10,8 @@
 export const TILE_GROWTH = 1.3 * 1.25 * 1.2 * 1.1 * 1.25 * Math.sqrt(1.2) * 1.15;
 /** Cuánto más altos son los muros (y las puertas y muros construidos) que al principio: un 40 %. */
 export const WALL_GROWTH = 1.4;
-/** Cuánto más grandes se dibujan los personajes respecto a los tiles desde el 2-12-2026: el doble. */
-export const CHARACTER_GROWTH = 2;
+/** Cuánto más grandes se dibujan los personajes respecto a los tiles: el doble el 2-12-2026 y otra vez el doble el 3-12. */
+export const CHARACTER_GROWTH = 4;
 /** Escala de todo lo que es un personaje (no un tile). */
 export const UNIT_SCALE = CHARACTER_GROWTH / TILE_GROWTH;
 

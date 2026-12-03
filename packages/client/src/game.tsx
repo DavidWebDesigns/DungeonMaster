@@ -312,6 +312,7 @@ export class Game {
           this.giveOrder(0, at, t);
           return;
         }
+        this.input.tapDigsRock = document.documentElement.classList.contains('mobile');
         this.input.pointerDown(t, button, shift, unit);
       },
       up: (t, button, at) => {

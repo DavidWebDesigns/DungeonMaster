@@ -16,7 +16,7 @@ import {
   trapModelOf,
   type ModelPart,
 } from './models';
-import { IMP_HEIGHT, IMP_RADIUS } from './scale';
+import { CHARACTER_GROWTH, IMP_HEIGHT, IMP_RADIUS } from './scale';
 
 const data = loadGameData();
 const creatureTypes = data.creatures.filter((c) => c.id !== 'imp').map((c) => c.id);
@@ -94,12 +94,13 @@ describe('modelos de las criaturas', () => {
     expect(new Set(shapes).size).toBe(creatureTypes.length);
   });
 
-  it('las piezas no se salen de un tile ni flotan lejos de la criatura', () => {
+  it('las piezas no se salen de su sitio (medio tile por cada doble de tamaño) ni flotan lejos de la criatura', () => {
+    const reach = 0.55 * (CHARACTER_GROWTH / 2);
     for (const type of creatureTypes) {
       const l = lookOf(type);
       for (const p of creatureParts(type)) {
-        expect(Math.abs(p.at[0]), type).toBeLessThanOrEqual(0.55);
-        expect(Math.abs(p.at[2]), type).toBeLessThanOrEqual(0.55);
+        expect(Math.abs(p.at[0]), type).toBeLessThanOrEqual(reach);
+        expect(Math.abs(p.at[2]), type).toBeLessThanOrEqual(reach);
         expect(p.at[1], type).toBeGreaterThanOrEqual(-l.height / 2 - 0.05);
         expect(p.at[1], type).toBeLessThanOrEqual(l.height / 2 + l.radius * 1.5);
       }

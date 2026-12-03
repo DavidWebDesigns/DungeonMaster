@@ -824,3 +824,31 @@ describe('herramientas de suelo y de muro (para apuntar a la cara de un muro)', 
     expect(wantsFloor({ kind: 'dig' }, 2)).toBe(true);
   });
 });
+
+describe('modo teléfono: tocar roca excavable la marca', () => {
+  it('con una sala elegida, tocar roca excava y la herramienta sigue siendo la sala', () => {
+    const { input, sent, sandbox } = setup();
+    input.tapDigsRock = true;
+    input.setTool({ kind: 'build', room: 'lair' });
+    input.pointerDown(pt(11, 4), 0);
+    input.pointerUp(pt(11, 4));
+    expect(sent[0]!.cmd).toEqual({ type: 'dig', tiles: [pt(11, 4)] });
+    expect(input.tool).toEqual({ kind: 'build', room: 'lair' });
+    sandbox.advance(100);
+    // Volver a tocarla la desmarca; en suelo propio la sala se construye como siempre.
+    input.pointerDown(pt(11, 4), 0);
+    input.pointerUp(pt(11, 4));
+    expect(sent[1]!.cmd).toEqual({ type: 'cancelDig', tiles: [pt(11, 4)] });
+    input.pointerDown(pt(6, 2), 0);
+    input.pointerUp(pt(6, 2));
+    expect(sent[2]!.cmd.type).toBe('buildRoom');
+  });
+
+  it('sin el modo teléfono, la sala sobre roca no excava', () => {
+    const { input, sent } = setup();
+    input.setTool({ kind: 'build', room: 'lair' });
+    input.pointerDown(pt(11, 4), 0);
+    input.pointerUp(pt(11, 4));
+    expect(sent[0]?.cmd.type).not.toBe('dig');
+  });
+});

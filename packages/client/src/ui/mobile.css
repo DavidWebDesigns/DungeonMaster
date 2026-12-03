@@ -1,7 +1,7 @@
 /*
- * Modo teléfono (`html.mobile`, ver mobileMode.ts): pantalla horizontal pequeña y táctil. Letra y botones más grandes
- * (mínimo ~40 px para el dedo), sin la línea de atajos de teclado y con los paneles más estrechos para dejar sitio al
- * mapa. Se carga después de theme.css.
+ * Modo teléfono (`html.mobile`, ver mobileMode.ts): pantalla horizontal pequeña y táctil. Interfaz compacta (botones
+ * de ~34 px) para dejar sitio al mapa, sin la línea de atajos de teclado y con los avisos bajo el minimapa (como
+ * mucho dos). Se carga después de theme.css.
  */
 
 /* El navegador no debe desplazar ni ampliar la página con los dedos: los gestos son del juego. */
@@ -21,22 +21,22 @@ html.mobile body {
 
 /* ---------- Barra de arriba ---------- */
 html.mobile .top {
-  top: 6px;
-  gap: 5px;
+  top: 4px;
+  gap: 4px;
 }
 html.mobile .bar {
-  width: 150px;
-  height: 34px;
+  width: 104px;
+  height: 24px;
 }
 html.mobile .bar-text {
-  line-height: 34px;
-  font-size: 15px;
+  line-height: 24px;
+  font-size: 12px;
 }
 html.mobile .chip {
-  height: 34px;
-  line-height: 34px;
-  padding: 0 9px;
-  font-size: 15px;
+  height: 24px;
+  line-height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
 }
 /* El reloj de cobro y la línea de atajos no caben; rendirse queda en Ajustes (volver al menú). */
 html.mobile .help,
@@ -45,85 +45,108 @@ html.mobile .hovercard {
   display: none !important;
 }
 html.mobile .settingsbtn {
-  top: 6px;
-  right: 6px;
-  min-width: 44px;
-  height: 40px;
-  font-size: 22px;
+  top: 4px;
+  right: 4px;
+  min-width: 34px;
+  height: 30px;
+  font-size: 17px;
 }
 html.mobile .infoline {
-  top: 46px;
-  font-size: 14px;
+  top: 32px;
+  font-size: 12px;
 }
 
 /* ---------- Minimapa y ficha: más pequeños, pegados a la esquina ---------- */
 html.mobile .minimap {
-  top: 48px;
-  left: 6px;
-  width: 112px;
-  height: 112px;
+  top: 34px;
+  left: 4px;
+  width: 88px;
+  height: 88px;
 }
 html.mobile .unit-panel {
-  left: 6px;
-  top: 168px;
-  width: 230px;
-  max-height: calc(100vh - 176px);
+  left: 4px;
+  top: 128px;
+  width: 200px;
+  max-height: calc(100vh - 134px);
   overflow-y: auto;
-  font-size: 13px;
+  font-size: 12px;
+}
+
+/* ---------- Avisos: pequeños, bajo el minimapa, como mucho dos ---------- */
+html.mobile .notices {
+  top: 128px;
+  bottom: auto;
+  left: 4px;
+  transform: none;
+  z-index: 7;
+  gap: 3px;
+  align-items: flex-start;
+  max-width: 220px;
+  pointer-events: none;
+}
+html.mobile .notice {
+  padding: 3px 7px;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: normal;
+}
+html.mobile .notice:not(:nth-last-child(-n + 2)) {
+  display: none;
 }
 
 /* ---------- Lista de la derecha ---------- */
 html.mobile .creatures {
-  right: 6px;
-  top: 52px;
-  width: 190px;
-  max-height: calc(100vh - 180px);
-}
-html.mobile .list-tab {
-  min-height: 36px;
-  font-size: 14px;
-}
-html.mobile .creature {
-  min-height: 40px;
-}
-html.mobile .creature .cname {
-  font-size: 14px;
-}
-html.mobile .creature .cact {
+  right: 4px;
+  top: 38px;
+  width: 150px;
+  max-height: calc(100vh - 140px);
   font-size: 12px;
 }
+html.mobile .list-tab {
+  min-height: 26px;
+  font-size: 12px;
+}
+html.mobile .creature {
+  min-height: 30px;
+}
+html.mobile .creature .cname {
+  font-size: 12px;
+}
+html.mobile .creature .cact {
+  font-size: 10px;
+}
 html.mobile .locate {
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 28px;
+  min-height: 28px;
 }
 
-/* ---------- Barra de abajo: botones para el dedo ---------- */
+/* ---------- Barra de abajo: compacta, sin tapar el mapa ---------- */
 /* Corrida a la izquierda para no pisar los botones de cámara de la esquina derecha. */
 html.mobile .bottom {
-  bottom: 6px;
-  left: calc(50% - 56px);
-  gap: 5px;
-  max-width: calc(100vw - 130px);
+  bottom: 4px;
+  left: calc(50% - 46px);
+  gap: 4px;
+  max-width: calc(100vw - 104px);
 }
 /* Las tarjetas de sala salen al pasar el ratón: con el dedo se quedarían tapando la barra. */
 html.mobile .btn.has-card .room-card {
   display: none;
 }
 html.mobile .panel {
-  gap: 5px;
-  padding: 5px;
+  gap: 3px;
+  padding: 3px;
 }
 html.mobile .btn {
-  min-width: 66px;
-  min-height: 44px;
+  min-width: 50px;
+  min-height: 34px;
   justify-content: center;
-  padding: 4px 8px 5px;
+  padding: 2px 6px 3px;
 }
 html.mobile .btn .name {
-  font-size: 14px;
+  font-size: 11px;
 }
 html.mobile .btn .cost {
-  font-size: 13px;
+  font-size: 10px;
 }
 /* Sin teclado, los números de tecla sobran. */
 html.mobile .btn kbd,
@@ -131,62 +154,56 @@ html.mobile .menu-keys {
   display: none;
 }
 html.mobile .panel.categories .btn.category {
-  min-width: 120px;
-  min-height: 50px;
+  min-width: 84px;
+  min-height: 36px;
 }
 html.mobile .menu-items .btn {
-  padding: 4px 10px 5px;
+  padding: 2px 7px 3px;
 }
 html.mobile .menu-head {
-  font-size: 14px;
+  font-size: 12px;
 }
 html.mobile .menu-back {
-  min-width: 40px;
-  min-height: 34px;
-  font-size: 18px;
+  min-width: 32px;
+  min-height: 28px;
+  font-size: 15px;
 }
 html.mobile .panel.menu {
-  max-width: calc(100vw - 130px);
+  max-width: calc(100vw - 104px);
   box-sizing: border-box;
-  max-height: calc(100vh - 140px);
+  max-height: calc(100vh - 120px);
   overflow-y: auto;
-}
-html.mobile .notices {
-  bottom: 120px;
-}
-html.mobile .notice {
-  font-size: 15px;
 }
 
 /* ---------- Ajustes: caben en la altura de un teléfono tumbado ---------- */
 html.mobile .settings-card {
   max-height: 94vh;
   overflow-y: auto;
-  padding: 14px 20px;
-  gap: 8px;
+  padding: 10px 16px;
+  gap: 6px;
   box-sizing: border-box;
 }
 html.mobile .settings-card button {
-  min-height: 44px;
-  font-size: 16px;
+  min-height: 36px;
+  font-size: 14px;
 }
 
 /* ---------- Botones en pantalla: cámara (y cruceta al poseer), abajo a la derecha ---------- */
 html.mobile .mobilepad {
   position: fixed;
-  right: 8px;
-  bottom: 8px;
+  right: 6px;
+  bottom: 6px;
   z-index: 6;
   display: grid;
-  grid-template-columns: repeat(2, 46px);
-  gap: 6px;
+  grid-template-columns: repeat(2, 38px);
+  gap: 4px;
 }
 html.mobile .mobilepad[hidden] {
   display: none;
 }
 html.mobile .mobilepad.walk {
-  grid-template-columns: repeat(3, 52px);
-  grid-template-rows: repeat(2, 52px);
+  grid-template-columns: repeat(3, 46px);
+  grid-template-rows: repeat(2, 46px);
 }
 html.mobile .mobilepad.walk .up {
   grid-column: 2;
@@ -206,15 +223,18 @@ html.mobile .mobilepad.walk .right {
 }
 html.mobile .padbtn {
   width: 100%;
-  min-height: 46px;
+  min-height: 38px;
   padding: 0;
   background: var(--dm-button, #2b2234);
   color: var(--dm-parchment, #efe3cf);
   border: 1px solid var(--dm-bronze, #54405f);
   border-radius: 6px;
-  font-size: 22px;
-  opacity: 0.85;
+  font-size: 18px;
+  opacity: 0.8;
   touch-action: none;
+}
+html.mobile .mobilepad.walk .padbtn {
+  min-height: 46px;
 }
 html.mobile .padbtn:active {
   border-color: var(--dm-gold, #f0c84a);
@@ -228,8 +248,8 @@ html.mobile .online .screen {
 }
 html.mobile .menu-card button,
 html.mobile .online button {
-  min-height: 42px;
-  font-size: 16px;
+  min-height: 36px;
+  font-size: 14px;
 }
 
 /* ---------- Teléfono en vertical: pedir que se gire ---------- */

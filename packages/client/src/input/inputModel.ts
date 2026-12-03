@@ -17,6 +17,7 @@ import {
   highlightSelection,
   rectTiles,
   selectionCommands,
+  tileAccepts,
   type TileAction,
 } from './selection';
 
@@ -73,6 +74,8 @@ export interface InputHost {
 export type ResultListener = (cmd: Command, result: CommandResult) => void;
 
 const TILE_TOOLS = new Set(['dig', 'claim', 'reinforce', 'cancelDig']);
+/** Herramientas que, con `tapDigsRock`, ceden el toque sobre roca excavable a excavar (no hacen nada útil en roca). */
+const ROCK_TAP_DIGS = new Set(['build', 'trap', 'claim', 'sell', 'upgradeTrap']);
 
 export class InputModel {
   tool: Tool = { kind: 'dig' };
@@ -84,7 +87,13 @@ export class InputModel {
   get hoverCreature(): number | null {
     return this.hoverUnit?.kind === 'creature' ? this.hoverUnit.id : null;
   }
-  private drag: { start: Point; cancelMode: boolean } | null = null;
+  /**
+   * Modo teléfono: tocar roca excavable la marca (o desmarca) aunque la herramienta sea otra, para no tener que ir a
+   * Órdenes → Excavar con el dedo.
+   */
+  tapDigsRock = false;
+  /** `dig`: el arrastre excava aunque la herramienta sea otra (ver `tapDigsRock`). */
+  private drag: { start: Point; cancelMode: boolean; dig?: boolean } | null = null;
   private queue: Command[] = [];
   private lastSentTick = -1;
 
@@ -140,6 +149,10 @@ export class InputModel {
     }
     if (!tile) return;
     const t = this.tool;
+    if (this.tapDigsRock && ROCK_TAP_DIGS.has(t.kind) && this.diggable(tile)) {
+      this.drag = { start: tile, cancelMode: this.isMarkedForDig(tile), dig: true };
+      return;
+    }
     if (TILE_TOOLS.has(t.kind) || t.kind === 'build') {
       // Con excavar, pulsar sobre un tile ya marcado (o con Mayús) desmarca en vez de volver a marcar.
       const marked = this.isMarkedForDig(tile);
@@ -156,6 +169,11 @@ export class InputModel {
     } else if (t.kind === 'spell') {
       this.dispatch(this.spellCommand(t.spell, tile, unit?.kind === 'creature' ? unit.id : null));
     }
+  }
+
+  private diggable(tile: Point): boolean {
+    const { state, data, player } = this.host;
+    return tileAccepts('dig', state, rulesOf(data), tile, player);
   }
 
   /** ¿El jugador ya tiene este tile marcado para excavar o minar? */
@@ -200,7 +218,7 @@ export class InputModel {
     this.drag = null;
     const end = tile ?? this.hover;
     if (!end) return;
-    const t = this.tool;
+    const t: Tool = drag.dig ? { kind: 'dig' } : this.tool;
     if (t.kind === 'build') {
       const def = this.host.data.rooms.find((r) => r.id === t.room);
       if (!def) return;
@@ -271,8 +289,12 @@ export class InputModel {
       };
     }
 
-    if (TILE_TOOLS.has(t.kind)) {
-      const action: TileAction = this.drag?.cancelMode ? 'cancelDig' : (t.kind as TileAction);
+    if (TILE_TOOLS.has(t.kind) || this.drag?.dig) {
+      const action: TileAction = this.drag?.cancelMode
+        ? 'cancelDig'
+        : this.drag?.dig
+          ? 'dig'
+          : (t.kind as TileAction);
       let tiles: Point[];
       if (this.drag) {
         const end = this.hover ?? this.drag.start;
