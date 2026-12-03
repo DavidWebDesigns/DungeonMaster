@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Command, CommandResult } from '@dm/shared';
 import { loadGameData } from '../data/loadGameData';
 import { LOCAL_PLAYER, Sandbox } from '../sandbox/sandbox';
-import { InputModel, wantsFloor } from './inputModel';
+import { InputModel, sameTool, wantsFloor } from './inputModel';
 import { keyAction, menuOfTool, parentMenu } from './keymap';
 import { newCreature, rulesOf } from '@dm/shared';
 import { errorMessage } from './messages';
@@ -850,5 +850,16 @@ describe('modo teléfono: tocar roca excavable la marca', () => {
     input.pointerDown(pt(11, 4), 0);
     input.pointerUp(pt(11, 4));
     expect(sent[0]?.cmd.type).not.toBe('dig');
+  });
+});
+
+describe('pulsar otra vez la herramienta elegida', () => {
+  it('reconoce la misma herramienta (y no otra del mismo tipo)', () => {
+    expect(sameTool({ kind: 'build', room: 'lair' }, { kind: 'build', room: 'lair' })).toBe(true);
+    expect(sameTool({ kind: 'build', room: 'lair' }, { kind: 'build', room: 'hatchery' })).toBe(
+      false,
+    );
+    expect(sameTool({ kind: 'dig' }, { kind: 'dig' })).toBe(true);
+    expect(sameTool({ kind: 'dig' }, { kind: 'claim' })).toBe(false);
   });
 });

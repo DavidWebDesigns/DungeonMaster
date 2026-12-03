@@ -40,6 +40,8 @@ export interface HudProps {
   menu?: Menu | null;
   /** Abrió, cambió o cerró un menú (clic en una categoría, en un grupo o en volver). */
   onMenu?(menu: Menu | null): void;
+  /** Vuelve al estado por defecto: menú cerrado y herramienta de excavar (pulsar otra vez la categoría abierta). */
+  onReset?(): void;
   /** Panel de la criatura o el Imp seleccionado (con la cámara siguiéndolo), o null. */
   unit?: UnitPanelModel | null;
   /** Cerró el panel (deja de seguirlo). */
@@ -277,6 +279,7 @@ export function Hud({
   liveCost,
   menu = null,
   onMenu,
+  onReset,
   unit = null,
   onCloseUnit,
   portraitRef,
@@ -497,18 +500,15 @@ export function Hud({
         <div class="bottom">
           {menu && (
             <div class={`panel menu ${menuClass(menu)}`}>
+              {/* Cabecera mínima: un botón de volver con el nombre del menú (las teclas, en su ayuda). */}
               <div class="menu-head">
                 <button
                   class="menu-back"
-                  title="Volver (Esc)"
+                  title={`Volver (Esc) · ${menu === 'build' ? '1 2 3' : '1–9 y 0'}: elegir`}
                   onClick={() => onMenu?.(parentMenu(menu))}
                 >
-                  ‹
+                  ‹ <span class="menu-title">{MENU_TITLES[menu]}</span>
                 </button>
-                <span class="menu-title">{MENU_TITLES[menu]}</span>
-                <span class="menu-keys">
-                  {menu === 'build' ? '1 2 3' : '1–9 y 0'}: elegir · Esc: volver
-                </span>
               </div>
               <div class="menu-items">
                 {menu === 'build' && (
@@ -551,6 +551,7 @@ export function Hud({
                     <button
                       key={r.id}
                       class={`btn has-card${r.active ? ' active' : ''}${r.available ? '' : ' locked'}${r.affordable ? '' : ' poor'}`}
+                      title={r.available ? undefined : `Requiere: ${r.requires}`}
                       onClick={() => onTool({ kind: 'build', room: r.id })}
                     >
                       <span class="room-card">
@@ -579,9 +580,7 @@ export function Hud({
                           ▸ {fmt(liveCost.cost)}
                         </span>
                       ) : (
-                        <span class="cost">
-                          {r.available ? fmt(r.minCost) : `🔒 ${r.requires}`}
-                        </span>
+                        <span class="cost">{r.available ? fmt(r.minCost) : '🔒'}</span>
                       )}
                       <kbd>{r.hotkey}</kbd>
                     </button>
@@ -599,7 +598,7 @@ export function Hud({
                       onClick={() => onTool({ kind: 'trap', trap: t.id })}
                     >
                       <span class="name">{t.name}</span>
-                      <span class="cost">{t.available ? t.cost : `🔒 ${t.requires}`}</span>
+                      <span class="cost">{t.available ? t.cost : '🔒'}</span>
                       <kbd>{t.hotkey}</kbd>
                     </button>
                   ))}
@@ -629,7 +628,7 @@ export function Hud({
                         onClick={() => onTool({ kind: 'trap', trap: t.id })}
                       >
                         <span class="name">{t.name}</span>
-                        <span class="cost">{t.available ? t.cost : `🔒 ${t.requires}`}</span>
+                        <span class="cost">{t.available ? t.cost : '🔒'}</span>
                         <kbd>{t.hotkey}</kbd>
                       </button>
                     ))}
@@ -646,7 +645,7 @@ export function Hud({
                       <span class="name">{sp.name}</span>
                       <span class="cost">
                         {sp.requires
-                          ? `🔒 ${sp.requires}`
+                          ? '🔒'
                           : sp.cooldownLeft > 0
                             ? `${sp.cooldownLeft.toFixed(1)} s`
                             : `${sp.cost} maná`}
@@ -679,10 +678,11 @@ export function Hud({
                   key={cat}
                   class={`btn category${open ? ' open' : ''}${current ? ' active' : ''}`}
                   title={`${hint} (${CATEGORY_KEYS[cat]})`}
-                  onClick={() => onMenu?.(open ? null : cat)}
+                  // Pulsar la categoría abierta la cierra y vuelve al estado por defecto (excavar).
+                  onClick={() => (open ? (onReset ? onReset() : onMenu?.(null)) : onMenu?.(cat))}
                 >
                   <span class="name">{label}</span>
-                  <span class="cost current">{current ?? '—'}</span>
+                  {current && <span class="cost current">{current}</span>}
                   <kbd>{CATEGORY_KEYS[cat]}</kbd>
                 </button>
               );

@@ -17,6 +17,12 @@ export interface NoticeLogOptions {
 export class NoticeLog {
   private readonly items: Array<Notice & { key: string }> = [];
   private readonly lastByKey = new Map<string, number>();
+  private added = 0;
+
+  /** Cambia con cada aviso añadido (para redibujar aunque dos avisos caigan en el mismo tick, p. ej. en pausa). */
+  get version(): number {
+    return this.added;
+  }
 
   constructor(private readonly opts: NoticeLogOptions) {}
 
@@ -26,6 +32,7 @@ export class NoticeLog {
     if (last !== undefined && tick - last < cooldownTicks) return false;
     this.lastByKey.set(key, tick);
     this.items.push({ text, tick, key });
+    this.added++;
     if (this.items.length > 50) this.items.shift();
     return true;
   }

@@ -473,11 +473,15 @@ test('Construir › Estructuras › 5 coloca un muro de piedra: los Imps lo cons
   // Construido y cerrado para todos (en doorAt, un muro es el dueño en negativo).
   expect(wall).toEqual({ built: true, doorAt: -1 });
   await expect(page.locator('.panel.doors .btn', { hasText: 'Muro de piedra' })).toBeVisible();
-  await expect(page.locator('.panel.doors .btn', { hasText: 'Muro de obsidiana' })).toContainText(
-    'Taller',
+  // Bloqueado: el botón solo enseña el candado y el requisito va en su ayuda.
+  await expect(page.locator('.panel.doors .btn', { hasText: 'Muro de obsidiana' })).toHaveAttribute(
+    'title',
+    /Taller/,
   );
-  await expect(page.locator('.panel.doors .btn', { hasText: 'Muro de pinchos' })).toContainText(
-    'Taller',
+  // Bloqueado: el botón solo enseña el candado y el requisito va en su ayuda.
+  await expect(page.locator('.panel.doors .btn', { hasText: 'Muro de pinchos' })).toHaveAttribute(
+    'title',
+    /Taller/,
   );
   await page.screenshot({ path: 'test-results/wall.png' });
 });

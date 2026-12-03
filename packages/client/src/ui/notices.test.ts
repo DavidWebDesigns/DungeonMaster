@@ -31,4 +31,14 @@ describe('NoticeLog', () => {
     l.add('hola', 5);
     expect(l.latest()).toEqual({ text: 'hola', tick: 5 });
   });
+
+  it('la versión cambia con cada aviso, aunque caigan en el mismo tick', () => {
+    const log = new NoticeLog({ lifeTicks: 50, visible: 3 });
+    log.add('Uno', 10);
+    const v = log.version;
+    log.add('Dos', 10);
+    expect(log.version).toBe(v + 1);
+    log.add('Dos', 10, 'Dos', 100);
+    expect(log.version).toBe(v + 1);
+  });
 });

@@ -27,7 +27,7 @@ import {
 import { ParticleSim } from './feel/particleSim';
 import { AudioEngine } from './feel/sounds';
 import { DomInput } from './input/domInput';
-import { InputModel, wantsFloor, type HoverUnit } from './input/inputModel';
+import { InputModel, sameTool, wantsFloor, type HoverUnit, type Tool } from './input/inputModel';
 import { localStatsRows, type EndStatsRow } from './ui/endStats';
 import { keyAction, parentMenu, type Menu } from './input/keymap';
 import { decay, heartHit, initialScreenFx, shakeOffset } from './feel/screenFx';
@@ -626,7 +626,7 @@ export class Game {
       live && live.tag.tone !== 'invalid'
         ? { room: live.room, cost: live.cost, tone: live.tag.tone }
         : null;
-    const key = `${speed}|${info}|${liveCost?.cost ?? ''}|${liveCost?.tone ?? ''}|${state.tick}|${JSON.stringify(this.input.tool)}|${this.notices.latest()?.tick ?? ''}|${armed}|${this.barMenu ?? ''}`;
+    const key = `${speed}|${info}|${liveCost?.cost ?? ''}|${liveCost?.tone ?? ''}|${state.tick}|${JSON.stringify(this.input.tool)}|${this.notices.latest()?.tick ?? ''}|${this.notices.version}|${armed}|${this.barMenu ?? ''}`;
     if (key === this.hudKey) return;
     this.hudKey = key;
     const model = buildHudModel(
@@ -641,10 +641,7 @@ export class Game {
     renderUi(
       Hud({
         model,
-        onTool: (tool) => {
-          this.input.setTool(tool);
-          this.hudKey = '';
-        },
+        onTool: (tool) => this.pickTool(tool),
         endStats: this.endStatsRows(),
         surrenderArmed: armed,
         speedLabel: speed,
@@ -652,6 +649,7 @@ export class Game {
         liveCost,
         menu: this.barMenu,
         onMenu: (menu) => this.setMenu(menu),
+        onReset: () => this.resetBar(),
         onSurrender: () => this.surrender(),
         onRestart: () => window.location.reload(),
         // Clic en la lista: la recoge (solo las propias; la simulación también lo exige).
@@ -831,7 +829,7 @@ export class Game {
     const action = keyAction(key, this.data, { rallyActive, menu: this.barMenu });
     this.camera = applyRotateKey(this.camera, key);
     if (!action) return;
-    if (action.type === 'tool') this.input.setTool(action.tool);
+    if (action.type === 'tool') this.pickTool(action.tool);
     else if (action.type === 'menu') this.setMenu(action.menu);
     else if (action.type === 'cancel') {
       // Esc cierra los ajustes; si no, suelta la herramienta (vuelve a excavar), luego retrocede un menú de la barra y,
@@ -1131,6 +1129,19 @@ export class Game {
   private setMenu(menu: Menu | null): void {
     this.barMenu = menu;
     this.hudKey = '';
+  }
+
+  /** Elige una herramienta de la barra; si ya estaba elegida, la suelta y vuelve al estado por defecto. */
+  private pickTool(tool: Tool): void {
+    if (sameTool(tool, this.input.tool)) return this.resetBar();
+    this.input.setTool(tool);
+    this.hudKey = '';
+  }
+
+  /** Estado por defecto de la barra: menú cerrado y excavar. */
+  private resetBar(): void {
+    this.input.setTool({ kind: 'dig' });
+    this.setMenu(null);
   }
 
   /** Tab: la cámara salta a la siguiente criatura propia (por orden de id) y la nombra. */

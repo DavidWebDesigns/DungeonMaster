@@ -97,8 +97,8 @@
 }
 .panel {
   display: flex;
-  gap: 6px;
-  padding: 6px;
+  gap: 4px;
+  padding: 4px;
   background: rgba(20, 14, 26, 0.88);
   border: 1px solid #54405f;
   border-radius: 8px;
@@ -109,9 +109,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  min-width: 74px;
-  padding: 5px 6px 7px;
+  gap: 0;
+  min-width: 64px;
+  padding: 3px 6px 4px;
   background: #2b2234;
   color: inherit;
   border: 1px solid #54405f;
@@ -153,7 +153,7 @@
   flex-wrap: nowrap;
 }
 .panel.categories .btn.category {
-  min-width: 112px;
+  min-width: 96px;
 }
 .btn.category .current {
   max-width: 120px;
@@ -177,19 +177,25 @@
 .btn.category.active.open {
   background: #3a2d47;
 }
+/* El menú abierto: el botón de volver (con su nombre) a la izquierda y las opciones al lado, en una sola franja. */
 .panel.menu {
-  flex-direction: column;
+  flex-direction: row;
+  align-items: stretch;
   gap: 4px;
   max-width: 96vw;
 }
 .menu-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  font-size: 11px;
 }
 .menu-back {
-  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 88px;
+  padding: 0 6px;
+  text-align: left;
+  line-height: 1.1;
   color: inherit;
   background: #241c2c;
   border: 1px solid #44364f;
@@ -199,24 +205,21 @@
   cursor: pointer;
 }
 .menu-title {
+  font-size: 11px;
   font-weight: 700;
-}
-.menu-keys {
-  margin-left: auto;
-  opacity: 0.55;
 }
 .menu-items {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
 }
 .btn.group {
   min-width: 110px;
 }
 /* Que el número de la tecla no pise los nombres largos. */
 .menu-items .btn {
-  padding: 5px 13px 7px;
+  padding: 3px 12px 4px;
 }
 .help {
   position: absolute;

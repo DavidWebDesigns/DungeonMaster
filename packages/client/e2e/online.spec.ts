@@ -27,6 +27,9 @@ interface Hook {
     };
   };
   tileToScreen(x: number, y: number, h?: number): { x: number; y: number };
+  input: { hover: { x: number; y: number } | null; hoverUnit: unknown };
+  renderer: { canvas: HTMLCanvasElement };
+  camera: { targetX: number; targetZ: number };
 }
 const dm = () => (window as unknown as { __dm: Hook }).__dm;
 
@@ -99,27 +102,60 @@ test('dos navegadores: crear sala con código, unirse, lobby, partida, órdenes 
   }
 
   // Ana da una orden de excavar con el ratón: aparece como tarea en su estado, y Beto nunca ve esa tarea.
-  // Un muro de tierra pegado a su base (la esquina sale al azar con la semilla de la partida).
-  // Se elige uno que se vea en pantalla: según la esquina, los del borde de la base pueden quedar fuera de la vista.
-  const found = await ana.evaluate(() => {
+  // Tierra junto a su base (la esquina sale al azar con la semilla de la partida), la más cercana que se vea en pantalla.
+  // Candidatos a dos alturas de la cara; luego se comprueba con el propio juego qué tile queda bajo el cursor (la tapa de
+  // un muro delantero bajado puede dejar el rayo en el suelo de detrás) y que no haya un Imp debajo, que se recogería.
+  // La cámara, al centro de la base: en la esquina de abajo, la roca del borde tapa los muros de ese lado y los otros
+  // quedan fuera de la vista si la cámara mira al Corazón.
+  await ana.evaluate(() => {
+    const g = dm();
+    const slot = g.sandbox.state.players.find((p) => p.id === g.me)!.slot;
+    const c = g.data.map.bases.find((b) => b.slot === slot)!.claimed;
+    g.camera = { ...g.camera, targetX: c.x + c.w / 2, targetZ: c.y + c.h / 2 };
+  });
+  await ana.waitForTimeout(300);
+  const candidates = await ana.evaluate(() => {
     const g = dm();
     const st = g.sandbox.state;
     const slot = st.players.find((p) => p.id === g.me)!.slot;
     const c = g.data.map.bases.find((b) => b.slot === slot)!.claimed;
     const earth = g.data.terrain.findIndex((t) => t.id === 'earth');
-    for (let y = c.y; y < c.y + c.h; y++) {
-      for (const x of [c.x - 1, c.x + c.w]) {
-        if (st.terrain[y * st.width + x] !== earth) continue;
-        const p = g.tileToScreen(x, y, 1);
-        if (p.x > 40 && p.y > 80 && p.x < innerWidth - 40 && p.y < innerHeight - 160)
-          return { wall: { x, y }, spot: p };
+    const out: Array<{ wall: { x: number; y: number }; spot: { x: number; y: number } }> = [];
+    // Tierra alrededor de la base, de cerca a lejos: en las esquinas pegadas al borde del mapa, la roca del borde
+    // tapa los muros de la base desde la cámara y hay que irse un poco más allá.
+    const ring: Array<[number, number]> = [];
+    for (let d = 1; d <= 4; d++)
+      for (let y = c.y - d; y < c.y + c.h + d; y++)
+        for (let x = c.x - d; x < c.x + c.w + d; x++) {
+          const edge =
+            y === c.y - d || y === c.y + c.h + d - 1 || x === c.x - d || x === c.x + c.w + d - 1;
+          if (edge && x >= 0 && y >= 0 && x < st.width) ring.push([x, y]);
+        }
+    for (const [x, y] of ring) {
+      if (st.terrain[y * st.width + x] !== earth) continue;
+      for (const h of [1, 0.7, 0.4]) {
+        const p = g.tileToScreen(x, y, h);
+        if (p.x <= 40 || p.y <= 80 || p.x >= innerWidth - 40 || p.y >= innerHeight - 160) continue;
+        if (document.elementFromPoint(p.x, p.y) !== g.renderer.canvas) continue;
+        out.push({ wall: { x, y }, spot: p });
       }
     }
-    return null;
+    return out;
   });
-  expect(found).not.toBeNull();
-  const spot = found!.spot;
-  await ana.mouse.move(spot.x, spot.y);
+  let spot: { x: number; y: number } | null = null;
+  for (const cand of candidates) {
+    await ana.mouse.move(cand.spot.x, cand.spot.y);
+    const ok = await ana.evaluate((w) => {
+      const g = dm();
+      return g.input.hover?.x === w.x && g.input.hover?.y === w.y && g.input.hoverUnit === null;
+    }, cand.wall);
+    if (ok) {
+      spot = cand.spot;
+      break;
+    }
+  }
+  expect(spot).not.toBeNull();
+  await ana.mouse.move(spot!.x, spot!.y);
   await ana.mouse.down();
   await ana.mouse.up();
   await expect

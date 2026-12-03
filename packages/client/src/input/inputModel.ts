@@ -73,6 +73,11 @@ export interface InputHost {
 
 export type ResultListener = (cmd: Command, result: CommandResult) => void;
 
+/** ¿Son la misma herramienta? (pulsar otra vez la elegida la suelta y vuelve a excavar). */
+export function sameTool(a: Tool, b: Tool): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 const TILE_TOOLS = new Set(['dig', 'claim', 'reinforce', 'cancelDig']);
 /** Herramientas que, con `tapDigsRock`, ceden el toque sobre roca excavable a excavar (no hacen nada útil en roca). */
 const ROCK_TAP_DIGS = new Set(['build', 'trap', 'claim', 'sell', 'upgradeTrap']);

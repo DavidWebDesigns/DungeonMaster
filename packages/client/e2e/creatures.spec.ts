@@ -318,6 +318,8 @@ test('una criatura en combate sale bloqueada en la lista y no se puede coger con
     dm().camera = { ...dm().camera, targetX: 6.5, targetZ: 6.5 };
   });
   await expect(page.locator('.creature').first()).toBeDisabled();
+  // En pausa, para que no se aleje andando entre medir dónde está y hacer clic.
+  await page.keyboard.press('p');
   const at = await page.evaluate(() => dm().creatureToScreen(dm().sandbox.state.creatures[0]!.id));
   await page.mouse.move(at!.x, at!.y);
   await page.mouse.click(at!.x, at!.y);
