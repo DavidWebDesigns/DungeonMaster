@@ -1,3 +1,5 @@
+import { MOBILE_LABEL, type MobileSetting } from './mobileMode';
+
 /**
  * Menú de ajustes dentro de la partida (Esc o el botón ⚙). Solo dibuja y avisa por callbacks: guardar, empezar otra
  * partida o volver al menú los hace quien lo abre (main.ts), nunca este componente.
@@ -14,6 +16,9 @@ export interface SettingsMenuProps {
   onNewGame(): void;
   onMainMenu(): void;
   onCancelConfirm(): void;
+  /** Modo teléfono (interfaz grande y controles táctiles, en horizontal). Sin él, no sale el botón. */
+  mobileSetting?: MobileSetting;
+  onToggleMobile?(): void;
 }
 
 export function SettingsMenu(p: SettingsMenuProps) {
@@ -54,6 +59,11 @@ export function SettingsMenu(p: SettingsMenuProps) {
           </button>
         )}
         {p.saveMessage && <div class="settings-msg">{p.saveMessage}</div>}
+        {p.mobileSetting && p.onToggleMobile && (
+          <button class="mobile-toggle" onClick={p.onToggleMobile}>
+            Modo teléfono: {MOBILE_LABEL[p.mobileSetting]}
+          </button>
+        )}
         <button class="newgame" onClick={p.onNewGame}>
           Nueva partida
         </button>

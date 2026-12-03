@@ -20,7 +20,9 @@ import {
 import {
   CAMERA_CONTROLS,
   applyRotateKey,
+  applyPinch,
   applyWheel,
+  panByPixels,
   panDirection,
   updateCamera,
 } from './cameraController';
@@ -281,5 +283,26 @@ describe('seguir a la criatura seleccionada', () => {
     // Sin tiempo no se mueve; un zoom fuera de los límites se recorta.
     expect(followCamera(cam, 0, 0, FOLLOW_ZOOM, 0)).toEqual(cam);
     expect(followCamera(cam, 20, 30, 0.01, 100).zoom).toBeCloseTo(ISO.minZoom, 5);
+  });
+});
+
+describe('cámara táctil', () => {
+  it.each([0, 1, 2, 3])('con rotación %i el suelo sigue a los dos dedos', (rotation) => {
+    const c = cam({ rotation, zoom: 8, aspect: 2 });
+    const H = 400;
+    const W = H * c.aspect;
+    const before = worldToScreen(c, 30, 0, 30);
+    const moved = panByPixels(c, 60, -40, H, map);
+    const after = worldToScreen(moved, 30, 0, 30);
+    // En píxeles: el punto se movió lo mismo que los dedos (y de pantalla hacia abajo).
+    expect(((after.nx - before.nx) * W) / 2).toBeCloseTo(60, 3);
+    expect((-(after.ny - before.ny) * H) / 2).toBeCloseTo(-40, 3);
+  });
+
+  it('separar los dedos acerca y juntarlos aleja', () => {
+    const c = cam({ zoom: 8 });
+    expect(applyPinch(c, 2).zoom).toBeLessThan(8);
+    expect(applyPinch(c, 0.5).zoom).toBeGreaterThan(8);
+    expect(applyPinch(c, 1)).toBe(c);
   });
 });

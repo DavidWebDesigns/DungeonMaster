@@ -5,6 +5,7 @@
 import type { CameraInput } from '../render/cameraController';
 import type { HoverUnit } from './inputModel';
 import { slotOfCode, type GroupSlot } from './controlGroups';
+import { TOUCH, TouchGestures, type TouchOut } from './touchGestures';
 
 /** Posición del puntero en la pantalla normalizada a [-1, 1] con y hacia arriba. */
 export function toNdc(
@@ -51,12 +52,18 @@ export interface DomHandlers {
   /** Mayús (o Ctrl) + 1…5: guardar el grupo seleccionado en ese hueco. */
   saveGroup?(slot: GroupSlot): void;
   wheel(deltaY: number): void;
+  /** Dos dedos: mover la cámara, en píxeles de pantalla. */
+  pan?(dx: number, dy: number): void;
+  /** Pellizco: `ratio` > 1 al separar los dedos (acercar). */
+  pinch?(ratio: number): void;
 }
 
 export class DomInput {
   private readonly held = new Set<string>();
   private mouse: { x: number; y: number } | null = null;
   private readonly abort = new AbortController();
+  private readonly touch = new TouchGestures();
+  private touchTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -69,9 +76,37 @@ export class DomInput {
       return h.pick(nx, ny);
     };
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), opts);
+    // Dedos: se traducen a clics, arrastres, clic derecho (mantener) y cámara (dos dedos); ver touchGestures.ts.
+    const run = (outs: TouchOut[]) => {
+      for (const o of outs) {
+        if (o.kind === 'pan') h.pan?.(o.dx, o.dy);
+        else if (o.kind === 'pinch') h.pinch?.(o.ratio);
+        else {
+          const r = canvas.getBoundingClientRect();
+          const n = toNdc(o.x, o.y, r);
+          const tile = h.pick(n.nx, n.ny);
+          const at = { x: o.x, y: o.y, ...n };
+          if (o.kind === 'move') h.move(tile, h.unitAt(n.nx, n.ny), at);
+          else if (o.kind === 'down') h.down(tile, o.button, false, h.unitAt(n.nx, n.ny), at);
+          else h.up(tile, o.button, at);
+        }
+      }
+    };
+    const isTouch = (e: PointerEvent) => e.pointerType === 'touch';
+    canvas.addEventListener(
+      'pointercancel',
+      (e) => {
+        if (isTouch(e)) run(this.touch.cancel(e.pointerId));
+      },
+      opts,
+    );
     canvas.addEventListener(
       'pointermove',
       (e) => {
+        if (isTouch(e)) {
+          run(this.touch.move(e.pointerId, e.clientX, e.clientY, e.timeStamp));
+          return;
+        }
         const r = canvas.getBoundingClientRect();
         this.mouse = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
         const n = toNdc(e.clientX, e.clientY, r);
@@ -81,7 +116,8 @@ export class DomInput {
     );
     canvas.addEventListener(
       'pointerleave',
-      () => {
+      (e) => {
+        if (isTouch(e)) return;
         this.mouse = null;
         h.move(null, null);
       },
@@ -90,6 +126,21 @@ export class DomInput {
     canvas.addEventListener(
       'pointerdown',
       (e) => {
+        if (isTouch(e)) {
+          try {
+            canvas.setPointerCapture(e.pointerId);
+          } catch {
+            // Puntero ya perdido (o sintético en las pruebas): se sigue sin capturarlo.
+          }
+          run(this.touch.down(e.pointerId, e.clientX, e.clientY, e.timeStamp));
+          // Mantener el dedo quieto: clic derecho cuando pase el tiempo, aunque no llegue ningún evento.
+          if (this.touchTimer) clearTimeout(this.touchTimer);
+          this.touchTimer = setTimeout(
+            () => run(this.touch.tick(performance.now())),
+            TOUCH.longPressMs + 20,
+          );
+          return;
+        }
         if (e.button !== 0 && e.button !== 2) return;
         canvas.setPointerCapture(e.pointerId);
         const n = toNdc(e.clientX, e.clientY, canvas.getBoundingClientRect());
@@ -104,6 +155,10 @@ export class DomInput {
     canvas.addEventListener(
       'pointerup',
       (e) => {
+        if (isTouch(e)) {
+          run(this.touch.up(e.pointerId, e.clientX, e.clientY, e.timeStamp));
+          return;
+        }
         const n = toNdc(e.clientX, e.clientY, canvas.getBoundingClientRect());
         h.up(tileAt(e), e.button, { x: e.clientX, y: e.clientY, ...n });
       },
@@ -143,6 +198,12 @@ export class DomInput {
     window.addEventListener('blur', () => this.held.clear(), opts);
   }
 
+  /** Botones en pantalla (modo teléfono): mantener o soltar una tecla como si se pulsara en el teclado. */
+  hold(key: string, on: boolean): void {
+    if (on) this.held.add(key);
+    else this.held.delete(key);
+  }
+
   /** Teclas pulsadas ahora (en minúscula las de un carácter). */
   heldKeys(): ReadonlySet<string> {
     return this.held;
@@ -161,6 +222,7 @@ export class DomInput {
   }
 
   dispose(): void {
+    if (this.touchTimer) clearTimeout(this.touchTimer);
     this.abort.abort();
   }
 }

@@ -2,6 +2,7 @@ import './ui/hud.css';
 import './online/online.css';
 import './menus/menus.css';
 import './ui/theme.css';
+import './ui/mobile.css';
 import { dataForMap, loadGameData } from './data/loadGameData';
 import { Game, type GameMenuActions } from './game';
 import { startOnline } from './online/app';
@@ -9,6 +10,11 @@ import { Sandbox } from './sandbox/sandbox';
 import { makeSave, readSave, sandboxFromSave, writeSave } from './sandbox/saveGame';
 import { mainMenuRequested, menusPreviewRequested } from './menus/flag';
 import { startMenus } from './menus/app';
+import { applyMobileMode, lockLandscapeOnFirstTouch } from './ui/mobileMode';
+
+// Modo teléfono (ajuste guardado o automático en pantallas táctiles pequeñas): interfaz grande y en horizontal.
+applyMobileMode();
+lockLandscapeOnFirstTouch();
 
 const app = document.getElementById('app');
 if (!app) throw new Error('Falta #app en index.html');

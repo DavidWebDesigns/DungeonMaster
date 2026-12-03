@@ -46,7 +46,21 @@ import { impActivityLabel } from './render/creatureStyle';
 import { minimapPixels, possessMarkerColor } from './ui/minimap';
 import { MinimapView } from './ui/minimapView';
 import { errorMessage } from './input/messages';
-import { applyRotateKey, applyWheel, updateCamera } from './render/cameraController';
+import {
+  applyPinch,
+  applyRotateKey,
+  applyWheel,
+  panByPixels,
+  updateCamera,
+} from './render/cameraController';
+import { buildMobilePad, type MobilePad } from './ui/mobilePad';
+import {
+  applyMobileMode,
+  nextMobileSetting,
+  readMobileSetting,
+  writeMobileSetting,
+  type MobileSetting,
+} from './ui/mobileMode';
 import {
   centerOn,
   centerOnAboveHud,
@@ -163,6 +177,9 @@ export class Game {
   readonly versus: boolean;
   /** Menú de ajustes (Esc o ⚙): abierto o no, confirmación pendiente y último aviso de guardado. */
   settingsOpen = false;
+  /** Modo teléfono (ajustes): automático, activado o desactivado. */
+  private mobileSetting: MobileSetting = readMobileSetting(safeStorage());
+  private readonly mobilePad: MobilePad;
   private settingsConfirm: 'newGame' | 'menu' | null = null;
   private saveMessage: string | null = null;
   /** Si la partida ya estaba en pausa al abrir el menú (al cerrarlo se deja como estaba). */
@@ -324,6 +341,18 @@ export class Game {
       },
       key: (k) => this.onKey(k),
       saveGroup: (slot) => this.saveGroup(slot),
+      // Dos dedos: arrastrar mueve la cámara (deja de seguir a quien se siguiera) y pellizcar acerca o aleja.
+      pan: (dx, dy) => {
+        if (this.possessing()) return;
+        if (this.selected) this.clearSelection();
+        this.camera = panByPixels(this.camera, dx, dy, canvas.clientHeight, map);
+      },
+      pinch: (ratio) => {
+        if (this.possessing()) return;
+        if (this.selected)
+          this.followZoom = applyPinch({ ...this.camera, zoom: this.followZoom }, ratio).zoom;
+        else this.camera = applyPinch(this.camera, ratio);
+      },
     });
 
     this.hudHost = document.createElement('div');
@@ -351,7 +380,15 @@ export class Game {
     this.ordersBar.className = 'ordersbar';
     this.ordersBar.style.display = 'none';
     host.appendChild(this.ordersBar);
-    window.addEventListener('resize', () => this.renderer.resize());
+    this.mobilePad = buildMobilePad(
+      host,
+      (k) => this.onKey(k),
+      (k, on) => this.dom.hold(k, on),
+    );
+    window.addEventListener('resize', () => {
+      applyMobileMode();
+      this.renderer.resize();
+    });
   }
 
   /**
@@ -377,6 +414,7 @@ export class Game {
       this.nowSeconds = nowMs / 1000;
       this.feel(this.sandbox.advance(dt), dt / 1000);
       const possessed = this.possessing();
+      this.mobilePad.setPossessing(!!possessed);
       if (possessed) this.updatePossession(dt / 1000);
       else {
         this.crosshair.style.display = 'none';
@@ -1264,6 +1302,14 @@ export class Game {
         local={local}
         saveMessage={this.saveMessage}
         confirming={this.settingsConfirm}
+        mobileSetting={this.mobileSetting}
+        onToggleMobile={() => {
+          this.mobileSetting = nextMobileSetting(this.mobileSetting);
+          writeMobileSetting(safeStorage(), this.mobileSetting);
+          applyMobileMode();
+          this.renderer.resize();
+          this.renderSettings();
+        }}
         onResume={() => this.closeSettings()}
         onSave={() => {
           this.saveMessage = this.menu.save?.() ?? null;
@@ -1311,4 +1357,13 @@ export interface GameMenuActions {
   save?: () => string;
   newGame?: () => void;
   mainMenu?: () => void;
+}
+
+/** localStorage, o null si el navegador no lo deja usar. */
+function safeStorage(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
 }

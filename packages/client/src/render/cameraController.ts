@@ -1,7 +1,7 @@
 /**
  * Convierte teclas, borde de pantalla y rueda en movimiento de cámara. Sin DOM: recibe un resumen de la entrada.
  */
-import { panCamera, rotateCamera, zoomCamera, type CameraState } from './cameraMath';
+import { ISO, panCamera, rotateCamera, zoomCamera, type CameraState } from './cameraMath';
 
 export interface CameraInput {
   /** Teclas de dirección pulsadas (WASD y flechas ya normalizadas). */
@@ -66,4 +66,28 @@ export function applyRotateKey(cam: CameraState, key: string): CameraState {
   if (key === 'z' || key === 'Z') return rotateCamera(cam, -1);
   if (key === 'x' || key === 'X') return rotateCamera(cam, 1);
   return cam;
+}
+
+/**
+ * Arrastre con dos dedos: el suelo sigue a los dedos. `dx`, `dy` en píxeles de pantalla (y hacia abajo) y `heightPx`
+ * el alto del lienzo. La vista es ortográfica: el alto de la pantalla son `2 × zoom` unidades, y en vertical el suelo
+ * se ve acortado por el seno de la elevación.
+ */
+export function panByPixels(
+  cam: CameraState,
+  dx: number,
+  dy: number,
+  heightPx: number,
+  map: { width: number; height: number },
+): CameraState {
+  if (heightPx <= 0 || (dx === 0 && dy === 0)) return cam;
+  const k = (cam.zoom * 2) / heightPx;
+  const sin = Math.sin((ISO.elevationDeg * Math.PI) / 180);
+  return panCamera(cam, -dx * k, (dy * k) / sin, map);
+}
+
+/** Pellizco: separar los dedos (`ratio` > 1) acerca. */
+export function applyPinch(cam: CameraState, ratio: number): CameraState {
+  if (!(ratio > 0) || ratio === 1) return cam;
+  return zoomCamera(cam, 1 / ratio);
 }
