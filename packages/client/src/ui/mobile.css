@@ -281,15 +281,15 @@ html.mobile .online button {
   html.mobile.rotate-dismissed .rotate-hint {
     display: none;
   }
-  /* Discreto, para no cambiar el aviso: un enlace con borde fino debajo del texto. */
+  /* Rojo con borde dorado, más pequeño que el texto del aviso. */
   html.mobile .rotate-hint .rotate-continue {
-    min-height: 32px;
-    padding: 4px 14px;
-    border: 1px solid rgba(239, 227, 207, 0.35);
-    border-radius: 4px;
-    background: transparent;
-    color: rgba(239, 227, 207, 0.75);
-    font: 400 14px var(--dm-serif, serif);
+    min-height: 38px;
+    padding: 0 20px;
+    border: 2px solid var(--dm-gold, #c9a15a);
+    border-radius: 6px;
+    background: #7a1c14;
+    color: #fff4dc;
+    font: 700 16px var(--dm-serif, serif);
     cursor: pointer;
   }
   html.mobile .rotate-hint .icon {
