@@ -61,6 +61,7 @@ import {
   writeMobileSetting,
   type MobileSetting,
 } from './ui/mobileMode';
+import { fullscreenSupported, isFullscreen, toggleFullscreen } from './ui/fullscreen';
 import {
   centerOn,
   centerOnAboveHud,
@@ -402,6 +403,13 @@ export class Game {
       applyMobileMode();
       this.renderer.resize();
     });
+    // Entrar o salir de pantalla completa (con el botón de los ajustes, Esc o el gesto del sistema): el botón dice
+    // cómo quedó.
+    for (const type of ['fullscreenchange', 'webkitfullscreenchange'])
+      document.addEventListener(type, () => {
+        this.renderer.resize();
+        if (this.settingsOpen) this.renderSettings();
+      });
   }
 
   /**
@@ -1346,6 +1354,11 @@ export class Game {
           applyMobileMode();
           this.renderer.resize();
           this.renderSettings();
+        }}
+        fullscreen={fullscreenSupported(document) ? isFullscreen(document) : undefined}
+        onToggleFullscreen={() => {
+          // El texto se rehace con el evento `fullscreenchange` (también si se sale con Esc o el gesto del sistema).
+          void toggleFullscreen(document);
         }}
         onResume={() => this.closeSettings()}
         onSave={() => {

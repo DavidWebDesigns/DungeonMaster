@@ -19,6 +19,9 @@ export interface SettingsMenuProps {
   /** Modo teléfono (interfaz grande y controles táctiles, en horizontal). Sin él, no sale el botón. */
   mobileSetting?: MobileSetting;
   onToggleMobile?(): void;
+  /** Pantalla completa ahora (esconde el navegador). Sin ella (el navegador no lo deja), no sale el botón. */
+  fullscreen?: boolean;
+  onToggleFullscreen?(): void;
 }
 
 export function SettingsMenu(p: SettingsMenuProps) {
@@ -62,6 +65,11 @@ export function SettingsMenu(p: SettingsMenuProps) {
         {p.mobileSetting && p.onToggleMobile && (
           <button class="mobile-toggle" onClick={p.onToggleMobile}>
             Modo teléfono: {MOBILE_LABEL[p.mobileSetting]}
+          </button>
+        )}
+        {p.fullscreen !== undefined && p.onToggleFullscreen && (
+          <button class="fullscreen-toggle" onClick={p.onToggleFullscreen}>
+            Pantalla completa: {p.fullscreen ? 'Activada' : 'Desactivada'}
           </button>
         )}
         <button class="newgame" onClick={p.onNewGame}>

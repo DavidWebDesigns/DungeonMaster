@@ -308,3 +308,18 @@ test('teléfono en vertical: el aviso de girar tiene un botón Continuar que lo 
   await page.locator('.rotate-continue').click();
   await expect(page.locator('.rotate-hint')).toBeHidden();
 });
+
+test('ajustes: pantalla completa se activa y, al desactivarla, sale', async ({ page }) => {
+  await page.goto('/?mode=solo');
+  await page.waitForFunction(() => (window as unknown as { __dm?: unknown }).__dm !== undefined);
+  await page.locator('canvas').first().focus();
+  await page.keyboard.press('Escape');
+  const toggle = page.locator('.settingsmenu .fullscreen-toggle');
+  await expect(toggle).toHaveText('Pantalla completa: Desactivada');
+  await toggle.click();
+  await expect(toggle).toHaveText('Pantalla completa: Activada');
+  expect(await page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await toggle.click();
+  await expect(toggle).toHaveText('Pantalla completa: Desactivada');
+  expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+});
