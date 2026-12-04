@@ -2,6 +2,19 @@
   "version": 1,
   "models": {
     "room_portal": { "file": "models/rooms/room_portal.glb" },
+    "room_heart": { "file": "models/rooms/room_heart.glb" },
+    "room_lair": { "file": "models/rooms/room_lair.glb" },
+    "room_hatchery": { "file": "models/rooms/room_hatchery.glb" },
+    "room_treasury": { "file": "models/rooms/room_treasury.glb" },
+    "room_training": { "file": "models/rooms/room_training.glb" },
+    "room_library": { "file": "models/rooms/room_library.glb" },
+    "room_torture": { "file": "models/rooms/room_torture.glb" },
+    "room_workshop": { "file": "models/rooms/room_workshop.glb" },
+    "room_graveyard": { "file": "models/rooms/room_graveyard.glb" },
+    "room_temple": { "file": "models/rooms/room_temple.glb" },
+    "room_casino": { "file": "models/rooms/room_casino.glb" },
+    "room_combat_pit": { "file": "models/rooms/room_combat_pit.glb" },
+    "room_prison": { "file": "models/rooms/room_prison.glb" },
     "creature_imp": { "file": "models/creatures/creature_imp.glb" }
   }
 }

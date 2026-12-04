@@ -27,7 +27,7 @@ import {
 } from '@dm/shared';
 import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
-import { brazierSpots, roomLook, treasuryFill } from './roomProps';
+import { brazierSpots, kitVariantFor, roomLook, treasuryFill } from './roomProps';
 import { RoomModels } from './roomModels';
 import { ROOM_HEIGHT } from './tileStyle';
 import { IMP_HEIGHT, IMP_RADIUS, UNIT_SCALE as S, WALL_GROWTH } from './scale';
@@ -199,7 +199,14 @@ export class EntitiesView {
   private spinning: Mesh[] = [];
   /** Llamas de los braseros: titilan cada una a su ritmo. */
   private flickering: Mesh[] = [];
-  private treasuryBlocks: Array<{ mesh: Mesh; tile: number; roomId: number; girth?: number }> = [];
+  private treasuryBlocks: Array<{
+    mesh: Mesh;
+    tile: number;
+    roomId: number;
+    girth?: number;
+    /** Origen en la base del montón (kit de Blender), no en su centro. */
+    base?: boolean;
+  }> = [];
   private readonly goldMat: StandardMaterial;
 
   /** Modelos .glb de las salas (Blender); al llegar uno, se rehacen las salas. */
@@ -483,7 +490,8 @@ export class EntitiesView {
       const h = Math.max(0.1, fill * 0.55);
       const w = b.girth * (0.3 + 0.7 * Math.sqrt(fill));
       b.mesh.scaling.set(w, h / 0.5, w);
-      b.mesh.position.y = 0.16 + h / 2;
+      // Los montones del kit de Blender tienen el origen en su base: basta con escalarlos.
+      if (!b.base) b.mesh.position.y = 0.16 + h / 2;
     }
   }
 
@@ -1152,6 +1160,18 @@ export class EntitiesView {
     };
 
     const first = this.props.length;
+    // Kit de muebles de Blender (si ya cargó): un mueble por tile y, en el Corazón, la pieza central.
+    const def = data.rooms.find((r) => r.id === room.type);
+    const kit = room.type === 'portal' ? null : this.roomModels.kit(def?.modelId ?? '');
+    if (kit && def) {
+      const look = def.buildable ? roomLook(room.tiles.length, def.maxTiles ?? 10) : null;
+      this.buildKitProps(state, room, def.modelId, kit, look, cx, cz);
+      const braziers = this.props.length;
+      this.addBraziers(state, room);
+      if (look) this.applyLevelLook(braziers, look);
+      this.mergeStaticProps(first);
+      return;
+    }
     switch (room.type) {
       case 'heart': {
         // Gema facetada que late, sobre un pedestal de piedra de seis lados con cuatro garras de hueso que la sujetan.
@@ -1771,9 +1791,52 @@ export class EntitiesView {
     }
     this.addBraziers(state, room);
     // La sala crece con su nivel (su número de tiles): accesorios más grandes.
-    const def = data.rooms.find((r) => r.id === room.type);
     if (def?.buildable) this.applyLevelLook(first, roomLook(room.tiles.length, def.maxTiles ?? 10));
     this.mergeStaticProps(first);
+  }
+
+  /**
+   * Muebles de un kit de Blender: la pieza central (si la hay) y un mueble por tile, en variantes que se alternan en
+   * damero. Crecen con el nivel de la sala (la Tesorería solo engorda: su oro ya sube y baja). Las piezas fijas van a
+   * `props` (se juntan por material); las animadas, a su lista.
+   */
+  private buildKitProps(
+    state: MatchState,
+    room: Room,
+    modelId: string,
+    kit: { tiles: readonly string[]; center: boolean },
+    look: ReturnType<typeof roomLook> | null,
+    cx: number,
+    cz: number,
+  ): void {
+    const place = (piece: string, x: number, z: number, tag: string, tile: number) => {
+      const p = this.roomModels.instantiatePiece(modelId, piece, `kit${room.id}_${tag}`);
+      if (!p) return;
+      p.root.position.set(x, ROOM_HEIGHT, z);
+      if (look)
+        p.root.scaling.set(look.girth, room.type === 'treasury' ? 1 : look.height, look.girth);
+      p.root.computeWorldMatrix(true);
+      for (const m of p.root.getChildMeshes(false)) m.computeWorldMatrix(true);
+      this.modelRoots.push(p.root);
+      this.props.push(...p.still);
+      for (const a of p.animated) {
+        const mesh = a.mesh as Mesh;
+        if (a.kind === 'flame') this.flickering.push(mesh);
+        else if (a.kind === 'pulse') this.pulsing.push(mesh);
+        else if (a.kind === 'spin') this.spinning.push(mesh);
+        else this.treasuryBlocks.push({ mesh, tile, roomId: room.id, base: true });
+      }
+    };
+    if (kit.center) place('center', cx, cz, 'c', room.tiles[0] ?? 0);
+    if (kit.tiles.length > 0)
+      for (const t of room.tiles)
+        place(
+          kitVariantFor(t, state.width, kit.tiles),
+          (t % state.width) + 0.5,
+          Math.floor(t / state.width) + 0.5,
+          String(t),
+          t,
+        );
   }
 
   /** Braseros de hierro con fuego en las esquinas de la sala (ver `brazierSpots`). */

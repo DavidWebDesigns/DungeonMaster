@@ -32,6 +32,31 @@ export function roomLook(level: number, maxLevel = 10): RoomLook {
   return { level: lv, tier, girth: 1 + 0.2 * p, height: 1 + 0.35 * p };
 }
 
+/** Piezas animadas de un kit de muebles de Blender: la llama titila, la gema late, la ruleta gira, el oro sube y baja. */
+export type AnimatedKind = 'flame' | 'pulse' | 'spin' | 'gold';
+
+/** Clase de animación de una malla de un kit por su nombre (`Flame`, `Pulse.001`…), o null si es fija. */
+export function animatedKind(meshName: string): AnimatedKind | null {
+  for (const [prefix, kind] of [
+    ['Flame', 'flame'],
+    ['Pulse', 'pulse'],
+    ['Spin', 'spin'],
+    ['Gold', 'gold'],
+  ] as const)
+    if (meshName.startsWith(prefix)) return kind;
+  return null;
+}
+
+/**
+ * Variante de mueble para un tile (`variants` = `tile_a`, `tile_b`…): se alternan en damero, para que una sala de
+ * muchos tiles no repita el mismo mueble en fila. Pura y probada.
+ */
+export function kitVariantFor(tile: number, width: number, variants: readonly string[]): string {
+  const x = tile % width;
+  const z = Math.floor(tile / width);
+  return variants[(x + z) % variants.length] ?? variants[0] ?? '';
+}
+
 /** Un brasero en la esquina exterior de una sala: el tile y hacia dónde se aparta del centro del tile (−1 o 1). */
 export interface BrazierSpot {
   tile: number;

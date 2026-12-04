@@ -1,6 +1,6 @@
 /**
  * Guarda de los modelos 3D: el manifiesto es válido, cada modelo que declara existe en disco y se usa en los datos.
- * Los primeros son el Portal (`room_portal`) y el Imp (`creature_imp`), hechos en Blender; lo demás sigue con piezas
+ * Los primeros son las salas (`room_*`) y el Imp (`creature_imp`), hechos en Blender; lo demás sigue con piezas
  * hechas en código.
  */
 import { existsSync, readFileSync } from 'node:fs';

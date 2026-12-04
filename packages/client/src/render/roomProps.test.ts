@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brazierSpots, MAX_BRAZIERS, roomLook } from './roomProps';
+import { animatedKind, brazierSpots, kitVariantFor, MAX_BRAZIERS, roomLook } from './roomProps';
 
 describe('roomLook: la sala cambia de tamaño y forma con el nivel', () => {
   it('el nivel 1 es el aspecto de siempre', () => {
@@ -53,5 +53,32 @@ describe('braseros de las salas', () => {
     expect(brazierSpots('library', many, 10).length).toBeLessThanOrEqual(MAX_BRAZIERS);
     expect(brazierSpots('lair', [11, 12, 21], 10)).toEqual([]);
     expect(brazierSpots('heart', square, 10)).toEqual([]);
+  });
+});
+
+describe('kits de muebles de Blender', () => {
+  it('las mallas animadas se reconocen por el prefijo de su nombre', () => {
+    expect(animatedKind('Flame')).toBe('flame');
+    expect(animatedKind('Flame.002')).toBe('flame');
+    expect(animatedKind('Pulse_gem')).toBe('pulse');
+    expect(animatedKind('Spin.001')).toBe('spin');
+    expect(animatedKind('Gold')).toBe('gold');
+    expect(animatedKind('Bed_frame')).toBeNull();
+    expect(animatedKind('Table')).toBeNull();
+  });
+
+  it('las variantes se alternan en damero y nunca quedan dos iguales lado a lado', () => {
+    const v = ['tile_a', 'tile_b'];
+    const w = 10;
+    for (const t of [11, 12, 13, 22, 23, 34]) {
+      const here = kitVariantFor(t, w, v);
+      expect(kitVariantFor(t + 1, w, v)).not.toBe(here);
+      expect(kitVariantFor(t + w, w, v)).not.toBe(here);
+    }
+  });
+
+  it('con una sola variante, todos los tiles la usan', () => {
+    expect(kitVariantFor(5, 10, ['tile_a'])).toBe('tile_a');
+    expect(kitVariantFor(16, 10, ['tile_a'])).toBe('tile_a');
   });
 });
