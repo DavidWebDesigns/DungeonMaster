@@ -278,6 +278,20 @@ html.mobile .online button {
     font: 600 20px var(--dm-serif, serif);
     text-align: center;
   }
+  html.mobile.rotate-dismissed .rotate-hint {
+    display: none;
+  }
+  /* Discreto, para no cambiar el aviso: un enlace con borde fino debajo del texto. */
+  html.mobile .rotate-hint .rotate-continue {
+    min-height: 32px;
+    padding: 4px 14px;
+    border: 1px solid rgba(239, 227, 207, 0.35);
+    border-radius: 4px;
+    background: transparent;
+    color: rgba(239, 227, 207, 0.75);
+    font: 400 14px var(--dm-serif, serif);
+    cursor: pointer;
+  }
   html.mobile .rotate-hint .icon {
     font-size: 64px;
     animation: dm-rotate-hint 1.6s ease-in-out infinite;

@@ -97,6 +97,8 @@ import { NoticeLog } from './ui/notices';
 const CREATURE_PICK_RADIUS = 0.09;
 /** Clave del almacenamiento local donde se recuerda si el sonido está silenciado. */
 const MUTE_KEY = 'dm.muted';
+/** Lo más que cuenta un cuadro (ms): lo mismo que la simulación se pone al día de golpe (10 ticks). */
+const MAX_FRAME_MS = 1000;
 
 export class Game {
   /** La fuente del estado: el sandbox local o la conexión con el servidor. */
@@ -420,7 +422,11 @@ export class Game {
     this.running = true;
     const frame = (nowMs: number) => {
       if (!this.running) return;
-      const dt = this.lastMs === 0 ? 0 : nowMs - this.lastMs;
+      // El siguiente cuadro se pide antes de nada: si este falla, el juego no se queda congelado.
+      requestAnimationFrame(frame);
+      // Al volver de otra app (o de otra pestaña) pasan minutos entre cuadros: se cuenta como un cuadro largo, no como
+      // todo ese tiempo de golpe (la cámara, las partículas y los efectos se dispararían).
+      const dt = this.lastMs === 0 ? 0 : Math.min(MAX_FRAME_MS, nowMs - this.lastMs);
       this.lastMs = nowMs;
       this.nowSeconds = nowMs / 1000;
       this.feel(this.sandbox.advance(dt), dt / 1000);
@@ -458,7 +464,6 @@ export class Game {
       this.updateBuildTag();
       this.updateGroup();
       this.countFps(nowMs);
-      requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
   }

@@ -276,3 +276,35 @@ test('el Corazón muestra su barra de vida cuando recibe daño (y no antes)', as
   expect(await barOf()).toBe(true);
   await page.screenshot({ path: 'test-results/heartbar.png' });
 });
+
+test('guardado automático: al recargar, la partida sigue donde estaba', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/?mode=pve&rivals=1&map=map-4p-small');
+  await page.waitForFunction(() => (window as unknown as { __dm?: unknown }).__dm !== undefined);
+  await expect.poll(() => page.evaluate(() => location.search)).toBe('?mode=load');
+  type G = { __dm: { fastForward(s: number): void; sandbox: { state: { tick: number } } } };
+  const before = await page.evaluate(() => {
+    const g = (window as unknown as G).__dm;
+    g.fastForward(20);
+    return g.sandbox.state.tick;
+  });
+  await page.reload();
+  await page.waitForFunction(() => (window as unknown as { __dm?: unknown }).__dm !== undefined);
+  const after = await page.evaluate(() => (window as unknown as G).__dm.sandbox.state.tick);
+  expect(after).toBeGreaterThanOrEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('teléfono en vertical: el aviso de girar tiene un botón Continuar que lo cierra', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/?mode=solo');
+  await page.evaluate(() => localStorage.setItem('dm.mobileMode', 'on'));
+  await page.reload();
+  await page.waitForFunction(() => (window as unknown as { __dm?: unknown }).__dm !== undefined);
+  await expect(page.locator('.rotate-hint')).toBeVisible();
+  await page.locator('.rotate-continue').click();
+  await expect(page.locator('.rotate-hint')).toBeHidden();
+});
