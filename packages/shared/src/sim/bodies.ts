@@ -34,9 +34,37 @@ const roomTilesOf = (state: MatchState, owner: PlayerId, type: string): number[]
 const hasRoom = (state: MatchState, owner: PlayerId, type: string): boolean =>
   state.rooms.some((r) => r.owner === owner && r.type === type);
 
-/** Para el jugador, ¿a dónde se lleva esta criatura derrotada? La Guarida si es suya; la Cámara de tortura si es enemiga. */
-export function rescueRoomType(c: Pick<Creature, 'owner'>, player: PlayerId): string {
-  return c.owner === player ? 'lair' : 'tortureChamber';
+/** Tipo de la sala del captor donde está la prisionera ('prison' o 'tortureChamber'); undefined si ya no está en una. */
+export function jailOf(state: MatchState, c: Creature): string | undefined {
+  if (c.prisonerOf === 0) return undefined;
+  const tile = Math.floor(c.y) * state.width + Math.floor(c.x);
+  const room = state.rooms.find((r) => r.id === state.roomAt[tile] && r.owner === c.prisonerOf);
+  return room && (room.type === 'prison' || room.type === 'tortureChamber') ? room.type : undefined;
+}
+
+/** Celdas libres en las Prisiones del jugador (`prisonersPerTile` por tile, menos las presas que ya hay). */
+export function prisonFreeCells(state: MatchState, rules: Rules, owner: PlayerId): number {
+  const perTile = rules.roomDefs['prison']?.prisonersPerTile ?? 0;
+  const cells = roomTilesOf(state, owner, 'prison').length * perTile;
+  if (cells === 0) return 0;
+  let used = 0;
+  for (const c of state.creatures)
+    if (c.prisonerOf === owner && jailOf(state, c) === 'prison') used++;
+  return Math.max(0, Math.floor(cells - used));
+}
+
+/**
+ * Para el jugador, ¿a dónde se lleva esta criatura derrotada? La Guarida si es suya; si es enemiga, la Prisión mientras
+ * le queden celdas libres y, si no, la Cámara de tortura.
+ */
+export function rescueRoomType(
+  state: MatchState,
+  rules: Rules,
+  c: Pick<Creature, 'owner'>,
+  player: PlayerId,
+): string {
+  if (c.owner === player) return 'lair';
+  return prisonFreeCells(state, rules, player) > 0 ? 'prison' : 'tortureChamber';
 }
 
 /** Deja de estar en brazos: el cuerpo queda donde está. */
@@ -111,7 +139,7 @@ export function dieDowned(
   rules: Rules,
   c: Creature,
   events: SimEvent[],
-  cause: 'combat' | 'spell' | 'tortured' | 'lava',
+  cause: 'combat' | 'spell' | 'tortured' | 'lava' | 'starvation',
 ): void {
   // Si un Imp la llevaba en brazos, lo deja libre.
   if (c.carriedBy) {
@@ -159,12 +187,15 @@ export function dieDowned(
 }
 
 /** Las tareas de Imp que ya no tienen sentido (el cuerpo ya no está disponible o no hay a dónde llevarlo) las limpia `isTaskValid`. */
-export function isBodyTaskValid(state: MatchState, task: Task): boolean {
+export function isBodyTaskValid(state: MatchState, rules: Rules, task: Task): boolean {
   if (task.kind === 'rescue') {
     const c = state.creatures.find((k) => k.id === task.bodyId);
     if (!c || c.downedUntil <= 0 || state.tick >= c.downedUntil || c.prisonerOf !== 0) return false;
     if (c.carriedBy !== 0 && c.carriedBy !== task.reservedBy) return false;
-    return hasRoom(state, task.owner, rescueRoomType(c, task.owner));
+    // Ya en brazos hacia la Prisión, sigue valiendo aunque la última celda la ocupe otra.
+    if (c.carriedBy !== 0 && c.owner !== task.owner && hasRoom(state, task.owner, 'prison'))
+      return true;
+    return hasRoom(state, task.owner, rescueRoomType(state, rules, c, task.owner));
   }
   const b = state.corpses.find((k) => k.id === task.bodyId);
   if (!b || b.buriedIn !== 0) return false;
@@ -200,7 +231,8 @@ export function scanBodyTasks(state: MatchState, rules: Rules): void {
       });
     };
     for (const c of bodies) {
-      if (!hasRoom(state, p.id, rescueRoomType(c, p.id)) || exists('rescue', c.id)) continue;
+      if (!hasRoom(state, p.id, rescueRoomType(state, rules, c, p.id)) || exists('rescue', c.id))
+        continue;
       // Las propias siempre se conocen; las ajenas solo si se ven.
       const tile = Math.floor(c.y) * state.width + Math.floor(c.x);
       if (c.owner !== p.id && !isVisible(state, rules, p.id, tile)) continue;
@@ -216,16 +248,20 @@ export function scanBodyTasks(state: MatchState, rules: Rules): void {
 }
 
 /** Los tiles a los que un Imp debe llevar lo que carga (vacío si ya no hay destino). */
-export function carryDestination(state: MatchState, imp: Imp): Set<number> {
+export function carryDestination(state: MatchState, rules: Rules, imp: Imp): Set<number> {
   if (imp.carryKind === 'corpse') return new Set(roomTilesOf(state, imp.owner, 'graveyard'));
   const c = state.creatures.find((k) => k.id === imp.carryId);
   if (!c) return new Set();
-  return new Set(roomTilesOf(state, imp.owner, rescueRoomType(c, imp.owner)));
+  const tiles = roomTilesOf(state, imp.owner, rescueRoomType(state, rules, c, imp.owner));
+  // Enemiga sin celda libre ni Cámara de tortura: a la Prisión de todos modos (cabe apretada).
+  if (tiles.length === 0 && c.owner !== imp.owner)
+    return new Set(roomTilesOf(state, imp.owner, 'prison'));
+  return new Set(tiles);
 }
 
 /** El Imp llega al cuerpo: lo coge en brazos. Devuelve false si ya no se puede (otro se lo llevó, murió...). */
-export function pickUpBody(state: MatchState, imp: Imp, task: Task): boolean {
-  if (!isBodyTaskValid(state, task)) return false;
+export function pickUpBody(state: MatchState, rules: Rules, imp: Imp, task: Task): boolean {
+  if (!isBodyTaskValid(state, rules, task)) return false;
   if (task.kind === 'rescue') {
     const c = state.creatures.find((k) => k.id === task.bodyId) as Creature;
     c.carriedBy = imp.id;
@@ -316,9 +352,9 @@ export function deliverBody(
     events.push({ type: 'creatureRescued', playerId: c.owner, creatureId: c.id, x: c.x, y: c.y });
     return true;
   }
-  // Enemiga en la Cámara de tortura: queda prisionera hasta que se decida su suerte (tickPrisoners).
-  if (room.type !== 'tortureChamber') return false;
-  const seconds = rules.roomDefs['tortureChamber']?.prisonSeconds ?? 0;
+  // Enemiga en la Cámara de tortura o en la Prisión: queda prisionera hasta que se decida su suerte (tickPrisoners).
+  if (room.type !== 'tortureChamber' && room.type !== 'prison') return false;
+  const seconds = rules.roomDefs[room.type]?.prisonSeconds ?? 0;
   c.prisonerOf = imp.owner;
   c.downedUntil = state.tick + Math.max(1, secondsToTicks(rules, seconds));
   events.push({
@@ -335,15 +371,83 @@ export function deliverBody(
 
 /**
  * Cada tick, antes de las muertes: las prisioneras que cumplieron su tiempo en la Cámara de tortura se convierten en
- * aliadas (con `convertChance`, si su captor tiene sitio) o mueren dando oro y dejando su cadáver.
+ * aliadas (con `convertChance`, si su captor tiene sitio) o mueren dando oro y dejando su cadáver; las de la Prisión
+ * mueren de hambre y se levantan como Esqueleto del captor. Si el captor pierde la sala donde estaba, la prisionera
+ * vuelve a estar derrotada y suelta (alguien puede llevársela o muere al acabar el tiempo).
  */
 export function tickPrisoners(state: MatchState, rules: Rules, events: SimEvent[]): void {
   for (const c of state.creatures.slice()) {
-    if (c.prisonerOf === 0 || state.tick < c.downedUntil) continue;
+    if (c.prisonerOf === 0) continue;
+    const jail = jailOf(state, c);
+    if (!jail) {
+      c.prisonerOf = 0;
+      c.downedUntil =
+        state.tick + Math.max(1, secondsToTicks(rules, rules.data.global.downed.seconds));
+      continue;
+    }
+    if (state.tick < c.downedUntil) continue;
     const captor = state.players.find((p) => p.id === c.prisonerOf);
     c.prisonerOf = 0;
     if (!captor || captor.eliminated) continue; // sin captor, sigue su suerte de derrotada (muere en processDeaths)
-    resolvePrisoner(state, rules, c, captor.id, events);
+    if (jail === 'prison') starveInPrison(state, rules, c, captor.id, events);
+    else resolvePrisoner(state, rules, c, captor.id, events);
+  }
+}
+
+/** Muere de hambre en la Prisión: si deja cadáver y el captor tiene sitio, se levanta al momento como su Esqueleto. */
+function starveInPrison(
+  state: MatchState,
+  rules: Rules,
+  c: Creature,
+  captorId: PlayerId,
+  events: SimEvent[],
+): void {
+  const corpseId = state.nextCorpseId;
+  const tile = Math.floor(c.y) * state.width + Math.floor(c.x);
+  dieDowned(state, rules, c, events, 'starvation');
+  const corpse = state.corpses.find((b) => b.id === corpseId);
+  if (!corpse || !hasPopulationRoom(state, rules, captorId)) return; // sin sitio: queda el cadáver
+  state.corpses = state.corpses.filter((b) => b.id !== corpseId);
+  raiseSkeleton(state, rules, captorId, tile, events);
+}
+
+/** Se levanta un Esqueleto del jugador; cada `summonEveryRisen`, el Cementerio invoca además su criatura (Vampiro). */
+function raiseSkeleton(
+  state: MatchState,
+  rules: Rules,
+  owner: PlayerId,
+  tile: number,
+  events: SimEvent[],
+): void {
+  const player = state.players.find((p) => p.id === owner);
+  if (!player) return;
+  const skeleton = newCreature(state, rules, owner, 'skeleton', tile);
+  state.creatures.push(skeleton);
+  events.push({
+    type: 'skeletonRose',
+    playerId: owner,
+    creatureId: skeleton.id,
+    x: skeleton.x,
+    y: skeleton.y,
+  });
+  player.skeletonsRaised++;
+  const g = rules.roomDefs['graveyard'];
+  if (
+    g?.summonEveryRisen &&
+    g.summonCreature &&
+    player.skeletonsRaised % g.summonEveryRisen === 0 &&
+    hasRoom(state, owner, 'graveyard') &&
+    hasPopulationRoom(state, rules, owner)
+  ) {
+    const summoned = newCreature(state, rules, owner, g.summonCreature, tile);
+    state.creatures.push(summoned);
+    events.push({
+      type: 'creatureSummoned',
+      playerId: owner,
+      creatureId: summoned.id,
+      x: summoned.x,
+      y: summoned.y,
+    });
   }
 }
 
@@ -424,34 +528,7 @@ export function tickCorpses(state: MatchState, rules: Rules, events: SimEvent[])
         if (!player || player.eliminated) continue; // se pierde con su dueño
         if (hasPopulationRoom(state, rules, room.owner)) {
           const tile = Math.floor(b.y) * state.width + Math.floor(b.x);
-          const skeleton = newCreature(state, rules, room.owner, 'skeleton', tile);
-          state.creatures.push(skeleton);
-          events.push({
-            type: 'skeletonRose',
-            playerId: room.owner,
-            creatureId: skeleton.id,
-            x: skeleton.x,
-            y: skeleton.y,
-          });
-          // Cada `summonEveryRisen` Esqueletos, el Cementerio invoca además un Vampiro.
-          player.skeletonsRaised++;
-          const g = rules.roomDefs['graveyard'];
-          if (
-            g?.summonEveryRisen &&
-            g.summonCreature &&
-            player.skeletonsRaised % g.summonEveryRisen === 0 &&
-            hasPopulationRoom(state, rules, room.owner)
-          ) {
-            const summoned = newCreature(state, rules, room.owner, g.summonCreature, tile);
-            state.creatures.push(summoned);
-            events.push({
-              type: 'creatureSummoned',
-              playerId: room.owner,
-              creatureId: summoned.id,
-              x: summoned.x,
-              y: summoned.y,
-            });
-          }
+          raiseSkeleton(state, rules, room.owner, tile, events);
           continue; // el cadáver desaparece: ya es Esqueleto
         }
         b.riseAt = state.tick + 10; // sin sitio en la mazmorra: espera

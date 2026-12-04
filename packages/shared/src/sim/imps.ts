@@ -435,7 +435,7 @@ function computePath(state: MatchState, rules: Rules, imp: Imp): boolean {
 
   if (imp.goal === 'carry') {
     // Lleva un cuerpo: a la Guarida, la Cámara de tortura o el Cementerio, según de quién y de qué sea.
-    const dest = carryDestination(state, imp);
+    const dest = carryDestination(state, rules, imp);
     if (dest.size === 0) return false;
     isGoal = (i) => dest.has(i);
   } else if (imp.goal === 'loaf') {
@@ -596,7 +596,7 @@ function work(state: MatchState, rules: Rules, imp: Imp, task: Task, events: Sim
 
   if (task.kind === 'rescue' || task.kind === 'bury') {
     // Llegó al cuerpo: lo coge en brazos y lo lleva a donde toca (la tarea sigue reservada hasta entregarlo).
-    if (pickUpBody(state, imp, task)) {
+    if (pickUpBody(state, rules, imp, task)) {
       imp.goal = 'carry';
       imp.mode = 'needPath';
       imp.path = [];

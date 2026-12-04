@@ -1,12 +1,13 @@
 /**
  * Guarda de los modelos 3D: el manifiesto es válido, cada modelo que declara existe en disco y se usa en los datos.
- * Todavía no hay .glb reales (el cliente usa placeholders), así que hoy el manifiesto está vacío y esto solo vigila el futuro.
+ * El primero es el Portal (`room_portal`, hecho en Blender); lo demás sigue con piezas hechas en código.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AssetManifest } from '@dm/shared';
 import { loadGameData } from './data/loadGameData';
+import { ROOM_MODEL_URLS } from './render/roomModels';
 
 const root = resolve(__dirname, '../../../assets');
 const manifest = AssetManifest.parse(
@@ -30,6 +31,16 @@ describe('assetManifest.json', () => {
     ]);
     const orphans = Object.keys(manifest.models).filter((id) => !used.has(id));
     expect(orphans).toEqual([]);
+  });
+
+  it('cada modelo de sala que carga el cliente está en el manifiesto y es de una sala', () => {
+    for (const id of Object.keys(ROOM_MODEL_URLS)) {
+      expect(manifest.models[id], id).toBeDefined();
+      expect(
+        data.rooms.some((r) => r.modelId === id),
+        id,
+      ).toBe(true);
+    }
   });
 
   it('rechaza una ruta que no sea un .glb de models/', () => {

@@ -242,7 +242,7 @@ test('el HUD muestra oro, maná y salas, y sus botones eligen la herramienta', a
   await expect(page.locator('.bar.mana')).toContainText('Maná');
   await expect(page.locator('.chip').first()).toContainText('Imps 4/15');
   await openMenu(page, 'rooms');
-  await expect(page.locator('.panel.rooms .btn')).toHaveCount(10);
+  await expect(page.locator('.panel.rooms .btn')).toHaveCount(12);
 
   await page.getByRole('button', { name: /Guarida/ }).click();
   expect(

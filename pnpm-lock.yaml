@@ -41,6 +41,9 @@ importers:
       '@babylonjs/core':
         specifier: 9.37.1
         version: 9.37.1
+      '@babylonjs/loaders':
+        specifier: 9.37.1
+        version: 9.37.1(@babylonjs/core@9.37.1)(babylonjs-gltf2interface@9.38.1)
       '@colyseus/sdk':
         specifier: 0.18.10
         version: 0.18.10(@colyseus/core@0.18.29)(typescript@5.9.3)(zod@4.6.7)
@@ -186,6 +189,12 @@ packages:
 
   '@babylonjs/core@9.37.1':
     resolution: {integrity: sha512-OABdYAU5FvCGmIHj6zpfK+LTLJc8zUpKOhI0QNkDYyXy2P5ROA2dnUxfZCeR/TL1oNVnS/H4w/uUSt9GHDFZWQ==}
+
+  '@babylonjs/loaders@9.37.1':
+    resolution: {integrity: sha512-PFF/cddwpXoBPDiKowb3i30tMVc1JuQR+CGGVEK4E4SwaxYhinGrBclsnBpO2iZF5K56V/1e885fSspGGLijrw==}
+    peerDependencies:
+      '@babylonjs/core': ^9.0.0
+      babylonjs-gltf2interface: ^9.0.0
 
   '@better-auth/utils@0.5.1':
     resolution: {integrity: sha512-WETqw5vQ52uQ/xwWR4E8rTgT6fDEr/wnS+otDNkBCa/69281FCF32OKDdQUcahMCnjsvqXBNiEvAQHFB0EVRRg==}
@@ -835,6 +844,9 @@ packages:
     resolution: {integrity: sha512-5gafyjyyBTTdX/tQQ0hRgu4AhNHG/hqWi0ZZmg2xvs2FgRkJXzDNKBZCyoYqgFkovfDrgM8OoKg8karoUvWeCw==}
     peerDependencies:
       '@babel/core': ^7.12.10
+
+  babylonjs-gltf2interface@9.38.1:
+    resolution: {integrity: sha512-IDUfOcByzysakmNRQE4FohtSLDxmf3aqdayfW7NL6++qkq5skivUVw4/Nms+ZQxP+4dNy5AQFFHMmlrsYiMj3Q==}
 
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
@@ -1892,6 +1904,11 @@ snapshots:
 
   '@babylonjs/core@9.37.1': {}
 
+  '@babylonjs/loaders@9.37.1(@babylonjs/core@9.37.1)(babylonjs-gltf2interface@9.38.1)':
+    dependencies:
+      '@babylonjs/core': 9.37.1
+      babylonjs-gltf2interface: 9.38.1
+
   '@better-auth/utils@0.5.1':
     dependencies:
       '@noble/hashes': 2.4.0
@@ -2448,6 +2465,8 @@ snapshots:
   babel-plugin-transform-hook-names@1.0.2(@babel/core@7.29.13):
     dependencies:
       '@babel/core': 7.29.13
+
+  babylonjs-gltf2interface@9.38.1: {}
 
   balanced-match@4.0.4: {}
 

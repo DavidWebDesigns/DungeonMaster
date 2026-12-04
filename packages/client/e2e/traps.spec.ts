@@ -202,9 +202,9 @@ test('B sobre un Imp lo abofetea y trabaja más rápido durante un rato', async 
 test('las salas con requisitos salen bloqueadas y se desbloquean al construir lo que piden', async ({
   page,
 }) => {
-  // Taller (7), Cementerio (8), Templo (9) y Casino (0) empiezan bloqueados y dicen qué falta.
+  // Taller (7), Cementerio (8), Templo (9), Casino (0) y Foso (-) empiezan bloqueados y dicen qué falta.
   await openMenu(page, 'rooms');
-  await expect(page.locator('.panel.rooms .btn.locked')).toHaveCount(4);
+  await expect(page.locator('.panel.rooms .btn.locked')).toHaveCount(5);
   await expect(page.locator('.panel.rooms .btn.locked').first()).toContainText(
     'Sala de entrenamiento',
   );

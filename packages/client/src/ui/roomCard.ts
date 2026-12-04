@@ -79,6 +79,14 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
         `Los demás mueren: ganas ${fmt(r.deathGoldWages ?? 0)} veces su sueldo en oro y dejan un cadáver para el Cementerio.`,
       );
       break;
+    case 'prison':
+      out.push(
+        `Los Imps encierran aquí a los enemigos derrotados (${fmt(r.prisonersPerTile ?? 1)} por tile), antes que en la Cámara de tortura.`,
+      );
+      out.push(
+        `A los ${fmt(r.prisonSeconds ?? 0)} s mueren de hambre y se levantan como Esqueletos tuyos.`,
+      );
+      break;
     case 'workshop': {
       const up = global.trapUpgrade;
       out.push('Permite construir trampas, puertas reforzadas y muros especiales.');

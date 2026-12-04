@@ -237,7 +237,7 @@ export function isTaskValid(state: MatchState, rules: Rules, task: Task): boolea
     }
     case 'rescue':
     case 'bury':
-      return isBodyTaskValid(state, task);
+      return isBodyTaskValid(state, rules, task);
   }
 }
 

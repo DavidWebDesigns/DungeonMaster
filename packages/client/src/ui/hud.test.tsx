@@ -196,7 +196,7 @@ describe('buildHudModel', () => {
     expect(buildHudModel(sb.state, data, 1, dig, []).goldFull).toBe(true);
   });
 
-  it('lista las 11 salas con tecla (la undécima, el Foso, con -), coste mínimo y si alcanza el oro', () => {
+  it('lista las 12 salas con tecla (el Foso con - y la Prisión con =), coste mínimo y si alcanza el oro', () => {
     const sb = fresh();
     const m = buildHudModel(sb.state, data, 1, dig, []);
     expect(m.rooms.map((r) => [r.hotkey, r.id, r.minCost])).toEqual([
@@ -211,6 +211,7 @@ describe('buildHudModel', () => {
       ['9', 'temple', 600],
       ['0', 'casino', 350],
       ['-', 'combatPit', 450],
+      ['=', 'prison', 200],
     ]);
     // El coste mínimo es el de 1 tile: con 5.000 de oro alcanza todo.
     expect(m.rooms.every((r) => r.affordable)).toBe(true);
@@ -221,6 +222,7 @@ describe('buildHudModel', () => {
       'treasury',
       'library',
       'workshop',
+      'prison',
     ]);
   });
 
@@ -345,11 +347,12 @@ describe('Hud', () => {
   const html = (
     over: (m: ReturnType<typeof buildHudModel>) => void = () => {},
     menu: Menu | null = null,
+    page: number | null = null,
   ) => {
     const sb = fresh();
     const model = buildHudModel(sb.state, data, 1, dig, []);
     over(model);
-    return render(<Hud model={model} onTool={() => {}} menu={menu} />);
+    return render(<Hud model={model} onTool={() => {}} menu={menu} menuPage={page} />);
   };
 
   it('pinta oro, maná, Imps y, con su menú abierto, las salas y los hechizos', () => {
@@ -393,6 +396,42 @@ describe('Hud', () => {
       expect(orders).toContain(name);
   });
 
+  it('con más de 5 opciones el menú va de 5 en 5 con flechas a los lados; con la activa, en su página', () => {
+    const page0 = html(undefined, 'rooms');
+    expect(page0.match(/class="menu-arrow/g)?.length).toBe(2);
+    // Están todas (las teclas eligen cualquiera), pero solo 5 a la vista.
+    expect(page0.match(/room-card-title/g)?.length).toBe(12);
+    const visible = (out: string) =>
+      [...out.matchAll(/<button class="btn has-card([^"]*)"[^>]*>.*?room-card-title">([^<]+)</g)]
+        .filter((m) => !m[1]!.includes('off-page'))
+        .map((m) => m[2]);
+    expect(visible(page0)).toEqual([
+      'Guarida',
+      'Criadero',
+      'Tesorería',
+      'Sala de entrenamiento',
+      'Biblioteca',
+    ]);
+    expect(visible(html(undefined, 'rooms', 2))).toEqual(['Foso de combate', 'Prisión']);
+    // Sin página elegida, se ve la de la herramienta activa (el Foso, la undécima).
+    const sb = fresh();
+    const pit = buildHudModel(sb.state, data, 1, { kind: 'build', room: 'combatPit' }, []);
+    const shown = render(<Hud model={pit} onTool={() => {}} menu="rooms" />);
+    expect(visible(shown)).toEqual(['Foso de combate', 'Prisión']);
+    // Construir tiene 3 grupos: sin flechas.
+    expect(html(undefined, 'build')).not.toContain('menu-arrow');
+  });
+
+  it('la vida del Corazón sale arriba en una barra roja', () => {
+    const out = html((m) => {
+      m.heartHp = 2000;
+      m.heartMaxHp = 8000;
+    });
+    expect(out).toContain('class="bar heart"');
+    expect(out).toContain('♥ 2000');
+    expect(out).toContain('width:25%');
+  });
+
   it('muestra el aviso cuando lo hay y no cuando no', () => {
     expect(html()).not.toContain('class="notice"');
     expect(html((m) => (m.notices = ['La Tesorería está llena.']))).toContain(
@@ -403,7 +442,7 @@ describe('Hud', () => {
   it('marca la Tesorería llena y las salas que no se pueden pagar', () => {
     expect(html((m) => (m.goldFull = true))).toContain('LLENA');
     const poor = html((m) => m.rooms.forEach((r) => (r.affordable = false)), 'rooms');
-    expect(poor.match(/btn has-card poor/g)?.length).toBe(6);
+    expect(poor.match(/btn has-card poor/g)?.length).toBe(7);
   });
 
   it('pinta la lista de criaturas con su actividad y el contador de pago y de la mano', () => {

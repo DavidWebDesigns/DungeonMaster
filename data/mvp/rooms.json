@@ -234,5 +234,20 @@
     "trainingMaxLevel": 15,
     "trainingGoldPerSecond": 10,
     "tilesPerTrainee": 2
+  },
+  {
+    "id": "prison",
+    "name": "Prisión",
+    "modelId": "room_prison",
+    "buildable": true,
+    "goldPerTile": 200,
+    "minSize": {
+      "w": 1,
+      "h": 1
+    },
+    "maxTiles": 10,
+    "sellRefund": 0.5,
+    "prisonSeconds": 120,
+    "prisonersPerTile": 1
   }
 ]

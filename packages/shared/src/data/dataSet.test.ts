@@ -199,6 +199,8 @@ describe('errores de referencias cruzadas', () => {
       ['library', 'researchXpPerSecond'],
       ['library', 'researchMaxLevel'],
       ['temple', 'prayManaPerSecond'],
+      ['prison', 'prisonSeconds'],
+      ['prison', 'prisonersPerTile'],
     ];
     for (const [room, field] of cases) {
       const raw = realRawData();

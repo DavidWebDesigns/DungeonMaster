@@ -136,6 +136,9 @@ export class Game {
   private listTab: ListTab = 'creatures';
   /** Menú abierto en la barra de abajo (Q construir, E hechizos, R órdenes), o null. */
   private barMenu: Menu | null = null;
+  /** Página de la franja del menú elegida con las flechas (null: la de la opción activa) y con qué herramienta. */
+  private menuPage: number | null = null;
+  private menuPageTool = '';
   /** Criatura o Imp con la ficha abierta (la cámara lo sigue), o null. */
   private selected: UnitSelection | null = null;
   /** Criaturas propias seleccionadas en grupo (arrastrando con el clic derecho): reciben órdenes. */
@@ -633,7 +636,10 @@ export class Game {
       live && live.tag.tone !== 'invalid'
         ? { room: live.room, cost: live.cost, tone: live.tag.tone }
         : null;
-    const key = `${speed}|${info}|${liveCost?.cost ?? ''}|${liveCost?.tone ?? ''}|${state.tick}|${JSON.stringify(this.input.tool)}|${this.notices.latest()?.tick ?? ''}|${this.notices.version}|${armed}|${this.barMenu ?? ''}`;
+    // Al elegir otra herramienta (con tecla o clic), la franja vuelve a la página de la elegida.
+    if (this.menuPage !== null && JSON.stringify(this.input.tool) !== this.menuPageTool)
+      this.menuPage = null;
+    const key = `${speed}|${info}|${liveCost?.cost ?? ''}|${liveCost?.tone ?? ''}|${state.tick}|${JSON.stringify(this.input.tool)}|${this.notices.latest()?.tick ?? ''}|${this.notices.version}|${armed}|${this.barMenu ?? ''}|${this.menuPage ?? ''}`;
     if (key === this.hudKey) return;
     this.hudKey = key;
     const model = buildHudModel(
@@ -656,6 +662,12 @@ export class Game {
         liveCost,
         menu: this.barMenu,
         onMenu: (menu) => this.setMenu(menu),
+        menuPage: this.menuPage,
+        onMenuPage: (page) => {
+          this.menuPage = page;
+          this.menuPageTool = JSON.stringify(this.input.tool);
+          this.hudKey = '';
+        },
         onReset: () => this.resetBar(),
         onSurrender: () => this.surrender(),
         onRestart: () => window.location.reload(),
@@ -1135,6 +1147,7 @@ export class Game {
   /** Abre, cambia o cierra el menú de la barra de abajo. */
   private setMenu(menu: Menu | null): void {
     this.barMenu = menu;
+    this.menuPage = null;
     this.hudKey = '';
   }
 

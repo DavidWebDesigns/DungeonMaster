@@ -74,6 +74,8 @@ export const RoomDef = z.strictObject({
   deathGoldWages: PositiveNumber.optional(),
   /** Cámara de tortura: segundos que pasa allí la prisionera antes de convertirse o morir. */
   prisonSeconds: PositiveNumber.optional(),
+  /** Prisión: presas que caben por tile (en la Prisión, `prisonSeconds` es lo que tardan en morir de hambre). */
+  prisonersPerTile: PositiveNumber.optional(),
   /**
    * Cementerio: cada `summonEveryRisen` Esqueletos levantados por el jugador se invoca además una criatura
    * `summonCreature` (el Vampiro) en el Cementerio.

@@ -28,6 +28,10 @@ html.mobile .bar {
   width: 104px;
   height: 24px;
 }
+html.mobile .bar.heart {
+  width: 64px;
+  min-width: 64px;
+}
 html.mobile .bar-text {
   line-height: 24px;
   font-size: 12px;
@@ -168,6 +172,10 @@ html.mobile .menu-back {
   min-width: 30px;
   justify-content: center;
   font-size: 18px;
+}
+html.mobile .menu-arrow {
+  width: 30px;
+  font-size: 14px;
 }
 html.mobile .panel.menu {
   max-width: calc(100vw - 104px);

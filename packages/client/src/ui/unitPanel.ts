@@ -123,7 +123,7 @@ export function unitPanelModel(
       : [],
     tags: [
       ...(c.poisonedSince >= 0 ? ['Envenenada: ir a dormir la cura'] : []),
-      ...(c.prisonerOf !== 0 ? ['Prisionera en la Cámara de tortura'] : []),
+      ...(c.prisonerOf !== 0 ? ['Prisionera'] : []),
       ...(c.downedUntil > 0 && c.prisonerOf === 0 ? ['Derrotada'] : []),
       ...(state.tick < c.hasteUntil ? ['Acelerada'] : []),
     ],

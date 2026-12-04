@@ -13,6 +13,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { Mesh as BabylonMesh } from '@babylonjs/core/Meshes/mesh';
 import {
@@ -27,6 +28,8 @@ import {
 import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
 import { brazierSpots, roomLook, treasuryFill } from './roomProps';
+import { RoomModels } from './roomModels';
+import { ROOM_HEIGHT } from './tileStyle';
 import { IMP_HEIGHT, IMP_RADIUS, UNIT_SCALE as S, WALL_GROWTH } from './scale';
 import {
   actionLean,
@@ -195,8 +198,18 @@ export class EntitiesView {
   private treasuryBlocks: Array<{ mesh: Mesh; tile: number; roomId: number; girth?: number }> = [];
   private readonly goldMat: StandardMaterial;
 
+  /** Modelos .glb de las salas (Blender); al llegar uno, se rehacen las salas. */
+  private readonly roomModels: RoomModels;
+  /** Copias de modelos .glb puestas en las salas (se tiran al rehacerlas). */
+  private modelRoots: TransformNode[] = [];
+  /** Nodos de esos modelos que giran (el remolino del Portal). */
+  private spinningNodes: TransformNode[] = [];
+
   constructor(private readonly scene: Scene) {
     this.goldMat = material(scene, [0.95, 0.8, 0.2], 0.4);
+    this.roomModels = new RoomModels(scene, () => {
+      this.propSignature = '';
+    });
   }
 
   /** Junta el cuerpo y las piezas de un modelo en una sola malla (ver buildModelMesh). */
@@ -419,6 +432,8 @@ export class EntitiesView {
     this.syncProps(state, data);
     for (const p of this.pulsing) p.scaling.setAll(1 + 0.06 * Math.sin(timeSeconds * 3));
     for (const s of this.spinning) s.rotation.y = timeSeconds * 0.8;
+    // El remolino del Portal gira hacia dentro, como un pozo que traga.
+    for (const s of this.spinningNodes) s.rotation.y = -timeSeconds * 1.1;
     this.flickering.forEach((f, k) => {
       const a =
         1 + 0.12 * Math.sin(timeSeconds * 12 + k * 1.7) + 0.07 * Math.sin(timeSeconds * 27 + k);
@@ -1084,6 +1099,9 @@ export class EntitiesView {
     this.propSignature = signature;
     for (const p of this.props) p.dispose();
     this.props = [];
+    for (const r of this.modelRoots) r.dispose(false, false);
+    this.modelRoots = [];
+    this.spinningNodes = [];
     this.pulsing = [];
     this.spinning = [];
     this.flickering = [];
@@ -1156,6 +1174,17 @@ export class EntitiesView {
         break;
       }
       case 'portal': {
+        // Modelo de Blender (pozo en espiral con cristales de obsidiana); sin él, las piezas de siempre.
+        const model = this.roomModels.instantiate(
+          data.rooms.find((r) => r.id === room.type)?.modelId ?? '',
+          `portal${room.id}`,
+        );
+        if (model) {
+          model.root.position.set(cx, ROOM_HEIGHT, cz);
+          this.modelRoots.push(model.root);
+          this.spinningNodes.push(...model.spin);
+          break;
+        }
         const m = add(
           CreateTorus(
             `portal${room.id}`,
@@ -1407,6 +1436,59 @@ export class EntitiesView {
             );
             leg.material = woodMat;
             leg.position.set(x + side * 0.33, 0.17, z);
+          }
+        }
+        break;
+      }
+      case 'prison': {
+        // Una celda por tile: rejilla en el suelo, cuatro postes y barrotes de hierro en los cuatro lados.
+        const ironMat = propMaterial(this.scene, [0.32, 0.32, 0.36]);
+        const grateMat = propMaterial(this.scene, [0.16, 0.15, 0.17]);
+        const s = 0.42;
+        for (const t of room.tiles) {
+          const [x, z] = tileXY(t);
+          const grate = add(
+            CreateBox(`grate${room.id}_${t}`, { width: 0.5, height: 0.04, depth: 0.5 }, this.scene),
+          );
+          grate.material = grateMat;
+          grate.position.set(x, 0.03, z);
+          for (const [i, [bx, bz]] of [
+            [-s, -s],
+            [s, -s],
+            [-s, s],
+            [s, s],
+            [0, -s],
+            [0, s],
+            [-s, 0],
+            [s, 0],
+            [-s / 2, -s],
+            [s / 2, s],
+            [-s, s / 2],
+            [s, -s / 2],
+          ].entries()) {
+            const post = i < 4;
+            const bar = add(
+              CreateCylinder(
+                `cellBar${room.id}_${t}_${i}`,
+                { diameter: post ? 0.09 : 0.05, height: 0.9, tessellation: 6 },
+                this.scene,
+              ),
+            );
+            bar.material = ironMat;
+            bar.position.set(x + (bx as number), 0.45, z + (bz as number));
+          }
+          // Travesaño de arriba (dos barras cruzadas).
+          for (const rot of [0, Math.PI / 2]) {
+            const top = add(
+              CreateBox(
+                `cellTop${room.id}_${t}_${rot}`,
+                { width: 2 * s + 0.08, height: 0.05, depth: 0.05 },
+                this.scene,
+              ),
+            );
+            top.material = ironMat;
+            top.rotation.y = rot;
+            top.position.set(x, 0.9, z);
           }
         }
         break;

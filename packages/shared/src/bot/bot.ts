@@ -65,6 +65,7 @@ const ROOM_ORDER = ['lair', 'hatchery', 'trainingRoom', 'library'] as const;
 const LATER_ROOMS = [
   'workshop',
   'tortureChamber',
+  'prison',
   'graveyard',
   'casino',
   'temple',
@@ -80,6 +81,7 @@ const GROW_ORDER = [
   'temple',
   'casino',
   'graveyard',
+  'prison',
   'combatPit',
 ] as const;
 /** Oro que deja sin tocar al hacer crecer salas o poner defensas (lo básico va antes). */

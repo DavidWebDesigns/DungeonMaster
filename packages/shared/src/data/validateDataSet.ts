@@ -35,6 +35,7 @@ const REQUIRED_ROOM_FIELDS: Record<string, readonly string[]> = {
     'trainingGoldPerSecond',
     'tilesPerTrainee',
   ],
+  prison: ['prisonSeconds', 'prisonersPerTile'],
   casino: [
     'casinoTilesPerSeat',
     'casinoStaySeconds',
@@ -284,7 +285,11 @@ export function validateDataSet(d: DataSet): DataError[] {
     training?.trainingMaxLevel !== undefined &&
     pit.trainingMinLevel !== training.trainingMaxLevel
   )
-    err(F.rooms, '', 'combatPit.trainingMinLevel debe ser el trainingMaxLevel de la Sala de entrenamiento');
+    err(
+      F.rooms,
+      '',
+      'combatPit.trainingMinLevel debe ser el trainingMaxLevel de la Sala de entrenamiento',
+    );
   if (
     pit?.trainingMinLevel !== undefined &&
     pit.trainingMaxLevel !== undefined &&

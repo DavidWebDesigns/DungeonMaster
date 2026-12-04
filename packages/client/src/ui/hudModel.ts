@@ -150,6 +150,9 @@ export interface HudModel {
   mana: number;
   manaMax: number;
   manaRegen: number;
+  /** Vida del Corazón de la mazmorra (barra roja arriba). */
+  heartHp: number;
+  heartMaxHp: number;
   /** De dónde sale el maná por segundo (tooltip de la barra). */
   manaHint: string;
   imps: number;
@@ -505,6 +508,8 @@ export function buildHudModel(
     // Lo continuo más el promedio de los pulsos de las Bibliotecas de nivel alto.
     manaRegen: manaRegenPerSecond(state, rules, playerId),
     manaHint: manaHint(state, rules, playerId),
+    heartHp: Math.max(0, Math.ceil(player.heartHp)),
+    heartMaxHp: data.global.heart.hp,
     imps: impCount(state, playerId),
     impsMax: data.global.imps.max,
     impsLoafing: state.imps.filter((i) => i.owner === playerId && i.loafUntil > state.tick).length,

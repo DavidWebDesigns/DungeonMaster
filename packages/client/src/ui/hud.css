@@ -38,6 +38,14 @@
 .bar.mana .bar-fill {
   background: linear-gradient(#6f8cff, #3a4fbf);
 }
+/* Vida del Corazón: barra roja y más corta que las de oro y maná. */
+.bar.heart {
+  min-width: 96px;
+  width: 96px;
+}
+.bar.heart .bar-fill {
+  background: linear-gradient(#e0403a, #8a1410);
+}
 .bar-text {
   position: relative;
   display: block;
@@ -213,6 +221,30 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
+}
+/* Más de 5 opciones: de 5 en 5, con una flecha a cada lado. */
+.menu-items.paged {
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.menu-items .off-page {
+  display: none !important;
+}
+.menu-arrow {
+  flex: 0 0 auto;
+  width: 24px;
+  padding: 0;
+  color: #f0c84a;
+  background: #241c2c;
+  border: 1px solid #44364f;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.menu-arrow:hover {
+  background: #3a2d47;
 }
 .btn.group {
   min-width: 110px;

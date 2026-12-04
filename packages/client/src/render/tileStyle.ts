@@ -43,7 +43,8 @@ const BASE: Readonly<Record<string, BaseStyle>> = {
 };
 
 const FALLBACK: BaseStyle = { height: 0.1, color: [1, 0, 1], surface: 'plain' };
-const ROOM_HEIGHT = 0.16;
+/** Altura del suelo de las salas (los modelos .glb de sala se apoyan encima). */
+export const ROOM_HEIGHT = 0.16;
 
 /** Tinte de las marcas del jugador sobre un tile con tarea pendiente. */
 const MARK: Readonly<Record<TaskKind, { color: RGB; amount: number }>> = {

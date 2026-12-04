@@ -29,6 +29,7 @@ export const ROOM_COLORS: Readonly<Record<string, RGB>> = {
   temple: [0.46, 0.3, 0.52],
   casino: [0.14, 0.46, 0.3],
   combatPit: [0.5, 0.2, 0.14],
+  prison: [0.26, 0.3, 0.34],
 };
 
 /** Piedra gris parda: con ella se apagan los colores de las salas. */

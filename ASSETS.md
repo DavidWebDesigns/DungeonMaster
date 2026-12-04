@@ -73,7 +73,7 @@ Haz clic en una sección para saltar a ella y editarla ahí mismo.
 | fallenAngel | Ángel caído | Tanda salas | Élite de asalto | creature\_fallen\_angel | Portal, con `temple`; cupos por tiles de Templo y **máximo 1** por jugador |
 | dragon | Dragón | Post-MVP | Élite única, una por jugador | creature\_dragon | Portal, con cama de 2×2 libre y `treasury` de 50 tiles o más **\[PROPUESTO\]** |
 
-Salas nuevas de la tanda de salas y cupos: `workshop` (Taller), `graveyard` (Cementerio) y `temple` (Templo); `tortureChamber` ya está en `rooms.json`. `combatPit` (Foso de combate) ya está: entrena del nivel 10 al 15 (DUDAS #190). `prison` sigue pendiente. Las reglas de cupos y la progresión de salas están en la sección 1.1.
+Salas nuevas de la tanda de salas y cupos: `workshop` (Taller), `graveyard` (Cementerio) y `temple` (Templo); `tortureChamber` ya está en `rooms.json`. `combatPit` (Foso de combate) ya está: entrena del nivel 10 al 15 (DUDAS #190). `prison` (Prisión) ya está: las presas mueren de hambre y se levantan como Esqueletos (DUDAS #193). Las reglas de cupos y la progresión de salas están en la sección 1.1.
 
 ### 1.1 Salas, progresión y cupos
 
