@@ -40,6 +40,10 @@ vive en `/data/mvp/*.json`; el código solo lo interpreta. Esta guía dice qué 
 
 `rooms.json` → `casino` con `casinoTilesPerSeat`, `casinoStaySeconds`, `casinoSpendFraction`, `casinoHouseShare`, `casinoTrainingBonus` y `casinoBonusSeconds` (todos obligatorios: `validateDataSet` y `dataSet.test.ts` lo comprueban). La lógica está en `sim/behavior.ts` (`pickCasinoRoom`, `gamble`) y el bono se aplica en `train`. Es la décima sala construible, así que toma la tecla **0**.
 
+## El Foso de combate (niveles altos)
+
+`rooms.json` → `combatPit` con `trainingXpPerSecond`, `trainingMinLevel`, `trainingMaxLevel`, `trainingGoldPerSecond` y `tilesPerTrainee` (obligatorios). `trainingMinLevel` tiene que ser el `trainingMaxLevel` de la Sala de entrenamiento: una entrena hasta el 10 y el Foso del 10 al 15. La lógica es la misma `train` de `sim/behavior.ts`, que lee las cifras de la sala donde se entrena. Es la undécima sala, así que toma la tecla **-** (`SLOT_KEYS` en `input/keymap.ts`).
+
 ## Añadir una trampa
 
 1. **`data/mvp/traps.json`**: `id`, `name`, `modelId`, `goldCost`, `buildSeconds` (lo que tarda un Imp), `requiresRooms` (las salas que hay que
@@ -72,9 +76,9 @@ va en `ui/hudModel.ts` (`SPELL_HINTS`) y la prueba de contenido avisa si falta.
 
 ## Estado actual del contenido (prototipo)
 
-| Tipo      | Hay                                                                                                                                                                              |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Criaturas | Imp, Goblin, Troll, Warlock, Demonio de bilis, Salamandra, Esqueleto, Bruja, Vampiro, Caballero negro, Ángel caído y, **provisionales**, Verdugo y Torturadora (ver `ASSETS.md`) |
-| Salas     | Corazón, Portal, Guarida, Criadero, Tesorería, Sala de entrenamiento, Biblioteca, Cámara de tortura, Taller, Cementerio y Templo (con progresión y requisitos)                   |
-| Trampas   | Trampa de pinchos y Trampa explosiva (provisionales)                                                                                                                             |
-| Hechizos  | Crear Imp, Llamada a las armas, Acelerar, Curar y Rayo                                                                                                                           |
+| Tipo      | Hay                                                                                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Criaturas | Imp, Goblin, Troll, Warlock, Demonio de bilis, Salamandra, Esqueleto, Bruja, Vampiro, Caballero negro, Ángel caído y, **provisionales**, Verdugo y Torturadora (ver `ASSETS.md`)        |
+| Salas     | Corazón, Portal, Guarida, Criadero, Tesorería, Sala de entrenamiento, Biblioteca, Cámara de tortura, Taller, Cementerio, Templo, Casino y Foso de combate (con progresión y requisitos) |
+| Trampas   | Trampa de pinchos y Trampa explosiva (provisionales)                                                                                                                                    |
+| Hechizos  | Crear Imp, Llamada a las armas, Acelerar, Curar y Rayo                                                                                                                                  |

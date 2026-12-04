@@ -297,6 +297,12 @@ export class Game {
           return;
         }
         this.playSound('click', 1);
+        const mobile = document.documentElement.classList.contains('mobile');
+        // Teléfono: mantener pulsado sobre una criatura o un Imp propio lo coge (tocarlo lo abofetea).
+        if (button === 2 && mobile && unit) {
+          this.input.grab(unit);
+          return;
+        }
         // Clic derecho con la mano vacía: se decide al soltar (arrastrar = rectángulo de selección; clic = lo de siempre).
         if (button === 2 && this.input.handSize === 0 && at) {
           this.rightPress = {
@@ -312,7 +318,8 @@ export class Game {
           this.giveOrder(0, at, t);
           return;
         }
-        this.input.tapDigsRock = document.documentElement.classList.contains('mobile');
+        this.input.tapDigsRock = mobile;
+        this.input.tapSlaps = mobile;
         this.input.pointerDown(t, button, shift, unit);
       },
       up: (t, button, at) => {

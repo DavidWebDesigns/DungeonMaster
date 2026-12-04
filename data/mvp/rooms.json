@@ -94,7 +94,7 @@
       "perTile": 0.1,
       "max": 1
     },
-    "trainingMaxLevel": 15,
+    "trainingMaxLevel": 10,
     "trainingGoldPerSecond": 5,
     "tilesPerTrainee": 2
   },
@@ -113,7 +113,9 @@
     "spellCooldownBonus": {
       "perTile": 0.02,
       "max": 0.15
-    }
+    },
+    "researchXpPerSecond": 3,
+    "researchMaxLevel": 10
   },
   {
     "id": "tortureChamber",
@@ -182,7 +184,8 @@
     "manaRegenBonus": {
       "perTile": 0.025,
       "max": 0.25
-    }
+    },
+    "prayManaPerSecond": 2
   },
   {
     "id": "casino",
@@ -208,5 +211,28 @@
       "amount": 300,
       "seconds": 25
     }
+  },
+  {
+    "id": "combatPit",
+    "name": "Foso de combate",
+    "modelId": "room_combat_pit",
+    "buildable": true,
+    "goldPerTile": 450,
+    "requiresRooms": ["trainingRoom"],
+    "minSize": {
+      "w": 1,
+      "h": 1
+    },
+    "maxTiles": 10,
+    "sellRefund": 0.5,
+    "trainingXpPerSecond": 4,
+    "trainingXpBonus": {
+      "perTile": 0.1,
+      "max": 1
+    },
+    "trainingMinLevel": 10,
+    "trainingMaxLevel": 15,
+    "trainingGoldPerSecond": 10,
+    "tilesPerTrainee": 2
   }
 ]

@@ -320,7 +320,7 @@ export function Hud({
         </div>
         {model.piglets && (
           <div class="chip" title={model.piglets.hint}>
-            Cerditos {model.piglets.count}/{model.piglets.cap}
+            Comida {model.piglets.count}/{model.piglets.cap}
           </div>
         )}
         <div class="chip clock">

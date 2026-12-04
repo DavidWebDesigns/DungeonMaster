@@ -31,6 +31,8 @@ export type Tool =
   | { kind: 'sell' }
   /** Mejora a nivel 2 la trampa propia del tile (pide el Taller de nivel 10). */
   | { kind: 'upgradeTrap' }
+  /** Agarrar: el clic coge criaturas e Imps propios y, sobre el suelo, suelta lo que haya en la mano. */
+  | { kind: 'grab' }
   | { kind: 'trap'; trap: string }
   | { kind: 'spell'; spell: string };
 
@@ -97,6 +99,11 @@ export class InputModel {
    * Órdenes → Excavar con el dedo.
    */
   tapDigsRock = false;
+  /**
+   * Modo teléfono: tocar una criatura o un Imp propio lo abofetea en vez de cogerlo (para cogerlo: mantener pulsado o la
+   * orden Agarrar).
+   */
+  tapSlaps = false;
   /** `dig`: el arrastre excava aunque la herramienta sea otra (ver `tapDigsRock`). */
   private drag: { start: Point; cancelMode: boolean; dig?: boolean } | null = null;
   private queue: Command[] = [];
@@ -143,17 +150,21 @@ export class InputModel {
       return;
     }
     // Un clic sobre una criatura propia la recoge con cualquier herramienta, salvo los hechizos
-    // (Acelerar y Curar apuntan a una criatura; los demás, a un tile).
+    // (Acelerar y Curar apuntan a una criatura; los demás, a un tile). En el teléfono el toque la abofetea, salvo con
+    // Agarrar.
     if (unit !== null && this.tool.kind !== 'spell') {
-      this.dispatch(
-        unit.kind === 'imp'
-          ? { type: 'pickUp', id: unit.id, kind: 'imp' }
-          : { type: 'pickUp', id: unit.id },
-      );
+      if (this.tapSlaps && this.tool.kind !== 'grab') this.slap(unit);
+      else this.grab(unit);
       return;
     }
     if (!tile) return;
     const t = this.tool;
+    // Agarrar sobre el suelo: suelta todo lo que haya en la mano.
+    if (t.kind === 'grab') {
+      for (let n = this.handSize; n > 0; n--)
+        this.dispatch({ type: 'drop', tile }, n < this.handSize);
+      return;
+    }
     if (this.tapDigsRock && ROCK_TAP_DIGS.has(t.kind) && this.diggable(tile)) {
       this.drag = { start: tile, cancelMode: this.isMarkedForDig(tile), dig: true };
       return;
@@ -255,10 +266,20 @@ export class InputModel {
 
   /** Abofetea a la criatura que hay bajo el cursor (tecla B). */
   slapHovered(): void {
-    const u = this.hoverUnit;
-    if (u === null) return;
+    if (this.hoverUnit !== null) this.slap(this.hoverUnit);
+  }
+
+  /** Abofetea a una criatura o Imp propio. */
+  slap(u: HoverUnit): void {
     this.dispatch(
       u.kind === 'imp' ? { type: 'slap', id: u.id, kind: 'imp' } : { type: 'slap', id: u.id },
+    );
+  }
+
+  /** Coge con la mano una criatura o Imp propio. */
+  grab(u: HoverUnit): void {
+    this.dispatch(
+      u.kind === 'imp' ? { type: 'pickUp', id: u.id, kind: 'imp' } : { type: 'pickUp', id: u.id },
     );
   }
 
@@ -327,7 +348,8 @@ export class InputModel {
       };
     }
 
-    if (!this.hover) return { kind: 'none' };
+    // Agarrar con la mano vacía no marca nada en el suelo (con algo en la mano ya se vio arriba).
+    if (!this.hover || t.kind === 'grab') return { kind: 'none' };
     let cmd: Command;
     if (t.kind === 'sell') {
       const i = this.hover.y * state.width + this.hover.x;

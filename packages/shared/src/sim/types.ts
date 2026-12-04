@@ -156,6 +156,10 @@ export type CreatureGoal =
   | 'bed'
   | 'treasury'
   | 'training'
+  /** Warlock o Bruja soltada en la Biblioteca: investiga (gana experiencia sin gastar oro). */
+  | 'research'
+  /** Soltada en el Templo: reza y da maná a su dueño. */
+  | 'pray'
   /** Va a gastar parte de su sueldo al Casino y a divertirse. */
   | 'casino'
   | 'wander'
@@ -265,6 +269,12 @@ export interface Creature {
   orderTile?: number;
   /** Tick hasta el que defiende ese tile tras llegar (0 = aún va de camino). */
   orderUntil?: number;
+  /**
+   * Sala propia en la que la soltó la mano (0 o sin definir = ninguna): hace lo que da esa sala (comer, dormir, jugar,
+   * entrenar, investigar o rezar). Comer, dormir y jugar se hacen una vez; entrenar, investigar y rezar siguen mientras
+   * se pueda (entre medias come, duerme y cobra). Se olvida al cogerla o al darle otra orden.
+   */
+  dropRoom?: number;
   /** Acelerada hasta este tick. */
   hasteUntil: number;
   /** En retirada (hechizo Retirada) hasta este tick: vuelve al Corazón sin combatir; 0 = no. */

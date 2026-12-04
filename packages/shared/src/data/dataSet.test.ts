@@ -192,6 +192,34 @@ describe('errores de referencias cruzadas', () => {
     expectError(parseDataSet(raw), 'rooms.json', 'trainingMaxLevel');
   });
 
+  it('el Foso de combate, la Biblioteca y el Templo exigen sus datos nuevos', () => {
+    const cases: Array<[string, string]> = [
+      ['combatPit', 'trainingMinLevel'],
+      ['combatPit', 'trainingMaxLevel'],
+      ['library', 'researchXpPerSecond'],
+      ['library', 'researchMaxLevel'],
+      ['temple', 'prayManaPerSecond'],
+    ];
+    for (const [room, field] of cases) {
+      const raw = realRawData();
+      delete (raw.rooms as any[]).find((r) => r.id === room)[field];
+      expectError(parseDataSet(raw), 'rooms.json', `la sala "${room}" necesita ${field}`);
+    }
+  });
+
+  it('el Foso empieza donde acaba la Sala de entrenamiento y no pasa del nivel máximo', () => {
+    const pit = (raw: any) => (raw.rooms as any[]).find((r) => r.id === 'combatPit');
+    let raw = realRawData();
+    pit(raw).trainingMinLevel = 8;
+    expectError(parseDataSet(raw), 'rooms.json', 'combatPit.trainingMinLevel');
+    raw = realRawData();
+    pit(raw).trainingMaxLevel = 99;
+    expectError(parseDataSet(raw), 'rooms.json', 'combatPit.trainingMaxLevel supera');
+    raw = realRawData();
+    (raw.rooms as any[]).find((r) => r.id === 'library').researchMaxLevel = 99;
+    expectError(parseDataSet(raw), 'rooms.json', 'researchMaxLevel supera');
+  });
+
   it('detecta que el Imp no puede llegar por el Portal', () => {
     const raw = realRawData();
     (raw.creatures as any)[0].attraction = { requires: [{ room: 'lair' }], attractWeight: 1 };

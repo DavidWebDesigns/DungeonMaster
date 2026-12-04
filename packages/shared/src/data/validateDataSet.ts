@@ -23,11 +23,18 @@ const REQUIRED_ROOM_FIELDS: Record<string, readonly string[]> = {
     'trainingGoldPerSecond',
     'tilesPerTrainee',
   ],
-  library: ['spellCooldownBonus'],
+  library: ['spellCooldownBonus', 'researchXpPerSecond', 'researchMaxLevel'],
   tortureChamber: ['convertChance', 'deathGoldWages', 'prisonSeconds'],
   workshop: [],
   graveyard: ['skeletonRiseSeconds', 'manaMaxBonus', 'summonEveryRisen', 'summonCreature'],
-  temple: ['manaRegenBonus'],
+  temple: ['manaRegenBonus', 'prayManaPerSecond'],
+  combatPit: [
+    'trainingXpPerSecond',
+    'trainingMinLevel',
+    'trainingMaxLevel',
+    'trainingGoldPerSecond',
+    'tilesPerTrainee',
+  ],
   casino: [
     'casinoTilesPerSeat',
     'casinoStaySeconds',
@@ -268,6 +275,25 @@ export function validateDataSet(d: DataSet): DataError[] {
     training.trainingMaxLevel > d.progression.maxLevel
   )
     err(F.rooms, '', 'trainingMaxLevel supera progression.maxLevel');
+  // El Foso sigue donde lo deja la Sala de entrenamiento: empieza en su nivel máximo y no pasa del máximo del juego.
+  const pit = d.rooms.find((r) => r.id === 'combatPit');
+  if (pit?.trainingMaxLevel !== undefined && pit.trainingMaxLevel > d.progression.maxLevel)
+    err(F.rooms, '', 'combatPit.trainingMaxLevel supera progression.maxLevel');
+  if (
+    pit?.trainingMinLevel !== undefined &&
+    training?.trainingMaxLevel !== undefined &&
+    pit.trainingMinLevel !== training.trainingMaxLevel
+  )
+    err(F.rooms, '', 'combatPit.trainingMinLevel debe ser el trainingMaxLevel de la Sala de entrenamiento');
+  if (
+    pit?.trainingMinLevel !== undefined &&
+    pit.trainingMaxLevel !== undefined &&
+    pit.trainingMinLevel >= pit.trainingMaxLevel
+  )
+    err(F.rooms, '', 'combatPit.trainingMinLevel debe ser menor que su trainingMaxLevel');
+  const library = d.rooms.find((r) => r.id === 'library');
+  if (library?.researchMaxLevel !== undefined && library.researchMaxLevel > d.progression.maxLevel)
+    err(F.rooms, '', 'library.researchMaxLevel supera progression.maxLevel');
 
   // ---------- creatures ----------
   const creatureIds = new Set(d.creatures.map((c) => c.id));

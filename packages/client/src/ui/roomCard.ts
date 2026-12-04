@@ -33,7 +33,7 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
         );
       if (r.pigletIntervalSeconds)
         out.push(
-          `Cada tile cría un cerdito cada ${fmt(r.pigletIntervalSeconds)} s: una criatura herida se lo come y recupera el ${pct(r.pigletHealFraction ?? 0)} de su vida.`,
+          `Cada tile cría una ración de comida cada ${fmt(r.pigletIntervalSeconds)} s: una criatura herida se la come y recupera el ${pct(r.pigletHealFraction ?? 0)} de su vida.`,
         );
       break;
     case 'treasury':
@@ -50,11 +50,18 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
         out.push(
           `El maná se regenera un ${pct(b.perTile)} más rápido por tile (hasta un ${pct(b.max)} con nivel 10).`,
         );
+      if (r.prayManaPerSecond)
+        out.push(
+          `Suelta aquí a una criatura y rezará: +${fmt(r.prayManaPerSecond)} de maná por segundo cada una.`,
+        );
       break;
     }
     case 'trainingRoom':
+    case 'combatPit':
       out.push(
-        `Tus criaturas ganan ${fmt(r.trainingXpPerSecond ?? 0)} de experiencia por segundo, hasta el nivel ${r.trainingMaxLevel ?? 0}.`,
+        r.trainingMinLevel
+          ? `Solo para criaturas de nivel ${r.trainingMinLevel} o más: ganan ${fmt(r.trainingXpPerSecond ?? 0)} de experiencia por segundo, hasta el nivel ${r.trainingMaxLevel ?? 0}.`
+          : `Tus criaturas ganan ${fmt(r.trainingXpPerSecond ?? 0)} de experiencia por segundo, hasta el nivel ${r.trainingMaxLevel ?? 0} (después, en el Foso de combate).`,
       );
       if (r.trainingXpBonus)
         out.push(
@@ -97,6 +104,10 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
       if (b)
         out.push(
           `Los hechizos se recargan un ${pct(b.perTile)} más rápido por tile (hasta un ${pct(b.max)}).`,
+        );
+      if (r.researchXpPerSecond)
+        out.push(
+          `Suelta aquí a un Warlock o una Bruja: investiga y gana ${fmt(r.researchXpPerSecond)} de experiencia por segundo sin gastar oro (hasta el nivel ${r.researchMaxLevel ?? 0}).`,
         );
       break;
     }

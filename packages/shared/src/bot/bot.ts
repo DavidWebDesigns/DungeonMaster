@@ -62,7 +62,14 @@ export interface BotOptions {
 
 const ROOM_ORDER = ['lair', 'hatchery', 'trainingRoom', 'library'] as const;
 /** Salas que se añaden después, en este orden, cuando se cumplen sus requisitos y sobra oro. */
-const LATER_ROOMS = ['workshop', 'tortureChamber', 'graveyard', 'casino', 'temple'] as const;
+const LATER_ROOMS = [
+  'workshop',
+  'tortureChamber',
+  'graveyard',
+  'casino',
+  'temple',
+  'combatPit',
+] as const;
 /** Qué salas hace crecer hasta su nivel máximo, por orden de preferencia. */
 const GROW_ORDER = [
   'lair',
@@ -73,6 +80,7 @@ const GROW_ORDER = [
   'temple',
   'casino',
   'graveyard',
+  'combatPit',
 ] as const;
 /** Oro que deja sin tocar al hacer crecer salas o poner defensas (lo básico va antes). */
 const GROW_RESERVE = 1200;

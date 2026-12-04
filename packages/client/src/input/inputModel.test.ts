@@ -863,3 +863,48 @@ describe('pulsar otra vez la herramienta elegida', () => {
     expect(sameTool({ kind: 'dig' }, { kind: 'claim' })).toBe(false);
   });
 });
+
+describe('modo teléfono: tocar abofetea; Agarrar coge y suelta', () => {
+  it('tocar una criatura o un Imp propio lo abofetea en vez de cogerlo', () => {
+    const { input, sent, sandbox } = setup();
+    const c = newCreature(sandbox.state, rulesOf(data), 1, 'goblin', 9 * 64 + 9);
+    sandbox.state.creatures.push(c);
+    const imp = sandbox.state.imps[0]!;
+    input.tapSlaps = true;
+    input.pointerDown(pt(9, 9), 0, false, c.id);
+    expect(sent[0]!.cmd).toEqual({ type: 'slap', id: c.id });
+    sandbox.advance(100);
+    input.pointerDown(pt(6, 3), 0, false, { kind: 'imp', id: imp.id });
+    expect(sent.at(-1)!.cmd).toEqual({ type: 'slap', id: imp.id, kind: 'imp' });
+    expect(input.handSize).toBe(0);
+  });
+
+  it('con Agarrar, tocar coge (también en el teléfono) y tocar el suelo suelta lo que hay en la mano', () => {
+    const { input, sent, sandbox } = setup();
+    const imp = sandbox.state.imps[0]!;
+    input.tapSlaps = true;
+    input.setTool({ kind: 'grab' });
+    input.pointerDown(pt(6, 3), 0, false, { kind: 'imp', id: imp.id });
+    expect(sent[0]!.cmd).toEqual({ type: 'pickUp', id: imp.id, kind: 'imp' });
+    sandbox.advance(100);
+    expect(input.handSize).toBe(1);
+    input.pointerMove(pt(4, 9));
+    expect(input.preview().kind).toBe('target'); // con algo en la mano, el cursor marca dónde soltar
+    input.pointerDown(pt(4, 9), 0);
+    expect(sent.at(-1)!.cmd).toEqual({ type: 'drop', tile: pt(4, 9) });
+    sandbox.advance(100);
+    expect(input.handSize).toBe(0);
+    // Con la mano vacía, Agarrar sobre el suelo no hace nada.
+    const before = sent.length;
+    input.pointerDown(pt(4, 9), 0);
+    expect(sent.length).toBe(before);
+    expect(input.preview().kind).toBe('none');
+  });
+
+  it('Agarrar es la sexta orden (tecla 6)', () => {
+    expect(keyAction('6', data, { menu: 'orders' })).toEqual({
+      type: 'tool',
+      tool: { kind: 'grab' },
+    });
+  });
+});

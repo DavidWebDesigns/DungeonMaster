@@ -49,6 +49,16 @@ export const RoomDef = z.strictObject({
   /** Experiencia extra al entrenar según el nivel de la sala (fracción por tile; ver LevelBonus). */
   trainingXpBonus: LevelBonus.optional(),
   trainingMaxLevel: PositiveInt.optional(),
+  /** Foso de combate: solo entrenan aquí las criaturas de este nivel o más (las de menos, en la Sala de entrenamiento). */
+  trainingMinLevel: PositiveInt.optional(),
+  /**
+   * Biblioteca: las criaturas investigadoras (flag `researcher`: Warlock y Bruja) que investigan ganan
+   * `researchXpPerSecond` de experiencia, sin gastar oro, hasta el nivel `researchMaxLevel`.
+   */
+  researchXpPerSecond: PositiveNumber.optional(),
+  researchMaxLevel: PositiveInt.optional(),
+  /** Templo: cada criatura que reza en él da `prayManaPerSecond` de maná (sin pasar del máximo). */
+  prayManaPerSecond: PositiveNumber.optional(),
   /** Guarida de nivel máximo: camas de más (tres tiles admiten dos criaturas) y Portal más rápido (+25 % de frecuencia). */
   extraBedsAtMaxLevel: PositiveInt.optional(),
   portalSpeedAtMaxLevel: PositiveNumber.optional(),

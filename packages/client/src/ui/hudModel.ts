@@ -264,7 +264,7 @@ function pigletsModel(
   return {
     count: pigletCount(state, playerId),
     cap: pigletCap(state, rules, playerId),
-    hint: `Cerditos: cada tile de Criadero cría uno cada ${def.pigletIntervalSeconds} s (hasta ${def.pigletCapPerMaxCreature} por criatura de la población máxima). Una criatura con menos del ${below} % de vida se come uno y recupera el ${heal} % de su vida máxima.`,
+    hint: `Comida: cada tile de Criadero cría una ración cada ${def.pigletIntervalSeconds} s (hasta ${def.pigletCapPerMaxCreature} por criatura de la población máxima). Una criatura con menos del ${below} % de vida se come una y recupera el ${heal} % de su vida máxima.`,
   };
 }
 
@@ -374,6 +374,13 @@ export function buildHudModel(
         ? `Mejora una trampa construida a nivel 2 (+${Math.round((up.hpMultiplier - 1) * 100)} % de vida). Pide ${upgradeReq}.`
         : `Clic en una trampa tuya construida: pasa a nivel 2 con +${Math.round((up.hpMultiplier - 1) * 100)} % de vida, por el ${Math.round(up.goldCostFraction * 100)} % de su precio`,
       locked: upgradeLocked,
+    },
+    {
+      id: 'grab',
+      label: 'Agarrar',
+      hotkey: slotKey(5),
+      tool: { kind: 'grab' },
+      hint: 'Toca una criatura o un Imp tuyo para cogerlo y el suelo para soltarlo (en el teléfono, tocar abofetea; mantener pulsado también coge)',
     },
   ];
 

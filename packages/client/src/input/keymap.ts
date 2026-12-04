@@ -27,8 +27,8 @@ export const CATEGORY_KEYS = { build: 'Q', spells: 'E', orders: 'R' } as const;
 /** Grupos de Construir, en el orden de sus teclas (1, 2, 3). */
 export const BUILD_GROUPS = ['rooms', 'traps', 'structures'] as const;
 
-/** Teclas de las opciones dentro de un menú: 1 a 9 y 0 (la décima). */
-export const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'] as const;
+/** Teclas de las opciones dentro de un menú: 1 a 9, 0 (la décima) y - (la undécima: el Foso de combate). */
+export const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-'] as const;
 
 /** Etiqueta de la tecla de la opción número `index` de un menú. */
 export const slotKey = (index: number): string => SLOT_KEYS[index] ?? '';
@@ -43,6 +43,7 @@ export const ORDER_TOOLS: readonly Tool[] = [
   { kind: 'cancelDig' },
   { kind: 'sell' },
   { kind: 'upgradeTrap' },
+  { kind: 'grab' },
 ];
 
 /** Menú al que se vuelve desde `menu` con Esc (los grupos de Construir vuelven a Construir). */
@@ -113,7 +114,7 @@ export function keyAction(
 ): KeyAction | null {
   const k = key.length === 1 ? key.toLowerCase() : key;
   const menu = ctx.menu ?? null;
-  if (/^[0-9]$/.test(k)) {
+  if (/^[0-9-]$/.test(k)) {
     if (!menu) return null;
     const entry = menuEntries(menu, data)[SLOT_KEYS.indexOf(k as (typeof SLOT_KEYS)[number])];
     if (!entry) return null;

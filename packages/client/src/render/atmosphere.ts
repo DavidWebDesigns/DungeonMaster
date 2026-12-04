@@ -38,13 +38,13 @@ export class Atmosphere {
     scene.clearColor = VOID_COLOR;
     // Penumbra fría: el cielo de la luz ambiente es gris piedra y el suelo, violeta muy oscuro.
     const ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), scene);
-    ambient.intensity = 0.64;
+    ambient.intensity = 0.76;
     ambient.diffuse = new Color3(0.78, 0.8, 0.92);
-    ambient.groundColor = new Color3(0.2, 0.17, 0.22);
+    ambient.groundColor = new Color3(0.26, 0.22, 0.28);
     ambient.specular = new Color3(0, 0, 0);
     // Luz alta y fría que da volumen a los bloques (como luna entrando por grietas).
     const key = new DirectionalLight('sun', new Vector3(-0.5, -1, -0.3), scene);
-    key.intensity = 0.78;
+    key.intensity = 0.9;
     key.diffuse = new Color3(0.82, 0.84, 1);
     key.specular = new Color3(0.15, 0.15, 0.2);
     // Farol: luz cálida que va con la mano.
@@ -84,10 +84,10 @@ export class Atmosphere {
       const ip = p.imageProcessing;
       ip.toneMappingEnabled = true;
       ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-      ip.exposure = 1.4;
+      ip.exposure = 1.55;
       ip.contrast = 1.35;
       ip.vignetteEnabled = true;
-      ip.vignetteWeight = 1.8;
+      ip.vignetteWeight = 1.4;
       ip.vignetteStretch = 0.25;
       ip.vignetteColor = new Color4(0, 0, 0, 0);
       ip.vignetteCameraFov = 0.9;
@@ -115,10 +115,10 @@ export class Atmosphere {
     const ip = this.scene.imageProcessingConfiguration;
     ip.toneMappingEnabled = true;
     ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-    ip.exposure = 1.4;
+    ip.exposure = 1.55;
     ip.contrast = 1.35;
     ip.vignetteEnabled = true;
-    ip.vignetteWeight = 1.6;
+    ip.vignetteWeight = 1.3;
     ip.vignetteColor = new Color4(0, 0, 0, 0);
   }
 
@@ -162,7 +162,7 @@ export class Atmosphere {
     const flicker = 1 + 0.06 * Math.sin(t * 9.3) + 0.04 * Math.sin(t * 17.1);
     if (lantern) {
       this.lantern.position.set(lantern.x, lantern.height, lantern.y);
-      this.lantern.intensity = (firstPerson ? 1.2 : 1.05) * flicker;
+      this.lantern.intensity = (firstPerson ? 1.35 : 1.2) * flicker;
       this.lantern.range = firstPerson ? 10 : 8.5;
     } else this.lantern.intensity = 0;
     if (heart) {
@@ -179,6 +179,6 @@ export class Atmosphere {
       scene.fogDensity = 0.07;
       scene.fogColor = new Color3(VOID_COLOR.r, VOID_COLOR.g, VOID_COLOR.b);
     } else scene.fogMode = Scene.FOGMODE_NONE;
-    if (this.pipeline) this.pipeline.imageProcessing.vignetteWeight = firstPerson ? 2.8 : 1.8;
+    if (this.pipeline) this.pipeline.imageProcessing.vignetteWeight = firstPerson ? 2.4 : 1.4;
   }
 }

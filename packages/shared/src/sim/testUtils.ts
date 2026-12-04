@@ -77,6 +77,8 @@ export const ROOM_SPOTS = {
   graveyard: { x: 5, y: 17, w: 3, h: 3 },
   temple: { x: 8, y: 17, w: 3, h: 3 },
   casino: { x: 9, y: 11, w: 2, h: 3 },
+  // Debajo de la Guarida (pide Sala de entrenamiento): 4 tiles, 2 plazas.
+  combatPit: { x: 2, y: 13, w: 4, h: 1 },
 } as const;
 
 /** Construye salas (por tipo) en sitios fijos con oro de sobra; deja la partida lista para criaturas. */

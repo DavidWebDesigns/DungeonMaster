@@ -104,7 +104,7 @@ describe('buildHudModel', () => {
     expect(out).toContain('recogerla'); // la tranquila sí se puede
   });
 
-  it('el chip de cerditos solo sale con un Criadero y dice la cuenta y el tope', () => {
+  it('el chip de comida (cerditos) solo sale con un Criadero y dice la cuenta y el tope', () => {
     const sb = fresh();
     expect(buildHudModel(sb.state, data, 1, dig, []).piglets).toBeNull();
     sb.state.rooms.push({
@@ -123,7 +123,7 @@ describe('buildHudModel', () => {
     expect(piglets.hint).toContain('30 %');
     expect(piglets.hint).toContain('70 %');
     const out = render(<Hud model={buildHudModel(sb.state, data, 1, dig, [])} onTool={() => {}} />);
-    expect(out).toContain('Cerditos 5/0');
+    expect(out).toContain('Comida 5/0');
   });
 
   it('el botón de la sala que se coloca enseña el coste en vivo en vez del precio base', () => {
@@ -196,7 +196,7 @@ describe('buildHudModel', () => {
     expect(buildHudModel(sb.state, data, 1, dig, []).goldFull).toBe(true);
   });
 
-  it('lista las 10 salas con tecla, coste mínimo y si alcanza el oro', () => {
+  it('lista las 11 salas con tecla (la undécima, el Foso, con -), coste mínimo y si alcanza el oro', () => {
     const sb = fresh();
     const m = buildHudModel(sb.state, data, 1, dig, []);
     expect(m.rooms.map((r) => [r.hotkey, r.id, r.minCost])).toEqual([
@@ -210,6 +210,7 @@ describe('buildHudModel', () => {
       ['8', 'graveyard', 350],
       ['9', 'temple', 600],
       ['0', 'casino', 350],
+      ['-', 'combatPit', 450],
     ]);
     // El coste mínimo es el de 1 tile: con 5.000 de oro alcanza todo.
     expect(m.rooms.every((r) => r.affordable)).toBe(true);
@@ -232,6 +233,7 @@ describe('buildHudModel', () => {
       'graveyard',
       'temple',
       'casino',
+      'combatPit',
     ]);
     expect(by('workshop').requires).toBe('Sala de entrenamiento');
     expect(by('casino').requires).toBe('Sala de entrenamiento');

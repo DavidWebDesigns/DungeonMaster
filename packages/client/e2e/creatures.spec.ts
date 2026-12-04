@@ -343,7 +343,7 @@ test('el Criadero muestra sus cerditos: chip en el HUD y bolitas en el mapa', as
     const room = dm().sandbox.state.rooms.find((r) => r.type === 'hatchery')!;
     (room as unknown as { piglets: number }).piglets = 4;
   });
-  await expect(page.locator('.chip', { hasText: 'Cerditos 4/' })).toBeVisible();
+  await expect(page.locator('.chip', { hasText: 'Comida 4/' })).toBeVisible();
   const hasPig = await page.evaluate(() => {
     const room = dm().sandbox.state.rooms.find((r) => r.type === 'hatchery')!;
     return (

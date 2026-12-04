@@ -168,8 +168,10 @@ function creatureActivity(c: Creature, moving: boolean): Activity {
       case 'bed':
         return 'sleep';
       case 'training':
+      case 'research':
         return 'train';
       case 'casino':
+      case 'pray':
         return 'cheer';
     }
   return moving ? 'walk' : 'idle';
@@ -1310,6 +1312,56 @@ export class EntitiesView {
           );
           foot.material = woodMat;
           foot.position.set(x, 0.18, z);
+        }
+        break;
+      }
+      case 'combatPit': {
+        // Foso de combate: arena de tierra oscura hundida en cada tile, con una estaca y su argolla de cadena en un
+        // borde (alternando el lado) y manchas de sangre seca.
+        const sandMat = propMaterial(this.scene, [0.42, 0.3, 0.2]);
+        const stakeMat = propMaterial(this.scene, [0.3, 0.2, 0.12]);
+        const ironMat = propMaterial(this.scene, [0.45, 0.45, 0.5]);
+        const bloodMat = propMaterial(this.scene, [0.38, 0.08, 0.06]);
+        for (const t of room.tiles) {
+          const [x, z] = tileXY(t);
+          const sand = add(
+            CreateCylinder(
+              `pitSand${room.id}_${t}`,
+              { diameter: 0.9, height: 0.05, tessellation: 8 },
+              this.scene,
+            ),
+          );
+          sand.material = sandMat;
+          sand.position.set(x, 0.13, z);
+          const stain = add(
+            CreateCylinder(
+              `pitStain${room.id}_${t}`,
+              { diameter: 0.26, height: 0.02, tessellation: 6 },
+              this.scene,
+            ),
+          );
+          stain.material = bloodMat;
+          stain.position.set(x + ((t * 7) % 5) * 0.05 - 0.1, 0.165, z + ((t * 3) % 5) * 0.05 - 0.1);
+          const side = t % 2 === 0 ? 1 : -1;
+          const stake = add(
+            CreateCylinder(
+              `pitStake${room.id}_${t}`,
+              { diameterTop: 0.05, diameterBottom: 0.12, height: 0.75, tessellation: 5 },
+              this.scene,
+            ),
+          );
+          stake.material = stakeMat;
+          stake.position.set(x + 0.38 * side, 0.48, z - 0.38 * side);
+          const ring = add(
+            CreateTorus(
+              `pitRing${room.id}_${t}`,
+              { diameter: 0.16, thickness: 0.035, tessellation: 8 },
+              this.scene,
+            ),
+          );
+          ring.material = ironMat;
+          ring.rotation.x = Math.PI / 2;
+          ring.position.set(x + 0.3 * side, 0.55, z - 0.3 * side);
         }
         break;
       }

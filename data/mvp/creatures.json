@@ -139,7 +139,7 @@
       }
     },
     "enemies": [],
-    "flags": ["ranged"]
+    "flags": ["ranged", "researcher"]
   },
   {
     "id": "bileDemon",
@@ -376,7 +376,7 @@
     },
     "abilities": ["witchSlowPotion", "witchCurse"],
     "enemies": [],
-    "flags": ["ranged"]
+    "flags": ["ranged", "researcher"]
   },
   {
     "id": "vampire",

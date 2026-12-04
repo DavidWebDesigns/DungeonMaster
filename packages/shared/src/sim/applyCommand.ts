@@ -462,6 +462,9 @@ function execute(
       const target = findAssaultTarget(state, rules, player.id, tile);
       c.assaultKind = target ? target.kind : 'none';
       c.assaultId = target ? target.id : 0;
+      // Soltada en una sala propia: hace lo que da esa sala (comer, dormir, jugar, entrenar, investigar o rezar).
+      const room = state.rooms.find((r) => r.id === state.roomAt[tile] && r.owner === player.id);
+      c.dropRoom = room ? room.id : 0;
       break;
     }
     case 'buildTrap':
@@ -521,6 +524,7 @@ function execute(
         c.blocked = {};
         c.orderTile = v.tiles[0] as number;
         c.orderUntil = 0;
+        c.dropRoom = 0;
       }
       break;
     }

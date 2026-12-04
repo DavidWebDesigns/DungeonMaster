@@ -25,7 +25,7 @@ import {
   workSpeedFactor,
   xpFactor,
 } from './creatureStats';
-import { goldRoom, roomLevelBonus } from './economy';
+import { goldRoom, manaMax, roomLevelBonus } from './economy';
 import { tileIndex, tileOfPosition } from './grid';
 import { moveAlongPath } from './movement';
 import { isStunned, passive, walkableFor } from './abilities';
@@ -52,21 +52,110 @@ const roomsOf = (state: MatchState, owner: PlayerId, type: string): Room[] =>
   state.rooms.filter((r) => r.owner === owner && r.type === type);
 
 function trainingSlots(rules: Rules, room: Room): number {
-  const per = rules.roomDefs['trainingRoom']?.tilesPerTrainee ?? 1;
+  const per = rules.roomDefs[room.type]?.tilesPerTrainee ?? 1;
   return Math.floor(room.tiles.length / per);
 }
 
-/** Sala de entrenamiento con hueco: la que ya tenía si sigue libre, o la de menor id con hueco. */
-function pickTrainingRoom(state: MatchState, rules: Rules, c: Creature): Room | undefined {
-  const rooms = roomsOf(state, c.owner, 'trainingRoom');
+/** Salas donde se entrena: la Sala de entrenamiento (hasta su nivel máximo) y, después, el Foso de combate. */
+const TRAINING_ROOMS = ['trainingRoom', 'combatPit'] as const;
+
+/** ¿Puede entrenar en este tipo de sala con su nivel (entre `trainingMinLevel` y `trainingMaxLevel`)? */
+function trainsIn(rules: Rules, c: Creature, type: string): boolean {
+  const def = rules.roomDefs[type];
+  if (def?.trainingMaxLevel === undefined || !def.trainingXpPerSecond) return false;
+  return c.level >= (def.trainingMinLevel ?? 1) && c.level < def.trainingMaxLevel;
+}
+
+/** Sala de entrenamiento (o Foso) con hueco: la que ya tenía si sigue libre, o la de menor id con hueco. */
+function pickTrainingRoom(
+  state: MatchState,
+  rules: Rules,
+  c: Creature,
+  type: string,
+  prefer = c.targetRoom,
+): Room | undefined {
+  const rooms = roomsOf(state, c.owner, type);
   const occupancy = (room: Room) =>
     state.creatures.filter(
       (o) => o.id !== c.id && o.goal === 'training' && o.targetRoom === room.id,
     ).length;
-  const current = rooms.find((r) => r.id === c.targetRoom);
-  if (c.goal === 'training' && current && occupancy(current) < trainingSlots(rules, current))
-    return current;
+  const current = rooms.find((r) => r.id === prefer);
+  if (current && occupancy(current) < trainingSlots(rules, current)) return current;
   return rooms.find((r) => occupancy(r) < trainingSlots(rules, r));
+}
+
+/** ¿Le queda oro al dueño para pagar un segundo de entrenamiento en este tipo de sala? */
+function canPayTraining(state: MatchState, rules: Rules, c: Creature, type: string): boolean {
+  const player = state.players.find((p) => p.id === c.owner);
+  return !!player && player.gold >= (rules.roomDefs[type]?.trainingGoldPerSecond ?? 0);
+}
+
+/**
+ * Lo que hace la criatura en la sala donde la soltó la mano (`dropRoom`), o null si ya no toca. `oneShot` elige entre lo
+ * que se hace una vez nada más caer (comer, dormir, jugar: antes que sus necesidades) y lo que sigue mientras se pueda
+ * (entrenar, investigar, rezar: donde iría a entrenar, después de comer, dormir y cobrar). Si la sala ya no sirve, se
+ * olvida.
+ */
+function droppedDesire(
+  state: MatchState,
+  rules: Rules,
+  c: Creature,
+  oneShot: boolean,
+  blocked: (g: CreatureGoal) => boolean,
+): Desire | null {
+  if (!c.dropRoom) return null;
+  const room = state.rooms.find((r) => r.id === c.dropRoom && r.owner === c.owner);
+  const def = rules.creatureDefs[c.type];
+  const forget = (): null => {
+    c.dropRoom = 0;
+    return null;
+  };
+  if (!room || !def) return forget();
+  const once = room.type === 'hatchery' || room.type === 'lair' || room.type === 'casino';
+  if (once !== oneShot) return null;
+  switch (room.type) {
+    case 'hatchery':
+      // Va a comer aunque no tenga hambre (si hay pollos en algún Criadero).
+      return def.needs.eats &&
+        !blocked('hatchery') &&
+        roomsOf(state, c.owner, 'hatchery').some((r) => r.stock > 0)
+        ? { goal: 'hatchery', room: 0 }
+        : forget();
+    case 'lair':
+      return def.needs.sleeps && c.beds.length > 0 && !blocked('bed')
+        ? { goal: 'bed', room: 0 }
+        : forget();
+    case 'casino': {
+      if (blocked('casino') || def.base.wage <= 0) return forget();
+      const casino = pickCasinoRoom(state, rules, c, room.id);
+      return casino ? { goal: 'casino', room: casino.id } : forget();
+    }
+    case 'trainingRoom':
+    case 'combatPit': {
+      if (!trainsIn(rules, c, room.type) || blocked('training')) return forget();
+      if (!canPayTraining(state, rules, c, room.type)) return forget();
+      const pick = pickTrainingRoom(state, rules, c, room.type, room.id);
+      return pick ? { goal: 'training', room: pick.id } : forget();
+    }
+    case 'library': {
+      const lib = rules.roomDefs['library'];
+      if (!def.flags.includes('researcher') || blocked('research')) return forget();
+      if (!lib?.researchXpPerSecond || c.level >= (lib.researchMaxLevel ?? 0)) return forget();
+      return { goal: 'research', room: room.id };
+    }
+    case 'temple':
+      if (!rules.roomDefs['temple']?.prayManaPerSecond || blocked('pray')) return forget();
+      return { goal: 'pray', room: room.id };
+    default:
+      return forget();
+  }
+}
+
+/** Ya hizo lo de una vez (comer, dormir o jugar) en la sala donde la soltaron: lo olvida. */
+function doneDropped(state: MatchState, c: Creature, type: string): void {
+  if (!c.dropRoom) return;
+  const room = state.rooms.find((r) => r.id === c.dropRoom);
+  if (!room || room.type === type) c.dropRoom = 0;
 }
 
 function casinoSeats(rules: Rules, room: Room): number {
@@ -74,15 +163,19 @@ function casinoSeats(rules: Rules, room: Room): number {
   return Math.floor(room.tiles.length / per);
 }
 
-/** Casino con asiento libre: el que ya tenía si sigue libre, o el de menor id con hueco. */
-function pickCasinoRoom(state: MatchState, rules: Rules, c: Creature): Room | undefined {
+/** Casino con asiento libre: el que ya tenía (o `prefer`) si sigue libre, o el de menor id con hueco. */
+function pickCasinoRoom(
+  state: MatchState,
+  rules: Rules,
+  c: Creature,
+  prefer = c.goal === 'casino' ? c.targetRoom : 0,
+): Room | undefined {
   const rooms = roomsOf(state, c.owner, 'casino');
   const occupancy = (room: Room) =>
     state.creatures.filter((o) => o.id !== c.id && o.goal === 'casino' && o.targetRoom === room.id)
       .length;
-  const current = rooms.find((r) => r.id === c.targetRoom);
-  if (c.goal === 'casino' && current && occupancy(current) < casinoSeats(rules, current))
-    return current;
+  const current = rooms.find((r) => r.id === prefer);
+  if (current && occupancy(current) < casinoSeats(rules, current)) return current;
   return rooms.find((r) => occupancy(r) < casinoSeats(rules, r));
 }
 
@@ -275,6 +368,10 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
   // Enfadada: este segundo ignora lo demás y va hacia el Portal.
   if (c.ignoring && portal) return { goal: 'portal', room: 0 };
 
+  // La soltaron en un Criadero, una Guarida o un Casino: come, duerme o juega nada más caer.
+  const dropOnce = droppedDesire(state, rules, c, true, blocked);
+  if (dropOnce) return dropOnce;
+
   // Herida y con un cerdito a mano en algún Criadero: va a devorarlo (cura el 30 % de su vida máxima).
   const hatch = rules.roomDefs['hatchery'];
   if (
@@ -310,16 +407,23 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
     if (casino) return { goal: 'casino', room: casino.id };
   }
 
-  const training = rules.roomDefs['trainingRoom'];
-  if (
-    training?.trainingMaxLevel !== undefined &&
-    c.level < training.trainingMaxLevel &&
-    !blocked('training') &&
-    player &&
-    player.gold >= (training.trainingGoldPerSecond ?? 0)
-  ) {
-    const room = pickTrainingRoom(state, rules, c);
-    if (room) return { goal: 'training', room: room.id };
+  // La soltaron donde se entrena, investiga o reza: sigue con ello mientras pueda.
+  const dropStay = droppedDesire(state, rules, c, false, blocked);
+  if (dropStay) return dropStay;
+
+  // Entrena en la Sala de entrenamiento hasta su nivel máximo; desde ahí, solo en el Foso de combate.
+  if (!blocked('training')) {
+    for (const type of TRAINING_ROOMS) {
+      if (!trainsIn(rules, c, type) || !canPayTraining(state, rules, c, type)) continue;
+      const room = pickTrainingRoom(
+        state,
+        rules,
+        c,
+        type,
+        c.goal === 'training' ? c.targetRoom : 0,
+      );
+      if (room) return { goal: 'training', room: room.id };
+    }
   }
 
   // Enfadada pero sin ganas de ignorar nada: se queda cerca del Portal en vez de pasear.
@@ -332,6 +436,7 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
 export function clearOrder(c: Creature): void {
   c.orderTile = -1;
   c.orderUntil = 0;
+  c.dropRoom = 0;
 }
 
 export function stopCreature(c: Creature): void {
@@ -437,6 +542,8 @@ function goalTiles(state: MatchState, rules: Rules, c: Creature): Set<number> {
       break;
     case 'training':
     case 'casino':
+    case 'research':
+    case 'pray':
       add(state.rooms.filter((r) => r.id === c.targetRoom));
       break;
     case 'bed':
@@ -570,6 +677,7 @@ function arrive(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]
         c.hunger = 0;
         events.push({ type: 'ate', playerId: c.owner, creatureId: c.id });
       }
+      doneDropped(state, c, 'hatchery');
       stopCreature(c);
       return;
     }
@@ -614,6 +722,8 @@ function arrive(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]
       return;
     }
     case 'training':
+    case 'research':
+    case 'pray':
       c.mode = 'acting';
       return;
     case 'casino':
@@ -662,8 +772,10 @@ function gamble(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]
   player.gold += Math.min(spend * def.casinoHouseShare, goldRoom(state, rules, player));
   c.actTimer += rules.dt;
   if (c.actTimer < def.casinoStaySeconds - EPS) return;
-  // Se va: gastó lo que quiso (lo que sobra del sueldo se lo queda) y sale con ganas de entrenar.
-  c.funUntil = state.tick + secondsToTicks(rules, def.casinoBonusSeconds ?? 0);
+  // Se va: gastó lo que quiso (lo que sobra del sueldo se lo queda) y sale con ganas de entrenar. Sin nada que gastar
+  // (la soltaron allí con el bolsillo vacío) solo mira: no sale divertida.
+  if (c.gambled > 0) c.funUntil = state.tick + secondsToTicks(rules, def.casinoBonusSeconds ?? 0);
+  doneDropped(state, c, 'casino');
   events.push({
     type: 'gambled',
     playerId: c.owner,
@@ -677,9 +789,10 @@ function gamble(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]
 
 /** Entrenando: gana experiencia y gasta oro cada tick; sube de nivel hasta el máximo de la sala. */
 function train(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]): void {
-  const def = rules.roomDefs['trainingRoom'];
   const player = state.players.find((p) => p.id === c.owner);
   const room = state.rooms.find((r) => r.id === c.targetRoom);
+  // La Sala de entrenamiento o el Foso de combate, cada uno con sus cifras.
+  const def = room ? rules.roomDefs[room.type] : undefined;
   if (!def || !player || !room || !def.trainingXpPerSecond || def.trainingMaxLevel === undefined) {
     stopCreature(c);
     return;
@@ -705,6 +818,37 @@ function train(state: MatchState, rules: Rules, c: Creature, events: SimEvent[])
     fun;
   levelUpIfReady(rules, c, events);
   if (c.level >= def.trainingMaxLevel) stopCreature(c);
+}
+
+/** Investigando en la Biblioteca (Warlock y Bruja): gana experiencia sin gastar oro, hasta `researchMaxLevel`. */
+function research(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]): void {
+  const def = rules.roomDefs['library'];
+  const room = state.rooms.find((r) => r.id === c.targetRoom && r.type === 'library');
+  if (!def?.researchXpPerSecond || def.researchMaxLevel === undefined || !room) {
+    stopCreature(c);
+    return;
+  }
+  c.xp +=
+    def.researchXpPerSecond * rules.dt * workSpeedFactor(state, rules, c) * xpFactor(rules, c);
+  levelUpIfReady(rules, c, events);
+  if (c.level >= def.researchMaxLevel) stopCreature(c);
+}
+
+/** Rezando en el Templo: da maná a su dueño cada tick, sin pasar del máximo. */
+function pray(state: MatchState, rules: Rules, c: Creature): void {
+  const perSecond = rules.roomDefs['temple']?.prayManaPerSecond;
+  const player = state.players.find((p) => p.id === c.owner);
+  const room = state.rooms.find((r) => r.id === c.targetRoom && r.type === 'temple');
+  if (!perSecond || !player || !room) {
+    stopCreature(c);
+    return;
+  }
+  const max = manaMax(state, rules, player.id);
+  if (player.mana < max)
+    player.mana = Math.min(
+      max,
+      player.mana + perSecond * rules.dt * workSpeedFactor(state, rules, c),
+    );
 }
 
 /** Pasos 5 y 6 del tick para las criaturas: decidir, calcular ruta, moverse y actuar. */
@@ -737,6 +881,7 @@ export function updateCreatures(
         c.actTimer += dt;
         if (c.actTimer >= rules.data.economy.sleep.restSeconds - EPS) {
           c.sleep = 0;
+          doneDropped(state, c, 'lair');
           stopCreature(c);
         }
         continue;
@@ -792,7 +937,14 @@ export function updateCreatures(
         if (p && tileIndex(state, Math.floor(p.x), Math.floor(p.y)) !== c.wanderTile)
           c.mode = 'needPath';
       }
-    } else if (want.goal !== c.goal || (want.goal === 'training' && want.room !== c.targetRoom)) {
+    } else if (
+      want.goal !== c.goal ||
+      ((want.goal === 'training' ||
+        want.goal === 'casino' ||
+        want.goal === 'research' ||
+        want.goal === 'pray') &&
+        want.room !== c.targetRoom)
+    ) {
       stopCreature(c);
       c.goal = want.goal;
       c.targetRoom = want.room;
@@ -828,6 +980,8 @@ export function updateCreatures(
     }
     if (c.mode === 'acting' && c.goal === 'training') train(state, rules, c, events);
     if (c.mode === 'acting' && c.goal === 'casino') gamble(state, rules, c, events);
+    if (c.mode === 'acting' && c.goal === 'research') research(state, rules, c, events);
+    if (c.mode === 'acting' && c.goal === 'pray') pray(state, rules, c);
     // Descansando tras huir: vuelve a la acción al recuperar parte de la vida.
     if (c.mode === 'acting' && c.goal === 'flee') {
       if (c.hp >= creatureMaxHp(rules, c) * rules.data.global.combat.recoverHpFraction)

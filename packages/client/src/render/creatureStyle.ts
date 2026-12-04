@@ -120,7 +120,11 @@ export function activityLabel(
     case 'training':
       return c.mode === 'acting' ? 'Entrenando' : 'Va a entrenar';
     case 'piglet':
-      return 'Va a por un cerdito';
+      return 'Va a por comida';
+    case 'research':
+      return c.mode === 'acting' ? 'Investigando' : 'Va a investigar';
+    case 'pray':
+      return c.mode === 'acting' ? 'Rezando' : 'Va al Templo';
     case 'casino':
       return c.mode === 'acting' ? 'En el Casino' : 'Va al Casino';
     case 'wander':
