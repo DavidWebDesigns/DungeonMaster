@@ -12,6 +12,7 @@ import { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Mesh as BabylonMesh, type Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { Bone } from '@babylonjs/core/Bones/bone';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -134,7 +135,12 @@ export function buildModelMesh(
   coreColor: RGB,
   parts: readonly ModelPart[],
   owner: number,
-  rigged?: { rig: Rig; look: CreatureLook },
+  rigged?: {
+    rig: Rig;
+    look: CreatureLook;
+    /** El cuerpo ya trae colores, piel y coordenadas de textura (modelo .glb, ver creatureModels.ts). */
+    prebuilt?: { texture: BaseTexture | null };
+  },
 ): {
   body: Mesh;
   mat: StandardMaterial;
@@ -145,8 +151,10 @@ export function buildModelMesh(
   const glowing: Mesh[] = [];
   if (core) {
     core.computeWorldMatrix(true);
-    paint(core, coreColor);
-    if (rigged) skin(core, rigged.rig);
+    if (!rigged?.prebuilt) {
+      paint(core, coreColor);
+      if (rigged) skin(core, rigged.rig);
+    }
     plain.push(core);
   }
   parts.forEach((p, i) => {
@@ -179,6 +187,7 @@ export function buildModelMesh(
   mat.emissiveFresnelParameters.rightColor = new Color3(0.3, 0.3, 0.3);
   mat.emissiveFresnelParameters.power = 2.2;
   mat.emissiveFresnelParameters.bias = 0.05;
+  if (rigged?.prebuilt?.texture) mat.diffuseTexture = rigged.prebuilt.texture;
   body.material = mat;
   body.isPickable = false;
   let glowMat: StandardMaterial | null = null;
@@ -209,4 +218,12 @@ export function buildModelMesh(
     rig = { skeleton, bones, rig: rigged.rig };
   }
   return { body, mat, glowMat, rig };
+}
+
+/** Quita un modelo con sus materiales (son suyos), pero no la textura de un .glb, que comparten todas las copias. */
+export function disposeModel(body: Mesh): void {
+  for (const m of [body, ...body.getChildMeshes(false)]) {
+    if (m.material instanceof StandardMaterial) m.material.diffuseTexture = null;
+  }
+  body.dispose(false, true);
 }

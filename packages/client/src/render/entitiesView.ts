@@ -54,11 +54,15 @@ import {
 } from './creatureStyle';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { creatureParts, impParts, rigOf, trapModelOf, type ModelPart } from './models';
-import { applyLimbPose, buildModelMesh, type ModelRig } from './modelMesh';
+import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
+import { CreatureModels } from './creatureModels';
 import type { CreatureLook } from './creatureStyle';
 
 /** Cápsula del Imp, para su esqueleto (el color no se usa: es el de su jugador). */
 const IMP_LOOK: CreatureLook = { color: [0, 0, 0], radius: IMP_RADIUS, height: IMP_HEIGHT };
+/** Modelo .glb del Imp y su altura total (con orejas y cuernos) respecto a la cápsula. */
+const IMP_MODEL_ID = 'creature_imp';
+const IMP_MODEL_HEIGHT = 1.15;
 import { makeHpBar, type HpBar } from './hpBar';
 
 function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
@@ -200,6 +204,8 @@ export class EntitiesView {
 
   /** Modelos .glb de las salas (Blender); al llegar uno, se rehacen las salas. */
   private readonly roomModels: RoomModels;
+  /** Modelos .glb de criaturas (Blender); por ahora, el Imp. */
+  private readonly creatureModels: CreatureModels;
   /** Copias de modelos .glb puestas en las salas (se tiran al rehacerlas). */
   private modelRoots: TransformNode[] = [];
   /** Nodos de esos modelos que giran (el remolino del Portal). */
@@ -209,6 +215,11 @@ export class EntitiesView {
     this.goldMat = material(scene, [0.95, 0.8, 0.2], 0.4);
     this.roomModels = new RoomModels(scene, () => {
       this.propSignature = '';
+    });
+    // Al llegar un modelo de criatura, los Imps se rehacen con él en el siguiente cuadro.
+    this.creatureModels = new CreatureModels(scene, () => {
+      for (const m of this.imps.values()) this.disposeImp(m);
+      this.imps.clear();
     });
   }
 
@@ -232,9 +243,16 @@ export class EntitiesView {
 
   /** Quita una criatura con sus materiales (son propios de ella). */
   private disposeCreature(m: CreatureMesh): void {
-    m.body.dispose(false, true);
+    disposeModel(m.body);
     m.rig.skeleton.dispose();
     m.stars.dispose();
+  }
+
+  /** Quita un Imp con sus materiales (son suyos), salvo el del oro, que es compartido: ese se suelta antes. */
+  private disposeImp(m: ImpMesh): void {
+    m.gold.dispose();
+    disposeModel(m.body);
+    m.rig.skeleton.dispose();
   }
 
   /** Coloca a los Imps y reconstruye los accesorios de las salas si cambiaron. */
@@ -268,25 +286,38 @@ export class EntitiesView {
       alive.add(imp.id);
       let m = this.imps.get(imp.id);
       if (!m) {
-        const capsule = CreateCapsule(
+        // El modelo de Blender si ya cargó; si no, el de piezas (cápsula del color del jugador).
+        const glb = this.creatureModels.core(
+          IMP_MODEL_ID,
           `impCore${imp.id}`,
-          {
-            height: IMP_HEIGHT,
-            radius: IMP_RADIUS,
-            tessellation: 8,
-            capSubdivisions: 3,
-            subdivisions: 1,
-          },
-          this.scene,
-        );
-        const { body, rig } = this.buildModel(
-          `imp${imp.id}`,
-          capsule,
+          IMP_HEIGHT * IMP_MODEL_HEIGHT,
+          IMP_HEIGHT / 2,
           playerColor(imp.owner),
-          impParts(),
-          imp.owner,
-          IMP_LOOK,
         );
+        const { body, rig } = glb
+          ? buildModelMesh(this.scene, `imp${imp.id}`, glb.mesh, [1, 1, 1], [], imp.owner, {
+              rig: glb.rig,
+              look: IMP_LOOK,
+              prebuilt: { texture: glb.texture },
+            })
+          : this.buildModel(
+              `imp${imp.id}`,
+              CreateCapsule(
+                `impCore${imp.id}`,
+                {
+                  height: IMP_HEIGHT,
+                  radius: IMP_RADIUS,
+                  tessellation: 8,
+                  capSubdivisions: 3,
+                  subdivisions: 1,
+                },
+                this.scene,
+              ),
+              playerColor(imp.owner),
+              impParts(),
+              imp.owner,
+              IMP_LOOK,
+            );
         // Sombra del color del jugador bajo los pies: ayuda a ver al Imp aunque sea pequeño.
         const shadow = CreateDisc(
           `impShadow${imp.id}`,
@@ -389,10 +420,7 @@ export class EntitiesView {
     }
     for (const [id, m] of this.imps) {
       if (!alive.has(id)) {
-        // Con sus materiales (son suyos), salvo el del oro, que es compartido: ese se suelta antes.
-        m.gold.dispose();
-        m.body.dispose(false, true);
-        m.rig.skeleton.dispose();
+        this.disposeImp(m);
         this.imps.delete(id);
       }
     }

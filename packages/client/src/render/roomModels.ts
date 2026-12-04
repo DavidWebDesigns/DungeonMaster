@@ -26,6 +26,14 @@ export interface RoomModelInstance {
 
 let loadersReady = false;
 
+/** Registra el cargador de .glb de Babylon (una sola vez). */
+export function ensureGltfLoaders(): void {
+  if (!loadersReady) {
+    registerBuiltInLoaders();
+    loadersReady = true;
+  }
+}
+
 export class RoomModels {
   private readonly loaded = new Map<string, AssetContainer>();
 
@@ -34,10 +42,7 @@ export class RoomModels {
     private readonly scene: Scene,
     onLoaded: () => void,
   ) {
-    if (!loadersReady) {
-      registerBuiltInLoaders();
-      loadersReady = true;
-    }
+    ensureGltfLoaders();
     for (const [id, url] of Object.entries(ROOM_MODEL_URLS)) {
       LoadAssetContainerAsync(url, scene, { pluginExtension: '.glb' })
         .then((c) => {

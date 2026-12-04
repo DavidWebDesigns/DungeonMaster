@@ -1,6 +1,7 @@
 /**
  * Guarda de los modelos 3D: el manifiesto es válido, cada modelo que declara existe en disco y se usa en los datos.
- * El primero es el Portal (`room_portal`, hecho en Blender); lo demás sigue con piezas hechas en código.
+ * Los primeros son el Portal (`room_portal`) y el Imp (`creature_imp`), hechos en Blender; lo demás sigue con piezas
+ * hechas en código.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -8,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { AssetManifest } from '@dm/shared';
 import { loadGameData } from './data/loadGameData';
 import { ROOM_MODEL_URLS } from './render/roomModels';
+import { CREATURE_MODEL_URLS } from './render/creatureModels';
 
 const root = resolve(__dirname, '../../../assets');
 const manifest = AssetManifest.parse(
@@ -38,6 +40,16 @@ describe('assetManifest.json', () => {
       expect(manifest.models[id], id).toBeDefined();
       expect(
         data.rooms.some((r) => r.modelId === id),
+        id,
+      ).toBe(true);
+    }
+  });
+
+  it('cada modelo de criatura que carga el cliente está en el manifiesto y es de una criatura', () => {
+    for (const id of Object.keys(CREATURE_MODEL_URLS)) {
+      expect(manifest.models[id], id).toBeDefined();
+      expect(
+        data.creatures.some((c) => c.modelId === id),
         id,
       ).toBe(true);
     }

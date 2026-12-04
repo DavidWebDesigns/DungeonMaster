@@ -13,7 +13,8 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { lookOf } from './creatureStyle';
 import { playerColor } from './palette';
-import { applyLimbPose, buildModelMesh, type ModelRig } from './modelMesh';
+import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
+import { CreatureModels } from './creatureModels';
 import { creatureParts, impParts, rigOf } from './models';
 import { limbPose } from '../feel/anim';
 import { idlePose, portraitFraming } from './portrait';
@@ -28,6 +29,7 @@ export class PortraitView {
   private key = '';
   private seed = 0;
   private framing = { targetY: 0, distance: 2 };
+  private readonly models: CreatureModels;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false });
@@ -42,6 +44,10 @@ export class PortraitView {
     this.camera = new FreeCamera('portraitCam', new Vector3(0, 0, 2), this.scene);
     this.camera.fov = 0.7;
     this.camera.minZ = 0.01;
+    // Al llegar un modelo .glb, el retrato se rehace con él.
+    this.models = new CreatureModels(this.scene, () => {
+      this.key = '';
+    });
     this.engine.runRenderLoop(() => this.frame());
   }
 
@@ -51,8 +57,28 @@ export class PortraitView {
     this.seed = id;
     if (key === this.key) return;
     this.key = key;
-    this.model?.dispose(false, true);
+    if (this.model) disposeModel(this.model);
     this.rig?.skeleton.dispose();
+    const glb =
+      kind === 'imp'
+        ? this.models.core(
+            'creature_imp',
+            'portraitCore',
+            IMP_HEIGHT * 1.15,
+            IMP_HEIGHT / 2,
+            playerColor(owner),
+          )
+        : null;
+    if (glb) {
+      const shape = { color: playerColor(owner), radius: IMP_RADIUS, height: IMP_HEIGHT };
+      const built = buildModelMesh(this.scene, 'portraitModel', glb.mesh, [1, 1, 1], [], owner, {
+        rig: glb.rig,
+        look: shape,
+        prebuilt: { texture: glb.texture },
+      });
+      this.frameModel(built.body, built.rig);
+      return;
+    }
     const look = kind === 'imp' ? null : lookOf(type);
     const core = look
       ? CreateCapsule('portraitCore', { height: look.height, radius: look.radius }, this.scene)
@@ -64,6 +90,10 @@ export class PortraitView {
       rig: rigOf(shape),
       look: shape,
     });
+    this.frameModel(body, rig);
+  }
+
+  private frameModel(body: Mesh, rig: ModelRig | null): void {
     this.model = body;
     this.rig = rig;
     body.refreshBoundingInfo();
