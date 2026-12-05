@@ -22,6 +22,7 @@ import darkKnightUrl from '../../../../assets/models/creatures/creature_dark_kni
 import goblinUrl from '../../../../assets/models/creatures/creature_goblin.glb?url';
 import salamanderUrl from '../../../../assets/models/creatures/creature_salamander.glb?url';
 import trollUrl from '../../../../assets/models/creatures/creature_troll.glb?url';
+import vampireUrl from '../../../../assets/models/creatures/creature_vampire.glb?url';
 import impUrl from '../../../../assets/models/creatures/creature_imp.glb?url';
 import { BONES, type BoneName, type Rig } from './models';
 import type { RGB } from './palette';
@@ -36,6 +37,7 @@ export const CREATURE_MODEL_URLS: Readonly<Record<string, string>> = {
   creature_troll: trollUrl,
   creature_dark_knight: darkKnightUrl,
   creature_salamander: salamanderUrl,
+  creature_vampire: vampireUrl,
 };
 
 /**
@@ -47,6 +49,7 @@ export const CREATURE_GLB_OF_TYPE: Readonly<Record<string, string>> = {
   troll: 'creature_troll',
   darkKnight: 'creature_dark_knight',
   salamander: 'creature_salamander',
+  vampire: 'creature_vampire',
 };
 
 /**
@@ -59,6 +62,7 @@ export const CREATURE_MODEL_HEIGHT: Readonly<Record<string, number>> = {
   creature_troll: 1.05,
   creature_dark_knight: 1.1,
   creature_salamander: 1.15,
+  creature_vampire: 1.05,
 };
 
 /** Lo que se lee de un .glb, tal cual (espacio del archivo). */

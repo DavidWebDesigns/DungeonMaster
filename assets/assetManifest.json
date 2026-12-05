@@ -19,6 +19,7 @@
     "creature_goblin": { "file": "models/creatures/creature_goblin.glb" },
     "creature_troll": { "file": "models/creatures/creature_troll.glb" },
     "creature_dark_knight": { "file": "models/creatures/creature_dark_knight.glb" },
-    "creature_salamander": { "file": "models/creatures/creature_salamander.glb" }
+    "creature_salamander": { "file": "models/creatures/creature_salamander.glb" },
+    "creature_vampire": { "file": "models/creatures/creature_vampire.glb" }
   }
 }
