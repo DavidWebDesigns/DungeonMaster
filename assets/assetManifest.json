@@ -22,6 +22,7 @@
     "creature_salamander": { "file": "models/creatures/creature_salamander.glb" },
     "creature_vampire": { "file": "models/creatures/creature_vampire.glb" },
     "creature_warlock": { "file": "models/creatures/creature_warlock.glb" },
-    "creature_bile_demon": { "file": "models/creatures/creature_bile_demon.glb" }
+    "creature_bile_demon": { "file": "models/creatures/creature_bile_demon.glb" },
+    "creature_torturer": { "file": "models/creatures/creature_torturer.glb" }
   }
 }
