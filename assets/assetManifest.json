@@ -17,6 +17,7 @@
     "room_prison": { "file": "models/rooms/room_prison.glb" },
     "creature_imp": { "file": "models/creatures/creature_imp.glb" },
     "creature_goblin": { "file": "models/creatures/creature_goblin.glb" },
-    "creature_troll": { "file": "models/creatures/creature_troll.glb" }
+    "creature_troll": { "file": "models/creatures/creature_troll.glb" },
+    "creature_dark_knight": { "file": "models/creatures/creature_dark_knight.glb" }
   }
 }

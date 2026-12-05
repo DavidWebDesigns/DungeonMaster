@@ -18,6 +18,7 @@ import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import darkKnightUrl from '../../../../assets/models/creatures/creature_dark_knight.glb?url';
 import goblinUrl from '../../../../assets/models/creatures/creature_goblin.glb?url';
 import trollUrl from '../../../../assets/models/creatures/creature_troll.glb?url';
 import impUrl from '../../../../assets/models/creatures/creature_imp.glb?url';
@@ -32,6 +33,7 @@ export const CREATURE_MODEL_URLS: Readonly<Record<string, string>> = {
   creature_imp: impUrl,
   creature_goblin: goblinUrl,
   creature_troll: trollUrl,
+  creature_dark_knight: darkKnightUrl,
 };
 
 /**
@@ -41,6 +43,7 @@ export const CREATURE_MODEL_URLS: Readonly<Record<string, string>> = {
 export const CREATURE_GLB_OF_TYPE: Readonly<Record<string, string>> = {
   goblin: 'creature_goblin',
   troll: 'creature_troll',
+  darkKnight: 'creature_dark_knight',
 };
 
 /**
@@ -51,6 +54,7 @@ export const CREATURE_MODEL_HEIGHT: Readonly<Record<string, number>> = {
   creature_imp: 1.15,
   creature_goblin: 1.15,
   creature_troll: 1.05,
+  creature_dark_knight: 1.1,
 };
 
 /** Lo que se lee de un .glb, tal cual (espacio del archivo). */
