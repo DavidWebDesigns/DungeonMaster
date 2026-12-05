@@ -15,6 +15,7 @@
     "room_casino": { "file": "models/rooms/room_casino.glb" },
     "room_combat_pit": { "file": "models/rooms/room_combat_pit.glb" },
     "room_prison": { "file": "models/rooms/room_prison.glb" },
-    "creature_imp": { "file": "models/creatures/creature_imp.glb" }
+    "creature_imp": { "file": "models/creatures/creature_imp.glb" },
+    "creature_goblin": { "file": "models/creatures/creature_goblin.glb" }
   }
 }

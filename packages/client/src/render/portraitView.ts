@@ -14,7 +14,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { lookOf } from './creatureStyle';
 import { playerColor } from './palette';
 import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
-import { CreatureModels } from './creatureModels';
+import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
 import { creatureParts, impParts, rigOf } from './models';
 import { limbPose } from '../feel/anim';
 import { idlePose, portraitFraming } from './portrait';
@@ -30,6 +30,8 @@ export class PortraitView {
   private seed = 0;
   private framing = { targetY: 0, distance: 2 };
   private readonly models: CreatureModels;
+  /** La última unidad mostrada, para rehacerla cuando llega su modelo. */
+  private shown: [kind: 'creature' | 'imp', type: string, owner: number, id: number] | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false });
@@ -44,33 +46,36 @@ export class PortraitView {
     this.camera = new FreeCamera('portraitCam', new Vector3(0, 0, 2), this.scene);
     this.camera.fov = 0.7;
     this.camera.minZ = 0.01;
-    // Al llegar un modelo .glb, el retrato se rehace con él.
+    // Al llegar un modelo .glb, el retrato se rehace con él en el acto (aunque el HUD no se redibuje, en pausa).
     this.models = new CreatureModels(this.scene, () => {
       this.key = '';
+      if (this.shown) this.show(...this.shown);
     });
     this.engine.runRenderLoop(() => this.frame());
   }
 
   /** Muestra a esta unidad (si ya era ella, no reconstruye nada). */
   show(kind: 'creature' | 'imp', type: string, owner: number, id: number): void {
+    this.shown = [kind, type, owner, id];
     const key = `${kind}:${type}:${owner}`;
     this.seed = id;
     if (key === this.key) return;
     this.key = key;
     if (this.model) disposeModel(this.model);
     this.rig?.skeleton.dispose();
-    const glb =
-      kind === 'imp'
-        ? this.models.core(
-            'creature_imp',
-            'portraitCore',
-            IMP_HEIGHT * 1.15,
-            IMP_HEIGHT / 2,
-            playerColor(owner),
-          )
-        : null;
+    const look = kind === 'imp' ? null : lookOf(type);
+    const modelId = kind === 'imp' ? 'creature_imp' : CREATURE_GLB_OF_TYPE[type];
+    const shape = look ?? { color: playerColor(owner), radius: IMP_RADIUS, height: IMP_HEIGHT };
+    const glb = modelId
+      ? this.models.core(
+          modelId,
+          'portraitCore',
+          shape.height * (CREATURE_MODEL_HEIGHT[modelId] ?? 1),
+          shape.height / 2,
+          playerColor(owner),
+        )
+      : null;
     if (glb) {
-      const shape = { color: playerColor(owner), radius: IMP_RADIUS, height: IMP_HEIGHT };
       const built = buildModelMesh(this.scene, 'portraitModel', glb.mesh, [1, 1, 1], [], owner, {
         rig: glb.rig,
         look: shape,
@@ -79,13 +84,11 @@ export class PortraitView {
       this.frameModel(built.body, built.rig);
       return;
     }
-    const look = kind === 'imp' ? null : lookOf(type);
     const core = look
       ? CreateCapsule('portraitCore', { height: look.height, radius: look.radius }, this.scene)
       : CreateCapsule('portraitCore', { height: IMP_HEIGHT, radius: IMP_RADIUS }, this.scene);
     const color = look ? look.color : playerColor(owner);
     const parts = kind === 'imp' ? impParts() : creatureParts(type);
-    const shape = look ?? { color, radius: IMP_RADIUS, height: IMP_HEIGHT };
     const { body, rig } = buildModelMesh(this.scene, 'portraitModel', core, color, parts, owner, {
       rig: rigOf(shape),
       look: shape,

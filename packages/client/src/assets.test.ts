@@ -9,7 +9,11 @@ import { describe, expect, it } from 'vitest';
 import { AssetManifest } from '@dm/shared';
 import { loadGameData } from './data/loadGameData';
 import { ROOM_MODEL_URLS } from './render/roomModels';
-import { CREATURE_MODEL_URLS } from './render/creatureModels';
+import {
+  CREATURE_GLB_OF_TYPE,
+  CREATURE_MODEL_HEIGHT,
+  CREATURE_MODEL_URLS,
+} from './render/creatureModels';
 
 const root = resolve(__dirname, '../../../assets');
 const manifest = AssetManifest.parse(
@@ -52,6 +56,14 @@ describe('assetManifest.json', () => {
         data.creatures.some((c) => c.modelId === id),
         id,
       ).toBe(true);
+    }
+  });
+
+  it('cada criatura con modelo .glb usa el modelId de creatures.json, que carga y tiene su alto', () => {
+    for (const [type, id] of Object.entries(CREATURE_GLB_OF_TYPE)) {
+      expect(data.creatures.find((c) => c.id === type)?.modelId, type).toBe(id);
+      expect(CREATURE_MODEL_URLS[id], id).toBeDefined();
+      expect(CREATURE_MODEL_HEIGHT[id], id).toBeGreaterThan(1);
     }
   });
 

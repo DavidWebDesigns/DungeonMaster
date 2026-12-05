@@ -18,6 +18,7 @@ import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import goblinUrl from '../../../../assets/models/creatures/creature_goblin.glb?url';
 import impUrl from '../../../../assets/models/creatures/creature_imp.glb?url';
 import { BONES, type BoneName, type Rig } from './models';
 import type { RGB } from './palette';
@@ -28,6 +29,24 @@ type V3 = [number, number, number];
 /** Dónde está el .glb de cada `modelId` de criatura. */
 export const CREATURE_MODEL_URLS: Readonly<Record<string, string>> = {
   creature_imp: impUrl,
+  creature_goblin: goblinUrl,
+};
+
+/**
+ * Modelo .glb de cada tipo de criatura que ya tiene uno (el mismo `modelId` que en creatures.json; una prueba lo
+ * comprueba). Las demás siguen con sus piezas hechas en código.
+ */
+export const CREATURE_GLB_OF_TYPE: Readonly<Record<string, string>> = {
+  goblin: 'creature_goblin',
+};
+
+/**
+ * Alto del dibujo del modelo respecto a la cápsula del personaje: orejas, capucha o cuernos sobresalen por encima de
+ * la cápsula, así que el modelo entero es algo más alto que ella.
+ */
+export const CREATURE_MODEL_HEIGHT: Readonly<Record<string, number>> = {
+  creature_imp: 1.15,
+  creature_goblin: 1.15,
 };
 
 /** Lo que se lee de un .glb, tal cual (espacio del archivo). */

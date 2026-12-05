@@ -57,14 +57,14 @@ import {
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { creatureParts, impParts, rigOf, trapModelOf, type ModelPart } from './models';
 import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
-import { CreatureModels } from './creatureModels';
+import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
 import type { CreatureLook } from './creatureStyle';
 
 /** Cápsula del Imp, para su esqueleto (el color no se usa: es el de su jugador). */
 const IMP_LOOK: CreatureLook = { color: [0, 0, 0], radius: IMP_RADIUS, height: IMP_HEIGHT };
 /** Modelo .glb del Imp y su altura total (con orejas y cuernos) respecto a la cápsula. */
 const IMP_MODEL_ID = 'creature_imp';
-const IMP_MODEL_HEIGHT = 1.15;
+const IMP_MODEL_HEIGHT = CREATURE_MODEL_HEIGHT[IMP_MODEL_ID] ?? 1;
 import { makeHpBar, type HpBar } from './hpBar';
 
 function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
@@ -227,10 +227,12 @@ export class EntitiesView {
     this.roomModels = new RoomModels(scene, () => {
       this.propSignature = '';
     });
-    // Al llegar un modelo de criatura, los Imps se rehacen con él en el siguiente cuadro.
+    // Al llegar un modelo de criatura, los Imps y las criaturas se rehacen con él en el siguiente cuadro.
     this.creatureModels = new CreatureModels(scene, () => {
       for (const m of this.imps.values()) this.disposeImp(m);
       this.imps.clear();
+      for (const m of this.creatures.values()) this.disposeCreature(m);
+      this.creatures.clear();
     });
   }
 
@@ -522,25 +524,41 @@ export class EntitiesView {
 
   private makeCreature(id: number, type: string, owner: number, localPlayer: number): CreatureMesh {
     const look = lookOf(type);
-    const capsule = CreateCapsule(
-      `creatureCore${id}`,
-      {
-        height: look.height,
-        radius: look.radius,
-        tessellation: 8,
-        capSubdivisions: 3,
-        subdivisions: 1,
-      },
-      this.scene,
-    );
-    const { body, glowMat, rig } = this.buildModel(
-      `creature${id}`,
-      capsule,
-      look.color,
-      creatureParts(type),
-      owner,
-      look,
-    );
+    // El modelo de Blender si la criatura tiene uno y ya cargó; si no, el de piezas sobre su cápsula.
+    const modelId = CREATURE_GLB_OF_TYPE[type];
+    const glb = modelId
+      ? this.creatureModels.core(
+          modelId,
+          `creatureCore${id}`,
+          look.height * (CREATURE_MODEL_HEIGHT[modelId] ?? 1),
+          look.height / 2,
+          playerColor(owner),
+        )
+      : null;
+    const { body, glowMat, rig } = glb
+      ? buildModelMesh(this.scene, `creature${id}`, glb.mesh, [1, 1, 1], [], owner, {
+          rig: glb.rig,
+          look,
+          prebuilt: { texture: glb.texture },
+        })
+      : this.buildModel(
+          `creature${id}`,
+          CreateCapsule(
+            `creatureCore${id}`,
+            {
+              height: look.height,
+              radius: look.radius,
+              tessellation: 8,
+              capSubdivisions: 3,
+              subdivisions: 1,
+            },
+            this.scene,
+          ),
+          look.color,
+          creatureParts(type),
+          owner,
+          look,
+        );
     // Disco del color del jugador bajo los pies: distingue a los tuyos de los del rival.
     const ring = CreateDisc(
       `creatureRing${id}`,
