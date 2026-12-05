@@ -19,6 +19,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import goblinUrl from '../../../../assets/models/creatures/creature_goblin.glb?url';
+import trollUrl from '../../../../assets/models/creatures/creature_troll.glb?url';
 import impUrl from '../../../../assets/models/creatures/creature_imp.glb?url';
 import { BONES, type BoneName, type Rig } from './models';
 import type { RGB } from './palette';
@@ -30,6 +31,7 @@ type V3 = [number, number, number];
 export const CREATURE_MODEL_URLS: Readonly<Record<string, string>> = {
   creature_imp: impUrl,
   creature_goblin: goblinUrl,
+  creature_troll: trollUrl,
 };
 
 /**
@@ -38,6 +40,7 @@ export const CREATURE_MODEL_URLS: Readonly<Record<string, string>> = {
  */
 export const CREATURE_GLB_OF_TYPE: Readonly<Record<string, string>> = {
   goblin: 'creature_goblin',
+  troll: 'creature_troll',
 };
 
 /**
@@ -47,6 +50,7 @@ export const CREATURE_GLB_OF_TYPE: Readonly<Record<string, string>> = {
 export const CREATURE_MODEL_HEIGHT: Readonly<Record<string, number>> = {
   creature_imp: 1.15,
   creature_goblin: 1.15,
+  creature_troll: 1.05,
 };
 
 /** Lo que se lee de un .glb, tal cual (espacio del archivo). */
