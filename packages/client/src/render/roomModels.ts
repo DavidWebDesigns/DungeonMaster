@@ -5,17 +5,21 @@
  *
  * Hay dos clases de modelo:
  * - Modelo entero (el Portal): se pone en el centro de la sala. Los nodos que se llaman `Spiral` giran.
- * - Kit de muebles (las demás salas; script `build_room_kits.py`): nodos de primer nivel `tile_a`, `tile_b`… (el mueble
- *   de un tile, en variantes) y `center` (una pieza en el centro de la sala). Sus materiales pasan a ser lisos, como los
- *   de las piezas en código, para que se vean igual bajo la luz de la mazmorra.
+ * - Kit de muebles (las demás salas; script `build_room_kits.py`): nodos de primer nivel `floor_*`, `edge_*`, `corner_*`,
+ *   `wall_*`, `tile_*` y `center` (ver `KitPieces` y `kitLayout` en `roomProps.ts`). Sus materiales pasan a ser lisos y
+ *   apagados, como los de las piezas en código: bajo la exposición y el bloom de la mazmorra, un color claro ya brilla.
  */
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import type { Node } from '@babylonjs/core/node';
+import type { Material } from '@babylonjs/core/Materials/material';
+import type { Matrix } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { registerBuiltInLoaders } from '@babylonjs/loaders/dynamic';
@@ -33,7 +37,14 @@ import templeUrl from '../../../../assets/models/rooms/room_temple.glb?url';
 import casinoUrl from '../../../../assets/models/rooms/room_casino.glb?url';
 import combatPitUrl from '../../../../assets/models/rooms/room_combat_pit.glb?url';
 import prisonUrl from '../../../../assets/models/rooms/room_prison.glb?url';
-import { animatedKind, type AnimatedKind } from './roomProps';
+import {
+  animatedKind,
+  kitDiffuse,
+  kitEmissive,
+  kitPiecesOf,
+  type AnimatedKind,
+  type KitPieces,
+} from './roomProps';
 
 /** Dónde está el .glb de cada `modelId` de sala (el empaquetador le pone la ruta final, también en GitHub Pages). */
 export const ROOM_MODEL_URLS: Readonly<Record<string, string>> = {
@@ -62,11 +73,109 @@ export interface RoomModelInstance {
   spin: TransformNode[];
 }
 
-/** Un mueble de un kit puesto en la escena: su raíz, sus mallas fijas y las animadas (por clase). */
-export interface KitPieceInstance {
-  root: TransformNode;
-  still: AbstractMesh[];
-  animated: Array<{ mesh: AbstractMesh; kind: AnimatedKind }>;
+/** Una sala montada con un kit: una malla por material (fijas) y las piezas animadas, cada una con su tile. */
+export interface KitRoomMeshes {
+  still: Mesh[];
+  animated: Array<{ mesh: Mesh; kind: AnimatedKind; tile: number }>;
+}
+
+/** Triángulos de un material: posiciones, normales e índices. */
+interface PieceGeometry {
+  material: Material;
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint32Array;
+}
+
+interface PieceTemplate {
+  /** Mallas fijas, en el espacio de la pieza. */
+  still: PieceGeometry[];
+  /** Mallas animadas, en el suyo, con su posición dentro de la pieza (`local`). */
+  animated: Array<PieceGeometry & { kind: AnimatedKind; local: Matrix }>;
+}
+
+/**
+ * Índices con el giro de los triángulos invertido: los del .glb van en el sentido contrario al de las mallas que se
+ * crean a mano en esta escena (el cargador lo compensa en las suyas; aquí se compensa al copiar).
+ */
+export function ccwToCw(indices: ArrayLike<number>): Uint32Array {
+  const out = new Uint32Array(indices.length);
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    out[i] = indices[i]!;
+    out[i + 1] = indices[i + 2]!;
+    out[i + 2] = indices[i + 1]!;
+  }
+  return out;
+}
+
+/** La geometría movida por `m` (normales renormalizadas). */
+function transformed(g: PieceGeometry, m: Matrix): PieceGeometry {
+  const positions = new Float32Array(g.positions.length);
+  const normals = new Float32Array(g.normals.length);
+  const v = new Vector3();
+  for (let i = 0; i < g.positions.length; i += 3) {
+    Vector3.TransformCoordinatesFromFloatsToRef(
+      g.positions[i]!,
+      g.positions[i + 1]!,
+      g.positions[i + 2]!,
+      m,
+      v,
+    );
+    positions[i] = v.x;
+    positions[i + 1] = v.y;
+    positions[i + 2] = v.z;
+    Vector3.TransformNormalFromFloatsToRef(
+      g.normals[i]!,
+      g.normals[i + 1]!,
+      g.normals[i + 2]!,
+      m,
+      v,
+    );
+    v.normalize();
+    normals[i] = v.x;
+    normals[i + 1] = v.y;
+    normals[i + 2] = v.z;
+  }
+  return { material: g.material, positions, normals, indices: g.indices };
+}
+
+/** Varias geometrías del mismo material en una. */
+function merged(material: Material, list: readonly PieceGeometry[]): PieceGeometry {
+  let nv = 0;
+  let ni = 0;
+  for (const g of list) {
+    nv += g.positions.length;
+    ni += g.indices.length;
+  }
+  const out: PieceGeometry = {
+    material,
+    positions: new Float32Array(nv),
+    normals: new Float32Array(nv),
+    indices: new Uint32Array(ni),
+  };
+  let ov = 0;
+  let oi = 0;
+  for (const g of list) {
+    out.positions.set(g.positions, ov);
+    out.normals.set(g.normals, ov);
+    const base = ov / 3;
+    for (let i = 0; i < g.indices.length; i++) out.indices[oi + i] = g.indices[i]! + base;
+    ov += g.positions.length;
+    oi += g.indices.length;
+  }
+  return out;
+}
+
+function toMesh(name: string, g: PieceGeometry, scene: Scene): Mesh {
+  const mesh = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = g.positions;
+  vd.normals = g.normals;
+  vd.indices = g.indices;
+  vd.applyToMesh(mesh);
+  mesh.material = g.material;
+  mesh.isPickable = false;
+  return mesh;
 }
 
 let loadersReady = false;
@@ -79,25 +188,19 @@ export function ensureGltfLoaders(): void {
   }
 }
 
-/** Nombre del nodo de primer nivel (hijo de la raíz del .glb) del que cuelga `n`. */
-function topName(n: Node): string {
-  let cur: Node = n;
-  while (cur.parent && cur.parent.parent) cur = cur.parent;
-  return cur.name;
-}
-
-/** Los materiales del .glb pasan a lisos (`StandardMaterial`), con el color en el mismo espacio que las piezas en código. */
+/** Los materiales del .glb pasan a lisos (`StandardMaterial`) y apagados (`kitDiffuse`, `kitEmissive`). */
 function toPlainMaterials(c: AssetContainer, scene: Scene): void {
   const swap = new Map<unknown, StandardMaterial>();
   for (const m of c.materials) {
     if (!(m instanceof PBRMaterial)) continue;
     const s = new StandardMaterial(`kit_${m.name}`, scene);
-    s.diffuseColor = m.albedoColor.toGammaSpace();
-    const metal = m.metallic ?? 0;
-    s.specularColor = new Color3(0.25, 0.24, 0.22).scale(metal);
-    s.specularPower = 24;
-    const e = m.emissiveColor.toGammaSpace().scale(Math.min(1.8, m.emissiveIntensity || 1));
-    if (e.r + e.g + e.b > 0.01) s.emissiveColor = e;
+    const a = m.albedoColor;
+    s.diffuseColor = new Color3(...kitDiffuse([a.r, a.g, a.b]));
+    s.specularColor = new Color3(0.12, 0.11, 0.1).scale(m.metallic ?? 0);
+    s.specularPower = 32;
+    const em = m.emissiveColor;
+    const e = kitEmissive([em.r, em.g, em.b], m.emissiveIntensity || 1);
+    if (e) s.emissiveColor = new Color3(...e);
     swap.set(m, s);
   }
   for (const mesh of c.meshes) {
@@ -110,8 +213,10 @@ function toPlainMaterials(c: AssetContainer, scene: Scene): void {
 
 export class RoomModels {
   private readonly loaded = new Map<string, AssetContainer>();
-  /** Variantes de mueble (`tile_a`…) y si hay pieza central, por kit. */
-  private readonly kits = new Map<string, { tiles: string[]; center: boolean }>();
+  /** Piezas de cada kit, por clase. */
+  private readonly kits = new Map<string, KitPieces>();
+  /** Geometría de cada pieza de kit (`modelo/pieza`), preparada al usarla por primera vez. */
+  private readonly templates = new Map<string, PieceTemplate>();
 
   /** `onLoaded` avisa cuando llega un modelo, para rehacer las salas que lo usan. */
   constructor(
@@ -122,12 +227,11 @@ export class RoomModels {
     for (const [id, url] of Object.entries(ROOM_MODEL_URLS)) {
       LoadAssetContainerAsync(url, scene, { pluginExtension: '.glb' })
         .then((c) => {
-          const top = (c.rootNodes[0]?.getChildren() ?? []).map((n) => n.name);
-          const tiles = top.filter((n) => n.startsWith('tile_')).sort();
-          const center = top.includes('center');
-          if (tiles.length > 0 || center) {
+          const pieces = kitPiecesOf((c.rootNodes[0]?.getChildren() ?? []).map((n) => n.name));
+          const { floors, edges, corners, walls, tiles, center } = pieces;
+          if (center || [floors, edges, corners, walls, tiles].some((l) => l.length > 0)) {
             toPlainMaterials(c, scene);
-            this.kits.set(id, { tiles, center });
+            this.kits.set(id, pieces);
           }
           this.loaded.set(id, c);
           onLoaded();
@@ -138,8 +242,8 @@ export class RoomModels {
     }
   }
 
-  /** Si el modelo es un kit de muebles ya cargado: sus variantes por tile y si tiene pieza central. */
-  kit(modelId: string): { tiles: readonly string[]; center: boolean } | null {
+  /** Si el modelo es un kit de muebles ya cargado: sus piezas por clase. */
+  kit(modelId: string): KitPieces | null {
     return this.kits.get(modelId) ?? null;
   }
 
@@ -162,30 +266,75 @@ export class RoomModels {
   }
 
   /**
-   * Una copia de un mueble del kit (`tile_a`, `center`…). Son copias de verdad (no instancias), para poder juntarlas
-   * por material con las del resto de la sala.
+   * Geometría de una pieza del kit, preparada una vez: las mallas fijas ya puestas en el espacio de la pieza y las
+   * animadas en el suyo, con su posición dentro de la pieza. Null si el kit no ha cargado o no tiene esa pieza.
    */
-  instantiatePiece(modelId: string, piece: string, name: string): KitPieceInstance | null {
+  private template(modelId: string, piece: string): PieceTemplate | null {
+    const key = `${modelId}/${piece}`;
+    const hit = this.templates.get(key);
+    if (hit) return hit;
     const c = this.loaded.get(modelId);
-    if (!c) return null;
-    const inst = c.instantiateModelsToScene((n) => `${name}_${n}`, false, {
-      doNotInstantiate: true,
-      predicate: (e) => !e.parent || topName(e as Node) === piece,
-    });
-    const root = inst.rootNodes[0] as TransformNode | undefined;
-    if (!root) return null;
-    const still: AbstractMesh[] = [];
-    const animated: KitPieceInstance['animated'] = [];
-    for (const m of root.getChildMeshes(false)) {
-      m.isPickable = false;
-      if (m.getTotalVertices() === 0) continue;
-      const kind = animatedKind(m.name.slice(name.length + 1));
-      if (kind) {
-        m.rotationQuaternion = null;
-        animated.push({ mesh: m, kind });
-      } else still.push(m);
+    const top = c?.rootNodes[0]?.getChildren().find((n) => n.name === piece) as
+      TransformNode | undefined;
+    if (!top) return null;
+    c!.rootNodes[0]!.computeWorldMatrix(true);
+    const inv = top.computeWorldMatrix(true).clone().invert();
+    const t: PieceTemplate = { still: [], animated: [] };
+    for (const m of top.getChildMeshes(false)) {
+      const positions = m.getVerticesData(VertexBuffer.PositionKind);
+      const normals = m.getVerticesData(VertexBuffer.NormalKind);
+      const indices = m.getIndices();
+      if (!positions || !normals || !indices || !m.material || positions.length === 0) continue;
+      const rel = m.computeWorldMatrix(true).multiply(inv);
+      const g: PieceGeometry = {
+        material: m.material,
+        positions: Float32Array.from(positions),
+        normals: Float32Array.from(normals),
+        indices: ccwToCw(indices),
+      };
+      const kind = animatedKind(m.name) ?? animatedKind(m.parent?.name ?? '');
+      if (kind) t.animated.push({ ...g, kind, local: rel.clone() });
+      else t.still.push(transformed(g, rel));
     }
-    return { root, still, animated };
+    this.templates.set(key, t);
+    return t;
+  }
+
+  /**
+   * Las piezas de un kit puestas en una sala (`matrix`: dónde va cada una), juntas: una malla por material con todas
+   * las fijas y una malla suelta por pieza animada. Mucho más rápido que copiar cada pieza a la escena.
+   */
+  buildKit(
+    modelId: string,
+    placements: ReadonlyArray<{ piece: string; matrix: Matrix; tile: number }>,
+    name: string,
+  ): KitRoomMeshes {
+    const buckets = new Map<Material, PieceGeometry[]>();
+    const out: KitRoomMeshes = { still: [], animated: [] };
+    for (const p of placements) {
+      const t = this.template(modelId, p.piece);
+      if (!t) continue;
+      for (const g of t.still) {
+        const list = buckets.get(g.material) ?? [];
+        list.push(transformed(g, p.matrix));
+        buckets.set(g.material, list);
+      }
+      for (const a of t.animated) {
+        const mesh = toMesh(`${name}_${a.kind}${out.animated.length}`, a, this.scene);
+        const scaling = new Vector3();
+        const rotation = new Quaternion();
+        const position = new Vector3();
+        a.local.multiply(p.matrix).decompose(scaling, rotation, position);
+        mesh.position.copyFrom(position);
+        mesh.scaling.copyFrom(scaling);
+        mesh.rotation = rotation.toEulerAngles();
+        out.animated.push({ mesh, kind: a.kind, tile: p.tile });
+      }
+    }
+    let k = 0;
+    for (const [material, list] of buckets)
+      out.still.push(toMesh(`${name}_m${k++}`, merged(material, list), this.scene));
+    return out;
   }
 
   dispose(): void {

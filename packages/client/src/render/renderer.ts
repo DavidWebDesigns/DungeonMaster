@@ -226,6 +226,7 @@ export class Renderer {
     );
     this.terrain.update(redo, this.shown);
     this.terrain.animate(timeSeconds);
+    if (!firstPerson) this.entities.viewRotation = cam.rotation;
     this.entities.update(
       sandbox,
       this.data,

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { animatedKind, brazierSpots, kitVariantFor, MAX_BRAZIERS, roomLook } from './roomProps';
+import {
+  animatedKind,
+  brazierSpots,
+  KIT_FULL_EMISSION,
+  KIT_MAX_DIFFUSE,
+  kitDiffuse,
+  kitEmissive,
+  kitLayout,
+  kitPiecesOf,
+  MAX_BRAZIERS,
+  roomLook,
+  type KitPieces,
+} from './roomProps';
 
 describe('roomLook: la sala cambia de tamaño y forma con el nivel', () => {
   it('el nivel 1 es el aspecto de siempre', () => {
@@ -67,18 +79,151 @@ describe('kits de muebles de Blender', () => {
     expect(animatedKind('Table')).toBeNull();
   });
 
-  it('las variantes se alternan en damero y nunca quedan dos iguales lado a lado', () => {
-    const v = ['tile_a', 'tile_b'];
-    const w = 10;
-    for (const t of [11, 12, 13, 22, 23, 34]) {
-      const here = kitVariantFor(t, w, v);
-      expect(kitVariantFor(t + 1, w, v)).not.toBe(here);
-      expect(kitVariantFor(t + w, w, v)).not.toBe(here);
+  it('las piezas del kit se reparten por el prefijo del nombre del nodo', () => {
+    expect(
+      kitPiecesOf([
+        'tile_b',
+        'floor_a',
+        'edge_a',
+        'corner_a',
+        'wall_a',
+        'tile_a',
+        'center',
+        'otro',
+      ]),
+    ).toEqual({
+      floors: ['floor_a'],
+      edges: ['edge_a'],
+      corners: ['corner_a'],
+      walls: ['wall_a'],
+      tiles: ['tile_a', 'tile_b'],
+      center: true,
+    });
+  });
+});
+
+const KIT: KitPieces = {
+  floors: ['floor_a', 'floor_b'],
+  edges: ['edge_a'],
+  corners: ['corner_a'],
+  walls: ['wall_a'],
+  tiles: ['tile_a', 'tile_b', 'tile_c'],
+  center: false,
+};
+const W = 10;
+/** Sala rectangular de w x h tiles con la esquina en (x0, z0). */
+const rect = (x0: number, z0: number, w: number, h: number) =>
+  Array.from({ length: w * h }, (_, k) => (z0 + Math.floor(k / w)) * W + x0 + (k % w));
+const kind = (p: { piece: string }) => p.piece.split('_')[0];
+
+describe('kitLayout: la sala se viste entera, sin patrón de damero', () => {
+  it('suelo en cada tile, sin girar y sin crecer', () => {
+    const tiles = rect(1, 1, 3, 3);
+    const floors = kitLayout(tiles, W, KIT).filter((p) => kind(p) === 'floor');
+    expect(floors.map((p) => p.tile).sort()).toEqual([...tiles].sort());
+    for (const f of floors) {
+      expect(f.rot).toBe(0);
+      expect(f.grows).toBe(false);
     }
   });
 
-  it('con una sola variante, todos los tiles la usan', () => {
-    expect(kitVariantFor(5, 10, ['tile_a'])).toBe('tile_a');
-    expect(kitVariantFor(16, 10, ['tile_a'])).toBe('tile_a');
+  it('un borde por cada lado que da fuera y una esquina por cada esquina exterior', () => {
+    const l = kitLayout(rect(1, 1, 3, 2), W, KIT);
+    expect(l.filter((p) => kind(p) === 'edge')).toHaveLength(2 * (3 + 2));
+    expect(l.filter((p) => kind(p) === 'corner')).toHaveLength(4);
+    // Una sala en L tiene 5 esquinas exteriores.
+    const lShape = [11, 12, 13, 21, 31];
+    expect(kitLayout(lShape, W, KIT).filter((p) => kind(p) === 'corner')).toHaveLength(5);
+  });
+
+  it('el borde se gira hacia su lado: +z sin girar, +x a 90 grados', () => {
+    const l = kitLayout([55], W, KIT).filter((p) => kind(p) === 'edge');
+    const rots = l.map((p) => Math.round((p.rot * 180) / Math.PI)).sort((a, b) => a - b);
+    expect(rots).toEqual([-90, 0, 90, 180]);
+  });
+
+  it('la esquina +x +z queda sin girar', () => {
+    const l = kitLayout(rect(1, 1, 2, 2), W, KIT).filter((p) => kind(p) === 'corner');
+    const at = l.find((p) => p.tile === 22)!;
+    expect(at.rot).toBeCloseTo(0);
+  });
+
+  it('los muebles del borde dan la espalda a fuera; los de dentro son de dentro', () => {
+    const l = kitLayout(rect(1, 1, 4, 4), W, KIT).filter((p) => p.grows);
+    expect(l).toHaveLength(16);
+    const inner = new Set([22, 23, 32, 33]);
+    for (const p of l) expect(kind(p)).toBe(inner.has(p.tile) ? 'tile' : 'wall');
+    // Toda la fila de abajo (+z) mira igual: hacia dentro.
+    const bottom = l.filter((p) => [42, 43].includes(p.tile));
+    expect(new Set(bottom.map((p) => p.rot)).size).toBe(1);
+    expect(bottom[0]!.rot).toBe(0);
+  });
+
+  it('con la cámara, los muebles de pared solo van en los lados de detrás (no tapan la sala)', () => {
+    // Detrás = −x y −z: la fila de arriba (z = 1) y la columna de la izquierda (x = 1) llevan muebles de pared.
+    const l = kitLayout(rect(1, 1, 4, 4), W, KIT, { dx: -1, dz: -1 }).filter((p) => p.grows);
+    for (const p of l) {
+      const x = p.tile % W;
+      const z = Math.floor(p.tile / W);
+      expect(kind(p)).toBe(x === 1 || z === 1 ? 'wall' : 'tile');
+      if (kind(p) === 'wall') expect([Math.PI, -Math.PI / 2]).toContain(p.rot);
+    }
+  });
+
+  it('dentro se mezclan variantes y giros (no se repite el mismo en fila)', () => {
+    const l = kitLayout(rect(0, 0, 8, 8), W, { ...KIT, walls: [] }).filter((p) => p.grows);
+    expect(new Set(l.map((p) => p.piece)).size).toBe(3);
+    expect(new Set(l.map((p) => p.rot)).size).toBe(4);
+  });
+
+  it('con 3 variantes o más, ningún mueble repite el de su vecino de la izquierda o de arriba', () => {
+    const tiles = rect(0, 0, 8, 8);
+    const l = kitLayout(tiles, W, KIT).filter((p) => p.grows);
+    const at = new Map(l.map((p) => [p.tile, p.piece]));
+    const inner = l.filter((p) => kind(p) === 'tile');
+    for (const p of inner) {
+      if (p.tile % W > 0 && kind({ piece: at.get(p.tile - 1) ?? '' }) === 'tile')
+        expect(at.get(p.tile - 1)).not.toBe(p.piece);
+      if (kind({ piece: at.get(p.tile - W) ?? '' }) === 'tile')
+        expect(at.get(p.tile - W)).not.toBe(p.piece);
+    }
+  });
+
+  it('es siempre igual para la misma sala, y sin muebles de pared todos son de dentro', () => {
+    const tiles = rect(2, 3, 3, 3);
+    expect(kitLayout(tiles, W, KIT)).toEqual(kitLayout([...tiles].reverse(), W, KIT));
+    const noWalls = kitLayout(tiles, W, { ...KIT, walls: [] }).filter((p) => p.grows);
+    expect(noWalls.every((p) => kind(p) === 'tile')).toBe(true);
+  });
+
+  it('una sala no se sale por el borde del mapa a la fila de al lado', () => {
+    // Tiles 9 (x=9) y 10 (x=0 de la fila siguiente) no son vecinos.
+    const l = kitLayout([9, 10], W, KIT).filter((p) => kind(p) === 'edge');
+    expect(l).toHaveLength(8);
+  });
+});
+
+describe('colores de los kits: sin resplandor', () => {
+  it('ningún canal pasa del tope, ni siquiera el blanco', () => {
+    for (const c of [
+      [1, 1, 1],
+      [0.95, 0.68, 0.18],
+      [0.62, 0.48, 0.22],
+    ] as const)
+      expect(Math.max(...kitDiffuse(c))).toBeLessThanOrEqual(KIT_MAX_DIFFUSE + 1e-9);
+  });
+
+  it('los colores oscuros se aclaran a gamma como las piezas en código, pero algo más oscuros', () => {
+    const [r] = kitDiffuse([0.15, 0.085, 0.045]);
+    expect(r).toBeGreaterThan(0.15);
+    expect(r).toBeLessThan(Math.pow(0.15, 1 / 2.2));
+  });
+
+  it('solo el fuego brilla a plena fuerza; lo tenue queda tenue y sin brillo no hay brillo', () => {
+    const fire = kitEmissive([1, 0.3, 0.05], KIT_FULL_EMISSION)!;
+    expect(fire[0]).toBeCloseTo(1);
+    const rune = kitEmissive([0.5, 0.04, 0.05], 0.6)!;
+    expect(rune[0]).toBeLessThan(0.15);
+    expect(kitEmissive([0, 0, 0], 1)).toBeNull();
   });
 });

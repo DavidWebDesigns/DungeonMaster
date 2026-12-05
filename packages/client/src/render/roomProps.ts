@@ -48,13 +48,162 @@ export function animatedKind(meshName: string): AnimatedKind | null {
 }
 
 /**
- * Variante de mueble para un tile (`variants` = `tile_a`, `tile_b`…): se alternan en damero, para que una sala de
- * muchos tiles no repita el mismo mueble en fila. Pura y probada.
+ * Piezas de un kit de sala de Blender, por clase (nombres de los nodos de primer nivel del .glb):
+ * - `floor_*`: suelo continuo de un tile (sin girar: tablones, losas o alfombra siguen de un tile al siguiente).
+ * - `edge_*`: borde de un lado del tile que da fuera de la sala (hecho mirando a +z; se gira hacia ese lado).
+ * - `corner_*`: esquina exterior de la sala (hecha en la esquina +x +z; se gira hacia la suya).
+ * - `wall_*`: mueble de un tile del borde, con la espalda hacia fuera de la sala (hecho de espaldas a +z).
+ * - `tile_*`: mueble de un tile de dentro, girado al azar de 90 en 90 grados.
+ * - `center`: una pieza en el centro de la sala (el Corazón).
  */
-export function kitVariantFor(tile: number, width: number, variants: readonly string[]): string {
-  const x = tile % width;
-  const z = Math.floor(tile / width);
-  return variants[(x + z) % variants.length] ?? variants[0] ?? '';
+export interface KitPieces {
+  floors: readonly string[];
+  edges: readonly string[];
+  corners: readonly string[];
+  walls: readonly string[];
+  tiles: readonly string[];
+  center: boolean;
+}
+
+/** Sus piezas, por el nombre de los nodos de primer nivel del kit. */
+export function kitPiecesOf(names: readonly string[]): KitPieces {
+  const of = (prefix: string) => names.filter((n) => n.startsWith(prefix)).sort();
+  return {
+    floors: of('floor_'),
+    edges: of('edge_'),
+    corners: of('corner_'),
+    walls: of('wall_'),
+    tiles: of('tile_'),
+    center: names.includes('center'),
+  };
+}
+
+/** Una pieza del kit puesta en la sala: centro del tile, giro sobre el eje vertical y si crece con el nivel. */
+export interface KitPlacement {
+  piece: string;
+  tile: number;
+  x: number;
+  z: number;
+  /** Radianes sobre el eje vertical (`rotation.y`): 0 deja la pieza como se hizo en Blender. */
+  rot: number;
+  /** Los muebles crecen con el nivel; suelo, bordes y esquinas no (se solaparían con los del tile de al lado). */
+  grows: boolean;
+}
+
+/** Número pseudoaleatorio fijo de un entero (siempre el mismo mueble y giro para el mismo tile). */
+function hash(n: number): number {
+  let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/** Los bits bajos de `hash` van en rachas: se usan los altos. */
+const roll = (n: number) => hash(n) >>> 8;
+const pick = (list: readonly string[], n: number) => list[roll(n) % list.length] ?? '';
+/** Lados de un tile (dx, dz), en el orden en que un mueble del borde elige a cuál dar la espalda. */
+const SIDES: ReadonlyArray<readonly [number, number]> = [
+  [0, 1],
+  [1, 0],
+  [0, -1],
+  [-1, 0],
+];
+
+/**
+ * Dónde va cada pieza del kit en una sala: el suelo en todos los tiles, un borde en cada lado que da fuera, una
+ * esquina en cada esquina exterior, los muebles de pared en los tiles del borde (de espaldas al primer lado libre, así
+ * una fila de estanterías mira toda hacia dentro; con `back`, solo en los lados lejos de la cámara) y los de dentro variados y girados; con 3 variantes o más, un
+ * mueble no repite el de su vecino de la izquierda ni el de arriba. Sin `wall_*`, todos los tiles
+ * llevan muebles de dentro. Puro y probado: el dibujo solo instancia lo que dice.
+ */
+export function kitLayout(
+  tiles: readonly number[],
+  width: number,
+  kit: KitPieces,
+  /**
+   * Hacia dónde queda «detrás» con la cámara de ahora (`behindStep`): los muebles de pared solo van en los lados de
+   * detrás, para que los altos (estanterías, rejas) no tapen la sala; un tile del borde de delante lleva un mueble de
+   * dentro. Sin él, cualquier lado vale.
+   */
+  back?: { dx: number; dz: number },
+): KitPlacement[] {
+  const set = new Set(tiles);
+  const has = (t: number, dx: number, dz: number) => {
+    const x = (t % width) + dx;
+    return x >= 0 && x < width && set.has(t + dx + dz * width);
+  };
+  const out: KitPlacement[] = [];
+  const chosen = new Map<number, string>();
+  /** Mueble al azar; con 3 variantes o más, distinto del de su vecino de la izquierda y del de arriba. */
+  const furniture = (list: readonly string[], seed: number, t: number) => {
+    const base = roll(seed) % list.length;
+    if (list.length >= 3) {
+      const avoid = [t % width > 0 ? chosen.get(t - 1) : undefined, chosen.get(t - width)];
+      for (let k = 0; k < list.length; k++) {
+        const p = list[(base + k) % list.length] ?? '';
+        if (!avoid.includes(p)) return p;
+      }
+    }
+    return list[base] ?? '';
+  };
+  for (const t of [...tiles].sort((a, b) => a - b)) {
+    const x = (t % width) + 0.5;
+    const z = Math.floor(t / width) + 0.5;
+    const at = (piece: string, rot: number, grows: boolean) => {
+      if (piece) out.push({ piece, tile: t, x, z, rot, grows });
+    };
+    if (kit.floors.length > 0) at(pick(kit.floors, t), 0, false);
+    const open = SIDES.filter(([dx, dz]) => !has(t, dx, dz));
+    if (kit.edges.length > 0)
+      for (const [dx, dz] of open)
+        at(
+          pick(kit.edges, t * 4 + SIDES.findIndex((s) => s[0] === dx && s[1] === dz)),
+          Math.atan2(dx, dz),
+          false,
+        );
+    if (kit.corners.length > 0)
+      for (const sx of [1, -1])
+        for (const sz of [1, -1])
+          if (!has(t, sx, 0) && !has(t, 0, sz))
+            at(pick(kit.corners, t + sx * 7 + sz * 13), Math.atan2(sx, sz) - Math.PI / 4, false);
+    const side = open.find(
+      ([dx, dz]) => !back || (dz === 0 && dx === back.dx) || (dx === 0 && dz === back.dz),
+    );
+    let piece = '';
+    if (side && kit.walls.length > 0)
+      at((piece = furniture(kit.walls, t * 31, t)), Math.atan2(side[0], side[1]), true);
+    else if (kit.tiles.length > 0)
+      at((piece = furniture(kit.tiles, t * 17, t)), ((roll(t * 5 + 1) % 4) * Math.PI) / 2, true);
+    if (piece) chosen.set(t, piece);
+  }
+  return out;
+}
+
+/** Canal de color más claro que puede tener un mueble de kit (por encima, con la exposición del juego, brilla). */
+export const KIT_MAX_DIFFUSE = 0.6;
+/** Brillo propio a plena fuerza (el fuego); lo que brilla menos en Blender (brasas, runas, gema) se queda en tenue. */
+export const KIT_FULL_EMISSION = 4;
+
+/**
+ * Color de un mueble de kit en el juego: el de Blender pasado a gamma (como las piezas en código), algo más oscuro y
+ * con tope, para que bajo la luz de la mazmorra se vean los detalles y no un resplandor. Pura y probada.
+ */
+export function kitDiffuse(linear: readonly [number, number, number]): [number, number, number] {
+  const g = linear.map((c) => 0.8 * Math.pow(Math.max(0, c), 1 / 2.2));
+  const top = Math.max(...g);
+  const k = top > KIT_MAX_DIFFUSE ? KIT_MAX_DIFFUSE / top : 1;
+  return [g[0]! * k, g[1]! * k, g[2]! * k];
+}
+
+/** Brillo propio de un mueble de kit: solo el fuego brilla de verdad. Pura y probada. */
+export function kitEmissive(
+  linear: readonly [number, number, number],
+  intensity: number,
+): [number, number, number] | null {
+  const f = Math.min(1, intensity / KIT_FULL_EMISSION);
+  const e = linear.map((c) => Math.pow(Math.max(0, c), 1 / 2.2) * f);
+  return e[0]! + e[1]! + e[2]! > 0.03 ? [e[0]!, e[1]!, e[2]!] : null;
 }
 
 /** Un brasero en la esquina exterior de una sala: el tile y hacia dónde se aparta del centro del tile (−1 o 1). */

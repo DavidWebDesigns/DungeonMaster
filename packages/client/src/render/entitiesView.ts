@@ -3,6 +3,7 @@
  * Las posiciones se interpolan entre los dos últimos ticks para verse fluidas a 60 fps.
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
@@ -27,8 +28,9 @@ import {
 } from '@dm/shared';
 import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
-import { brazierSpots, kitVariantFor, roomLook, treasuryFill } from './roomProps';
+import { brazierSpots, kitLayout, roomLook, treasuryFill, type KitPieces } from './roomProps';
 import { RoomModels } from './roomModels';
+import { behindStep } from './cutaway';
 import { ROOM_HEIGHT } from './tileStyle';
 import { IMP_HEIGHT, IMP_RADIUS, UNIT_SCALE as S, WALL_GROWTH } from './scale';
 import {
@@ -194,6 +196,8 @@ export class EntitiesView {
   readonly anims = new AnimBoard();
   private readonly dying: Array<{ mesh: CreatureMesh; born: number }> = [];
   private propSignature = '';
+  /** Giro de la cámara (0 a 3): los muebles de pared de las salas van en los lados lejos de ella (`kitLayout`). */
+  viewRotation = 0;
   private props: AbstractMesh[] = [];
   private pulsing: Mesh[] = [];
   private spinning: Mesh[] = [];
@@ -1130,7 +1134,8 @@ export class EntitiesView {
   }
 
   private syncProps(state: MatchState, data: DataSet): void {
-    const signature = state.rooms.map((r) => `${r.id}:${r.tiles.length}`).join('|');
+    const signature =
+      `${this.viewRotation}#` + state.rooms.map((r) => `${r.id}:${r.tiles.length}`).join('|');
     if (signature === this.propSignature) return;
     this.propSignature = signature;
     for (const p of this.props) p.dispose();
@@ -1160,15 +1165,18 @@ export class EntitiesView {
     };
 
     const first = this.props.length;
-    // Kit de muebles de Blender (si ya cargó): un mueble por tile y, en el Corazón, la pieza central.
+    // Kit de muebles de Blender (si ya cargó): suelo, bordes, esquinas y muebles por tile (`kitLayout`).
     const def = data.rooms.find((r) => r.id === room.type);
     const kit = room.type === 'portal' ? null : this.roomModels.kit(def?.modelId ?? '');
     if (kit && def) {
       const look = def.buildable ? roomLook(room.tiles.length, def.maxTiles ?? 10) : null;
       this.buildKitProps(state, room, def.modelId, kit, look, cx, cz);
-      const braziers = this.props.length;
-      this.addBraziers(state, room);
-      if (look) this.applyLevelLook(braziers, look);
+      // Con esquinas propias (postes, antorchas, columnas), los braseros sobran.
+      if (kit.corners.length === 0) {
+        const braziers = this.props.length;
+        this.addBraziers(state, room);
+        if (look) this.applyLevelLook(braziers, look);
+      }
       this.mergeStaticProps(first);
       return;
     }
@@ -1796,47 +1804,41 @@ export class EntitiesView {
   }
 
   /**
-   * Muebles de un kit de Blender: la pieza central (si la hay) y un mueble por tile, en variantes que se alternan en
-   * damero. Crecen con el nivel de la sala (la Tesorería solo engorda: su oro ya sube y baja). Las piezas fijas van a
-   * `props` (se juntan por material); las animadas, a su lista.
+   * Piezas de un kit de Blender colocadas según `kitLayout`: suelo, bordes y esquinas que siguen de un tile a otro, y
+   * muebles (de pared o de dentro) que crecen con el nivel de la sala (la Tesorería solo engorda: su oro ya sube y
+   * baja). El Corazón lleva además su pieza central. Las piezas fijas van a `props` (se juntan por material); las
+   * animadas, a su lista.
    */
   private buildKitProps(
     state: MatchState,
     room: Room,
     modelId: string,
-    kit: { tiles: readonly string[]; center: boolean },
+    kit: KitPieces,
     look: ReturnType<typeof roomLook> | null,
     cx: number,
     cz: number,
   ): void {
-    const place = (piece: string, x: number, z: number, tag: string, tile: number) => {
-      const p = this.roomModels.instantiatePiece(modelId, piece, `kit${room.id}_${tag}`);
-      if (!p) return;
-      p.root.position.set(x, ROOM_HEIGHT, z);
-      if (look)
-        p.root.scaling.set(look.girth, room.type === 'treasury' ? 1 : look.height, look.girth);
-      p.root.computeWorldMatrix(true);
-      for (const m of p.root.getChildMeshes(false)) m.computeWorldMatrix(true);
-      this.modelRoots.push(p.root);
-      this.props.push(...p.still);
-      for (const a of p.animated) {
-        const mesh = a.mesh as Mesh;
-        if (a.kind === 'flame') this.flickering.push(mesh);
-        else if (a.kind === 'pulse') this.pulsing.push(mesh);
-        else if (a.kind === 'spin') this.spinning.push(mesh);
-        else this.treasuryBlocks.push({ mesh, tile, roomId: room.id, base: true });
-      }
-    };
-    if (kit.center) place('center', cx, cz, 'c', room.tiles[0] ?? 0);
-    if (kit.tiles.length > 0)
-      for (const t of room.tiles)
-        place(
-          kitVariantFor(t, state.width, kit.tiles),
-          (t % state.width) + 0.5,
-          Math.floor(t / state.width) + 0.5,
-          String(t),
-          t,
-        );
+    const at = (x: number, z: number, rot: number, grows: boolean) =>
+      Matrix.Compose(
+        look && grows
+          ? new Vector3(look.girth, room.type === 'treasury' ? 1 : look.height, look.girth)
+          : new Vector3(1, 1, 1),
+        Quaternion.RotationAxis(Vector3.Up(), rot),
+        new Vector3(x, ROOM_HEIGHT, z),
+      );
+    const placements = kitLayout(room.tiles, state.width, kit, behindStep(this.viewRotation)).map(
+      (k) => ({ piece: k.piece, matrix: at(k.x, k.z, k.rot, k.grows), tile: k.tile }),
+    );
+    if (kit.center)
+      placements.push({ piece: 'center', matrix: at(cx, cz, 0, false), tile: room.tiles[0] ?? 0 });
+    const built = this.roomModels.buildKit(modelId, placements, `kit${room.id}`);
+    this.props.push(...built.still);
+    for (const a of built.animated) {
+      if (a.kind === 'flame') this.flickering.push(a.mesh);
+      else if (a.kind === 'pulse') this.pulsing.push(a.mesh);
+      else if (a.kind === 'spin') this.spinning.push(a.mesh);
+      else this.treasuryBlocks.push({ mesh: a.mesh, tile: a.tile, roomId: room.id, base: true });
+    }
   }
 
   /** Braseros de hierro con fuego en las esquinas de la sala (ver `brazierSpots`). */
