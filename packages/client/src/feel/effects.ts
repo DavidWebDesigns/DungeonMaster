@@ -33,7 +33,8 @@ export type SoundName =
   | 'squeal'
   | 'chomp'
   | 'gulp'
-  | 'burp';
+  | 'burp'
+  | 'snore';
 
 export type Effect =
   | {

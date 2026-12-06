@@ -98,6 +98,11 @@ export class Renderer {
     return this.entities.takeEatCues();
   }
 
+  /** Ronquidos de las criaturas propias dormidas en su cama (ver entitiesView.sleepEffects). */
+  takeSnoreCues() {
+    return this.entities.takeSnoreCues();
+  }
+
   /** Golpe recibido por la criatura `id`: se aparta de `from` (ver feel/hitReact.ts). */
   hitReact(id: number, from: { x: number; y: number } | null, now: number): void {
     this.entities.hits.hit(id, now, from);

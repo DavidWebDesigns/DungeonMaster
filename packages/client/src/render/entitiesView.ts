@@ -85,6 +85,15 @@ import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { creatureParts, eatPoints, impParts, rigOf, trapModelOf, type ModelPart } from './models';
 import { addHitReact, HitBoard, hitReactPose, relativeHitAngle } from '../feel/hitReact';
 import { fullPose, PoseBlend } from '../feel/poseBlend';
+import {
+  BED_TOP,
+  lyingHeading,
+  lyingLift,
+  lyingPose,
+  MAT_TOP,
+  snoresBetween,
+  type BedSpot,
+} from '../feel/sleepPose';
 import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
 import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
 import type { CreatureLook } from './creatureStyle';
@@ -196,6 +205,10 @@ interface CreatureMesh {
   /** Cómo come, y dónde quedan su mano (desde el hombro) y su boca (desde el cuello). */
   eatStyle: EatStyle;
   eat: ReturnType<typeof eatPoints>;
+  /** «ZzZz…» al dormir en la cama (se crean la primera vez que duerme). */
+  zs?: Mesh[];
+  /** Último instante dibujado durmiendo en la cama, para contar los ronquidos (null: no dormía). */
+  sleptAt?: number | null;
 }
 
 /** Trampas que hacen de muro o de puerta: se estiran a la altura de los muros. */
@@ -346,9 +359,72 @@ export class EntitiesView {
 
   /** Quita una criatura con sus materiales (son propios de ella). */
   private disposeCreature(m: CreatureMesh): void {
+    for (const z of m.zs ?? []) z.dispose();
     disposeModel(m.body);
     m.rig.skeleton.dispose();
     m.stars.dispose();
+  }
+
+  /** Camas de las Guaridas por tile (centro, cabecera y altura), según los muebles dibujados. */
+  private bedSpots = new Map<number, BedSpot>();
+  private snoreCues: { x: number; y: number; z: number }[] = [];
+
+  /** Ronquidos de este fotograma (para el sonido; los vacía). */
+  takeSnoreCues(): { x: number; y: number; z: number }[] {
+    const out = this.snoreCues;
+    this.snoreCues = [];
+    return out;
+  }
+
+  /** La cama de la criatura si está tumbada en ella: su tile de cama y no lejos del centro. */
+  private bedUnder(c: Creature, width: number): BedSpot | null {
+    const t = c.beds[0];
+    if (t === undefined) return null;
+    const spot = this.bedSpots.get(t);
+    if (!spot) return null;
+    const x = (t % width) + 0.5;
+    const z = Math.floor(t / width) + 0.5;
+    return Math.hypot(c.x - x, c.y - z) < 0.6 ? spot : null;
+  }
+
+  /** Zetas que salen de la cabeza de la criatura dormida en su cama y, si es tuya, ronquidos de vez en cuando. */
+  private sleepEffects(
+    c: Creature,
+    m: CreatureMesh,
+    bed: BedSpot | null,
+    localPlayer: number,
+    timeSeconds: number,
+  ): void {
+    const shown = bed !== null && m.body.isEnabled();
+    if (shown && !m.zs) {
+      m.zs = [];
+      for (let k = 0; k < SLEEP_Z_COUNT; k++) {
+        const z = CreatePlane(`creatureZ${c.id}_${k}`, { size: 1 }, this.scene);
+        z.material = this.sleepZMaterial();
+        z.billboardMode = BabylonMesh.BILLBOARDMODE_ALL;
+        z.isPickable = false;
+        m.zs.push(z);
+      }
+    }
+    const zs = shown ? sleepZs(timeSeconds, c.id * 0.37) : null;
+    // La cabeza queda hacia la cabecera, a un tercio de la altura del centro del cuerpo.
+    const hx = bed ? m.body.position.x + Math.sin(bed.head) * m.height * 0.32 : 0;
+    const hz = bed ? m.body.position.z + Math.cos(bed.head) * m.height * 0.32 : 0;
+    const hy = bed ? m.body.position.y + lookOf(c.type).radius : 0;
+    m.zs?.forEach((mesh, k) => {
+      const z = zs?.[k];
+      mesh.setEnabled(!!z && z.alpha > 0.01);
+      if (!z) return;
+      mesh.position.set(hx + z.x * S, hy + 0.06 * S + z.y * S * 1.4, hz);
+      mesh.scaling.setAll(z.size * S * 1.3);
+      mesh.visibility = z.alpha;
+    });
+    if (shown && c.owner === localPlayer) {
+      const from = m.sleptAt ?? timeSeconds;
+      if (snoresBetween(from, timeSeconds, c.id * 0.91) > 0)
+        this.snoreCues.push({ x: hx, y: hy, z: hz });
+      m.sleptAt = timeSeconds;
+    } else m.sleptAt = null;
   }
 
   private zMat: StandardMaterial | null = null;
@@ -854,11 +930,25 @@ export class EntitiesView {
       // Brazos, pies y cabeza según lo que hace (en el mismo paso que el bote al andar).
       const limbs: LimbActivity = c.held ? 'held' : downed ? 'downed' : activity;
       const relaxed = () => limbPose(timeSeconds, c.id + Math.PI / 2, limbs, moving, 10);
+      // Durmiendo en su cama de la Guarida: tumbada boca arriba encima, con la cabeza en la cabecera.
+      const bed = activity === 'sleep' && !c.held && !downed ? this.bedUnder(c, state.width) : null;
+      if (bed)
+        m.heading = turnToward(
+          m.heading,
+          Math.sin(lyingHeading(bed.head)),
+          Math.cos(lyingHeading(bed.head)),
+        );
       const target =
         fightPose ??
         (downed
           ? { ...DOWNED_POSE, limbs: relaxed() }
-          : fullPose(activityPose(timeSeconds, c.id * 1.3, activity), relaxed()));
+          : bed
+            ? lyingPose(
+                timeSeconds,
+                c.id * 1.3,
+                lyingLift(bed.top, lookOf(c.type).radius, 0.1 * S + m.height / 2, m.height),
+              )
+            : fullPose(activityPose(timeSeconds, c.id * 1.3, activity), relaxed()));
       // Al cambiar de actividad, la postura pasa de una a otra en un momento en vez de saltar (feel/poseBlend.ts).
       const poseKey = downed
         ? 'downed'
@@ -868,7 +958,9 @@ export class EntitiesView {
             ? 'strike'
             : guarding
               ? 'guard'
-              : limbs;
+              : bed
+                ? 'lie'
+                : limbs;
       const blended = this.poses.blend(c.id, poseKey, target, timeSeconds);
       // Golpe recibido: se encoge, se aparta de quien le pega y se cubre; se suma a lo que esté haciendo.
       const hit = !downed && !c.held && !possessed ? this.hits.get(c.id, timeSeconds) : null;
@@ -901,8 +993,10 @@ export class EntitiesView {
         m.body.position.z -= uz * react.push * m.height;
       }
       applyLimbPose(m.rig, pose.limbs, possessed);
+      this.sleepEffects(c, m, bed, localPlayer, timeSeconds);
       this.placeFood(c.id, m, eating, meal, eatAge ?? 0, eatSeconds, timeSeconds);
-      m.ring.setEnabled(!possessed);
+      // Tumbada en la cama, el disco de los pies quedaría de canto: se quita.
+      m.ring.setEnabled(!possessed && !bed);
       // El disco sigue plano en el suelo aunque el cuerpo se incline o se ladee al golpear.
       m.ring.rotation.x = Math.PI / 2 - m.body.rotation.x;
       m.ring.rotation.y = -m.body.rotation.z;
@@ -1504,6 +1598,7 @@ export class EntitiesView {
     this.propSignature = signature;
     for (const p of this.props) p.dispose();
     this.props = [];
+    this.bedSpots.clear();
     for (const r of this.modelRoots) r.dispose(false, false);
     this.modelRoots = [];
     this.spinningNodes = [];
@@ -1693,6 +1788,8 @@ export class EntitiesView {
           );
           foot.material = frameMat;
           foot.position.set(x, 0.3, z + 0.42);
+          // La almohada queda hacia −z: ahí va la cabeza.
+          this.bedSpots.set(t, { x, z, head: Math.PI, top: 0.34 });
         }
         break;
       }
@@ -2190,9 +2287,22 @@ export class EntitiesView {
         Quaternion.RotationAxis(Vector3.Up(), rot),
         new Vector3(x, ROOM_HEIGHT, z),
       );
-    const placements = kitLayout(room.tiles, state.width, kit, behindStep(this.viewRotation)).map(
-      (k) => ({ piece: k.piece, matrix: at(k.x, k.z, k.rot, k.grows), tile: k.tile }),
-    );
+    const layout = kitLayout(room.tiles, state.width, kit, behindStep(this.viewRotation));
+    if (room.type === 'lair')
+      // Los muebles de la Guarida son camas (o un jergón, `tile_b`) a lo largo de su z, con la cabecera en +z.
+      for (const k of layout)
+        if (k.grows)
+          this.bedSpots.set(k.tile, {
+            x: k.x,
+            z: k.z,
+            head: k.rot,
+            top: ROOM_HEIGHT + (k.piece === 'tile_b' ? MAT_TOP : BED_TOP) * (look?.height ?? 1),
+          });
+    const placements = layout.map((k) => ({
+      piece: k.piece,
+      matrix: at(k.x, k.z, k.rot, k.grows),
+      tile: k.tile,
+    }));
     if (kit.center)
       placements.push({ piece: 'center', matrix: at(cx, cz, 0, false), tile: room.tiles[0] ?? 0 });
     const built = this.roomModels.buildKit(modelId, placements, `kit${room.id}`);

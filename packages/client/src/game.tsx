@@ -101,6 +101,8 @@ const CREATURE_PICK_RADIUS = 0.09;
 const MUTE_KEY = 'dm.muted';
 /** Lo más que cuenta un cuadro (ms): lo mismo que la simulación se pone al día de golpe (10 ticks). */
 const MAX_FRAME_MS = 1000;
+/** Segundos mínimos entre dos ronquidos (aunque duerman muchas criaturas a la vez). */
+const SNORE_GAP = 2.5;
 
 export class Game {
   /** La fuente del estado: el sandbox local o la conexión con el servidor. */
@@ -123,6 +125,7 @@ export class Game {
   private readonly combatLayer: HTMLDivElement;
   /** Reloj de dibujo en segundos (el mismo que usa el renderer para las animaciones). */
   private nowSeconds = 0;
+  private lastSnore = -Infinity;
   private readonly floaters = new FloaterList();
   private readonly floaterLayer: HTMLDivElement;
   private readonly minimap: MinimapView;
@@ -475,6 +478,14 @@ export class Game {
           if (e.type === 'burst') this.particles.burst(e);
           else if (e.type === 'sound') this.playSound(e.sound, e.volume);
         }
+      // Ronquidos: como mucho uno cada `SNORE_GAP` segundos, aunque duerman muchas.
+      if (
+        this.renderer.takeSnoreCues().length > 0 &&
+        this.nowSeconds - this.lastSnore > SNORE_GAP
+      ) {
+        this.lastSnore = this.nowSeconds;
+        this.playSound('snore', 0.35);
+      }
       this.updateHover();
       this.updateBuildTag();
       this.updateGroup();
