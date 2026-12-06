@@ -30,7 +30,7 @@ import { DomInput } from './input/domInput';
 import { InputModel, sameTool, wantsFloor, type HoverUnit, type Tool } from './input/inputModel';
 import { localStatsRows, type EndStatsRow } from './ui/endStats';
 import { keyAction, parentMenu, type Menu } from './input/keymap';
-import { decay, heartHit, initialScreenFx, shakeOffset } from './feel/screenFx';
+import { decay, heartHit, impactShake, initialScreenFx, shakeOffset } from './feel/screenFx';
 import {
   edgePoint,
   flashIntensity,
@@ -299,7 +299,7 @@ export class Game {
       down: (t, button, shift, unit, at) => {
         this.audio.unlock();
         if (this.possessing()) {
-          if (button === 0) this.input.command({ type: 'possessAct', slot: 0 }, true);
+          if (button === 0) this.possessAct(0);
           return;
         }
         this.playSound('click', 1);
@@ -551,6 +551,10 @@ export class Game {
       for (const e of events) {
         if (e.type !== 'hit' || (e.attackerOwner !== this.me && e.targetOwner !== this.me))
           continue;
+        // Golpe propio al poseer: la pantalla tiembla un poco con cada impacto.
+        const fpc = this.possessing();
+        if (fpc && e.attackerOwner === this.me && Math.hypot(e.x - fpc.x, e.y - fpc.y) < 4)
+          this.screenFx = impactShake(this.screenFx, Math.min(0.6, 0.25 + e.damage / 200));
         const s = worldToScreen(this.camera, e.x, 0, e.y);
         if (noteCombat(this.combatAlert, e.x, e.y, this.nowSeconds, isOnScreen(s.nx, s.ny)))
           this.playSound('combat', 0.9);
@@ -704,7 +708,7 @@ export class Game {
           this.input.command({ type: 'castSpell', spell: 'possess', creature: id });
           this.hudKey = '';
         },
-        onPossessAct: (slot) => this.input.command({ type: 'possessAct', slot }, true),
+        onPossessAct: (slot) => this.possessAct(slot),
         onUnpossess: () => this.input.command({ type: 'unpossess' }),
       }),
       this.hudHost,
@@ -847,9 +851,8 @@ export class Game {
     if (this.possessing()) {
       const k = key.length === 1 ? key.toLowerCase() : key;
       if (k === 'x' || k === 'Escape') this.input.command({ type: 'unpossess' });
-      else if (k === ' ') this.input.command({ type: 'possessAct', slot: 0 }, true);
-      else if (/^[1-9]$/.test(k))
-        this.input.command({ type: 'possessAct', slot: Number(k) - 1 }, true);
+      else if (k === ' ') this.possessAct(0);
+      else if (/^[1-9]$/.test(k)) this.possessAct(Number(k) - 1);
       else if (k === 'p') this.togglePause();
       else if (k === 'm') this.toggleMute();
       return;
@@ -881,6 +884,17 @@ export class Game {
     else if (action.type === 'cycleCreature') this.cycleCreature(action.step);
     else if (action.type === 'debug') this.debugAction(action.what);
     else if (action.type === 'speed') this.changeSpeed(action.step);
+  }
+
+  /**
+   * Acción de la criatura poseída (hueco 0, golpe; 1+, habilidad). El golpe se ve al momento, aunque no haya nadie a
+   * tiro (entonces la simulación no ataca y el brazo corta el aire); si aún se está recuperando del anterior, no.
+   */
+  private possessAct(slot: number): void {
+    this.input.command({ type: 'possessAct', slot }, true);
+    const c = this.possessing();
+    if (slot === 0 && c && this.sandbox.state.tick >= c.attackReadyTick)
+      this.renderer.swingNow(c.id, this.nowSeconds);
   }
 
   /** Criatura que posee ahora el jugador local, o undefined. */
@@ -927,7 +941,7 @@ export class Game {
       creatureId: c.id,
       x: this.fp.x,
       y: this.fp.y,
-      eye: 0.1 * UNIT_SCALE + look.height * 0.92,
+      eye: 0.1 * UNIT_SCALE + look.height * 0.85,
       facing: this.fp.facing,
     };
   }

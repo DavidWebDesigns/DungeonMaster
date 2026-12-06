@@ -341,11 +341,16 @@ export function firstPersonPose(
   y: number,
   eye: number,
   facing: number,
+  /** Empujón del golpe propio (`firstPersonKick`): avance en tiles, cabeceo y torsión en radianes. */
+  kick: { forward: number; pitch: number; yaw: number } = { forward: 0, pitch: 0, yaw: 0 },
 ): { position: [number, number, number]; target: [number, number, number] } {
-  const fx = Math.sin(facing);
-  const fz = Math.cos(facing);
+  const f = facing + kick.yaw;
+  const fx = Math.sin(f);
+  const fz = Math.cos(f);
+  // Un poco detrás de la criatura para ver sus brazos y su arma al golpear.
+  const back = 0.3 - kick.forward;
   return {
-    position: [x - fx * 0.05, eye, y - fz * 0.05],
-    target: [x + fx * 2, eye - 0.25, y + fz * 2],
+    position: [x - fx * back, eye, y - fz * back],
+    target: [x + fx * 2, eye - 0.25 - 2 * Math.tan(kick.pitch), y + fz * 2],
   };
 }

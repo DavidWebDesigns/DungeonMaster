@@ -25,6 +25,11 @@ export function heartHit(s: ScreenFxState, strength: number): ScreenFxState {
   };
 }
 
+/** Un golpe propio que acierta (al poseer): tiembla sin encender el pulso rojo. */
+export function impactShake(s: ScreenFxState, strength: number): ScreenFxState {
+  return { ...s, shake: Math.min(1, Math.max(s.shake, strength)) };
+}
+
 export function decay(s: ScreenFxState, dtSeconds: number): ScreenFxState {
   return {
     shake: Math.max(0, s.shake - dtSeconds / SHAKE_SECONDS),

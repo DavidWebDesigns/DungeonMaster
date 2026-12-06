@@ -88,6 +88,11 @@ export class Renderer {
   }
 
   /** Animaciones puntuales de las criaturas. */
+  /** Golpe al aire de la criatura poseída (ver `EntitiesView.swingNow`). */
+  swingNow(id: number, now: number): void {
+    this.entities.swingNow(id, now);
+  }
+
   get anims() {
     return this.entities.anims;
   }
@@ -153,18 +158,28 @@ export class Renderer {
   ): void {
     if (firstPerson) {
       // Primera persona: perspectiva desde los ojos de la criatura poseída, mirando hacia su rumbo.
-      const fp = firstPersonPose(firstPerson.x, firstPerson.y, firstPerson.eye, firstPerson.facing);
+      // El golpe propio empuja la cámara: avanza, cabecea, se tuerce y se ladea con el cuerpo.
+      const kick = this.entities.attackKick(firstPerson.creatureId, timeSeconds);
+      const fp = firstPersonPose(
+        firstPerson.x,
+        firstPerson.y,
+        firstPerson.eye,
+        firstPerson.facing,
+        kick,
+      );
       this.camera.mode = Camera.PERSPECTIVE_CAMERA;
       this.camera.fov = FIRST_PERSON_FOV;
       this.camera.minZ = 0.02;
       this.camera.position.set(...fp.position);
       this.camera.setTarget(new Vector3(...fp.target));
+      this.camera.rotation.z = kick.roll;
     } else {
       const pose = cameraPose(cam);
       this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
       this.camera.minZ = 0.1;
       this.camera.position.set(...pose.position);
       this.camera.setTarget(new Vector3(...pose.target));
+      this.camera.rotation.z = 0;
       const b = orthoBounds(cam);
       this.camera.orthoLeft = b.left;
       this.camera.orthoRight = b.right;
@@ -227,6 +242,7 @@ export class Renderer {
     this.terrain.update(redo, this.shown);
     this.terrain.animate(timeSeconds);
     if (!firstPerson) this.entities.viewRotation = cam.rotation;
+    this.entities.possessedFacing = firstPerson?.facing ?? null;
     this.entities.update(
       sandbox,
       this.data,

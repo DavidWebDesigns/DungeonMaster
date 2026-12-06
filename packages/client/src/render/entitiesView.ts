@@ -18,6 +18,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { Mesh as BabylonMesh } from '@babylonjs/core/Meshes/mesh';
 import {
+  attackReach,
   creatureMaxHp,
   rulesOf,
   trapMaxHp,
@@ -43,6 +44,15 @@ import {
   type Activity,
   type LimbActivity,
 } from '../feel/anim';
+import {
+  AttackClock,
+  attackPose,
+  attackSeconds,
+  attackStyleOf,
+  firstPersonKick,
+  readyPose,
+  type AttackStyle,
+} from '../feel/attackAnim';
 import {
   hpColor,
   hpFraction,
@@ -143,6 +153,10 @@ interface CreatureMesh {
   heading: number;
   /** Cabeza, brazos y pies. */
   rig: ModelRig;
+  /** Disco del color del dueño bajo los pies (no se dibuja en primera persona). */
+  ring: Mesh;
+  /** Cómo golpea (tajo, mazazo, zarpazo...). */
+  style: AttackStyle;
 }
 
 /** Trampas que hacen de muro o de puerta: se estiran a la altura de los muros. */
@@ -162,6 +176,26 @@ function turnToward(current: number, dx: number, dz: number): number {
   while (diff > Math.PI) diff -= 2 * Math.PI;
   while (diff < -Math.PI) diff += 2 * Math.PI;
   return current + diff * 0.3;
+}
+
+/** Enemigo (criatura o Imp) más cercano a menos de `range` tiles, para ponerse de cara al golpearlo. */
+function nearestFoe(
+  state: MatchState,
+  c: Creature,
+  range: number,
+): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
+  let bestD = range;
+  for (const list of [state.creatures, state.imps] as const)
+    for (const o of list) {
+      if (o.owner === c.owner || o.held || o.hp <= 0) continue;
+      const d = Math.hypot(o.x - c.x, o.y - c.y);
+      if (d < bestD) {
+        bestD = d;
+        best = o;
+      }
+    }
+  return best;
 }
 
 /** Qué hace una criatura, para su postura: pelear, comer, dormir, entrenar, celebrar, andar o estar quieta. */
@@ -194,6 +228,10 @@ export class EntitiesView {
   private readonly creatures = new Map<number, CreatureMesh>();
   /** Animaciones puntuales de las criaturas (bofetada, soltar, subir de nivel, morir). */
   readonly anims = new AnimBoard();
+  /** Golpes de las criaturas: cada uno sale cuando de verdad ataca (sube su `attackReadyTick`). */
+  readonly attacks = new AttackClock();
+  /** Rumbo (suavizado) de la criatura poseída: en primera persona mira hacia donde mira la cámara. */
+  possessedFacing: number | null = null;
   private readonly dying: Array<{ mesh: CreatureMesh; born: number }> = [];
   private propSignature = '';
   /** Giro de la cámara (0 a 3): los muebles de pared de las salas van en los lados lejos de ella (`kitLayout`). */
@@ -268,6 +306,24 @@ export class EntitiesView {
     m.rig.skeleton.dispose();
   }
 
+  /**
+   * Golpe al aire de la criatura poseída al pulsar el ataque (si no hay nadie a tiro, la simulación no ataca, pero el
+   * brazo se mueve igual). Si ya está a medio golpe, no lo corta.
+   */
+  swingNow(id: number, now: number): void {
+    const m = this.creatures.get(id);
+    const s = this.attacks.age(id, now);
+    if (m && (!s || s.age >= attackSeconds(m.style))) this.attacks.start(id, now);
+  }
+
+  /** Empujón de la cámara en primera persona por el golpe en curso de la criatura poseída (0 si no golpea). */
+  attackKick(id: number, now: number): ReturnType<typeof firstPersonKick> {
+    const m = this.creatures.get(id);
+    const s = this.attacks.age(id, now);
+    if (!m || !s) return { forward: 0, pitch: 0, yaw: 0, roll: 0 };
+    return firstPersonKick(m.style, s.age, m.style === 'claw' && s.left);
+  }
+
   /** Coloca a los Imps y reconstruye los accesorios de las salas si cambiaron. */
   update(
     sandbox: GameSource,
@@ -282,7 +338,7 @@ export class EntitiesView {
     selectedId: number | null = null,
     /** Imp con la ficha abierta (brilla en blanco), o null. */
     selectedImpId: number | null = null,
-    /** Criatura poseída: no se dibuja (la cámara está dentro de ella). */
+    /** Criatura poseída: la cámara está en su cabeza; se dibuja sin cabeza, para ver sus brazos y su arma. */
     hiddenId: number | null = null,
   ): void {
     const { state } = sandbox;
@@ -612,6 +668,8 @@ export class EntitiesView {
       glowMat,
       heading: 0,
       rig: rig as ModelRig,
+      ring,
+      style: attackStyleOf(type),
     };
   }
 
@@ -653,6 +711,12 @@ export class EntitiesView {
         // Mira hacia donde camina y se balancea un poco al andar.
         const moving = Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4;
         m.heading = turnToward(m.heading, c.x - prev.x, c.y - prev.y);
+        if (c.id === hiddenId && this.possessedFacing !== null) m.heading = this.possessedFacing;
+        else if (creatureActivity(c, false) === 'fight') {
+          // Peleando: de cara al enemigo más cercano a su alcance (la simulación no guarda hacia dónde golpea).
+          const e = nearestFoe(state, c, attackReach(rules, c) + 0.8);
+          if (e) m.heading = turnToward(m.heading, e.x - c.x, e.y - c.y);
+        }
         m.body.rotation.y = m.heading;
         const bob = moving ? 0.03 * S * Math.abs(Math.sin(timeSeconds * 10 + c.id)) : 0;
         m.body.position.set(
@@ -662,7 +726,7 @@ export class EntitiesView {
         );
       }
       if (!c.held && hiddenByFog(c.owner, c.x, c.y)) m.body.setEnabled(false);
-      if (c.id === hiddenId) m.body.setEnabled(false);
+      const possessed = c.id === hiddenId;
       // Bajo el cursor: más grande y brillante, para que se vea que se puede recoger.
       const hovered = hoverUnit?.kind === 'creature' && hoverUnit.id === c.id && !c.held;
       const anim = this.anims.sample(c.id, timeSeconds);
@@ -674,12 +738,22 @@ export class EntitiesView {
         m.body.position.y = 0.1 * S + (m.height * 0.35) / 2;
         m.body.rotation.z = 0;
         m.body.rotation.x = 0;
-      } else {
-        const pose = activityPose(
-          timeSeconds,
-          c.id * 1.3,
-          creatureActivity(c, !c.held && Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4),
-        );
+      }
+      // Golpes: el tajo sale cuando de verdad ataca; entre golpe y golpe, en guardia (y poseída y quieta, también).
+      const moving = !c.held && Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4;
+      const activity = creatureActivity(c, moving);
+      this.attacks.note(c.id, c.attackReadyTick, timeSeconds);
+      const swing = this.attacks.age(c.id, timeSeconds);
+      const striking = !!swing && swing.age < attackSeconds(m.style) && !c.held && !downed;
+      const guarding = !c.held && !downed && !moving && (activity === 'fight' || possessed);
+      const fightPose =
+        striking && swing
+          ? attackPose(m.style, swing.age, m.style === 'claw' && swing.left)
+          : guarding
+            ? readyPose(m.style, timeSeconds, c.id * 1.3)
+            : null;
+      if (!downed) {
+        const pose = fightPose ?? activityPose(timeSeconds, c.id * 1.3, activity);
         m.body.scaling.set(
           base * anim.sx * pose.sx,
           base * anim.sy * pose.sy,
@@ -687,15 +761,26 @@ export class EntitiesView {
         );
         m.body.rotation.z = pose.roll;
         m.body.rotation.x = pose.lean;
-        // Mirar alrededor lo hace la cabeza (limbPose), no todo el cuerpo.
-        m.body.rotation.y = m.heading;
+        // Mirar alrededor lo hace la cabeza (limbPose), no todo el cuerpo; al golpear, el cuerpo se tuerce.
+        m.body.rotation.y = m.heading + (fightPose?.yaw ?? 0);
         // Más baja si se encoge (dormida) para no flotar, y más alta si salta.
         m.body.position.y += m.height * ((pose.sy - 1) / 2 + pose.lift);
+        // Al golpear se lanza un poco hacia delante (no en primera persona: ahí lo hace la cámara).
+        const lunge = possessed ? 0 : (fightPose?.lunge ?? 0) * m.height;
+        m.body.position.x += Math.sin(m.heading) * lunge;
+        m.body.position.z += Math.cos(m.heading) * lunge;
       }
       // Brazos, pies y cabeza según lo que hace (en el mismo paso que el bote al andar).
-      const moving = !c.held && Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4;
-      const limbs: LimbActivity = c.held ? 'held' : downed ? 'downed' : creatureActivity(c, moving);
-      applyLimbPose(m.rig, limbPose(timeSeconds, c.id + Math.PI / 2, limbs, moving, 10));
+      const limbs: LimbActivity = c.held ? 'held' : downed ? 'downed' : activity;
+      applyLimbPose(
+        m.rig,
+        fightPose?.limbs ?? limbPose(timeSeconds, c.id + Math.PI / 2, limbs, moving, 10),
+        possessed,
+      );
+      m.ring.setEnabled(!possessed);
+      // El disco sigue plano en el suelo aunque el cuerpo se incline o se ladee al golpear.
+      m.ring.rotation.x = Math.PI / 2 - m.body.rotation.x;
+      m.ring.rotation.y = -m.body.rotation.z;
       m.stars.setEnabled(downed && m.body.isEnabled());
       if (downed) {
         m.stars.position.set(
@@ -726,13 +811,13 @@ export class EntitiesView {
       const bar = creatureBarOf(c.owner, localPlayer, frac);
       // La criatura con la ficha abierta: barra siempre visible, con marco blanco y un halo suave.
       const selected = selectedId === c.id || this.group.has(c.id);
-      const showBar = (bar.show || selected) && !downed;
+      const showBar = (bar.show || selected) && !downed && !possessed;
       m.bar.setVisible(showBar);
       if (showBar) {
         m.bar.set(frac, bar.fill);
         m.bar.setFrame(selected ? SELECTED_FRAME : bar.frame, selected);
       }
-      m.mood.setEnabled(showsMoodOverHead(c.band, c.owner, localPlayer) && !downed);
+      m.mood.setEnabled(showsMoodOverHead(c.band, c.owner, localPlayer) && !downed && !possessed);
       const cloud = moodCloudOf(c.band, timeSeconds);
       m.moodMat.emissiveColor.set(...cloud.color);
       m.mood.scaling.set(cloud.scale.x, cloud.scale.y, cloud.scale.x);
@@ -741,6 +826,7 @@ export class EntitiesView {
       if (!alive.has(id)) {
         this.creatures.delete(id);
         this.anims.forget(id);
+        this.attacks.forget(id);
         if (this.anims.takeKilled(id) && m.body.isEnabled()) {
           // Murió a la vista: cae y se desvanece (los modelos que solo salen de la vista desaparecen sin más).
           m.mood.setEnabled(false);

@@ -59,11 +59,25 @@ export interface ModelRig {
 }
 
 const ONE = new Vector3(1, 1, 1);
+const TINY = new Vector3(0.001, 0.001, 0.001);
+const UNSHRINK = Matrix.Scaling(1000, 1000, 1000);
 const tmpQ = new Quaternion();
 const tmpV = new Vector3();
 
 /** Pone el esqueleto en una postura (giros por hueso, alrededor de su punto de giro). */
-export function applyLimbPose(m: ModelRig, pose: LimbPose): void {
+/**
+ * Pone la postura en los huesos. `armsOnly` (primera persona al poseer): solo se ven los brazos y lo que llevan en las
+ * manos; el tronco (y todo lo que va con él), la cabeza y las piernas se encogen a nada para no tapar la cámara. El
+ * tronco se encoge con el hueso raíz y los brazos, que cuelgan de él, se compensan para quedar igual.
+ */
+export function applyLimbPose(m: ModelRig, pose: LimbPose, armsOnly = false): void {
+  Matrix.ScalingToRef(
+    armsOnly ? TINY.x : 1,
+    armsOnly ? TINY.y : 1,
+    armsOnly ? TINY.z : 1,
+    m.bones.root.getLocalMatrix(),
+  );
+  m.bones.root.markAsDirty();
   for (const name of BONES) {
     if (name === 'root') continue;
     const b = m.bones[name];
@@ -71,7 +85,10 @@ export function applyLimbPose(m: ModelRig, pose: LimbPose): void {
     const p = m.rig.pivots[name];
     Quaternion.RotationYawPitchRollToRef(y, x, z, tmpQ);
     tmpV.set(p[0], p[1], p[2]);
-    Matrix.ComposeToRef(ONE, tmpQ, tmpV, b.getLocalMatrix());
+    const local = b.getLocalMatrix();
+    Matrix.ComposeToRef(ONE, tmpQ, tmpV, local);
+    // Los brazos deshacen el encogimiento del tronco (el padre se aplica después: local · padre).
+    if (armsOnly && (name === 'armL' || name === 'armR')) local.multiplyToRef(UNSHRINK, local);
     b.markAsDirty();
   }
 }
