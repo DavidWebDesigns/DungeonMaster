@@ -437,8 +437,8 @@ export class EntitiesView {
                 {
                   height: IMP_HEIGHT,
                   radius: IMP_RADIUS,
-                  tessellation: 8,
-                  capSubdivisions: 3,
+                  tessellation: 14,
+                  capSubdivisions: 4,
                   subdivisions: 1,
                 },
                 this.scene,
@@ -668,8 +668,8 @@ export class EntitiesView {
             {
               height: look.height,
               radius: look.radius,
-              tessellation: 8,
-              capSubdivisions: 3,
+              tessellation: 14,
+              capSubdivisions: 4,
               subdivisions: 1,
             },
             this.scene,
@@ -1095,8 +1095,8 @@ export class EntitiesView {
             {
               height: look.height,
               radius: look.radius,
-              tessellation: 8,
-              capSubdivisions: 3,
+              tessellation: 14,
+              capSubdivisions: 4,
               subdivisions: 1,
             },
             this.scene,

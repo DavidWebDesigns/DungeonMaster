@@ -3,6 +3,8 @@ import {
   mergePrimitives,
   ownerKindOf,
   ownerVertexColors,
+  PALETTE_CELLS,
+  smoothSurface,
   toGameSpace,
   type RawCreatureModel,
 } from './creatureModels';
@@ -121,5 +123,44 @@ describe('piezas del .glb', () => {
     expect(ownerKindOf('Troll_Owner')).toBe(1);
     expect(ownerKindOf('Imp_Skin')).toBe(2);
     expect(ownerKindOf('Imp')).toBe(0);
+  });
+});
+
+describe('formas suaves', () => {
+  // Dos copias de la misma esquina (una por cara) con normales a 40° y tonos distintos de la misma fila, y una tercera
+  // copia en una arista viva (a 90°).
+  const at = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1];
+  const a = 0.35;
+  const normals = [0, 1, 0, Math.sin(a * 2), Math.cos(a * 2), 0, -1, 0, 0, 0, 1, 0];
+  const uv = (col: number, row: number) => [
+    (col + 0.5) / PALETTE_CELLS,
+    (row + 0.5) / PALETTE_CELLS,
+  ];
+  const uvs = [...uv(3, 2), ...uv(11, 2), ...uv(7, 2), ...uv(5, 4)];
+
+  it('promedia las normales de las caras que casi siguen la superficie y conserva las aristas vivas', () => {
+    const s = smoothSurface(at, normals, uvs);
+    const n0 = [s.normals[0]!, s.normals[1]!, s.normals[2]!];
+    const n1 = [s.normals[3]!, s.normals[4]!, s.normals[5]!];
+    for (const k of [0, 1, 2]) expect(n0[k]).toBeCloseTo(n1[k]!, 5);
+    expect(Math.hypot(...n0)).toBeCloseTo(1, 5);
+    // La de la arista viva sigue mirando a -x.
+    expect(s.normals[6]).toBeCloseTo(-1, 5);
+  });
+
+  it('pasa el tono de cada cara al color del vértice, en degradado, y lee la textura en el tono medio', () => {
+    const s = smoothSurface(at, normals, uvs);
+    expect(s.shade[0]).toBeCloseTo(s.shade[1]!, 5);
+    expect(s.shade[0]).toBeCloseTo((0.72 + 0.04 * 3 + 0.72 + 0.04 * 11) / 2, 5);
+    // Un vértice solo conserva su tono.
+    expect(s.shade[3]).toBeCloseTo(0.72 + 0.04 * 5, 5);
+    for (let i = 0; i < 4; i++) expect(s.uvs[i * 2]).toBeCloseTo(7.5 / PALETTE_CELLS, 5);
+    expect(s.uvs[1]).toBe(uvs[1]);
+  });
+
+  it('el tono multiplica el color del vértice, sin pasar del tope', () => {
+    const c = ownerVertexColors(new Uint8Array([0, 2]), PLAYER_COLORS[1]!, [0.8, 5]);
+    expect(c[0]).toBeCloseTo(0.8, 5);
+    expect(c[4]).toBeCloseTo(skinTint(PLAYER_COLORS[1]!)[0] * 1.2, 5);
   });
 });

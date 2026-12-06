@@ -305,22 +305,106 @@ function readContainer(
   };
 }
 
+/**
+ * Paleta de los modelos de Blender (creature_kit.py): 16 filas de color de 16 × 16 píxeles y, en cada fila, 16 tonos de
+ * izquierda a derecha (0,72 … 1,32). Cada cara toma un tono, y por eso se ven facetas.
+ */
+export const PALETTE_CELLS = 16;
+const MID_SHADE = 7;
+const paletteShade = (col: number) => 0.72 + 0.04 * col;
+
+/** Ángulo por debajo del cual dos caras que comparten esquina se dibujan como una superficie suave. */
+export const SMOOTH_ANGLE_DEG = 70;
+
+/**
+ * Formas suaves sin más triángulos: las caras dejan de verse como facetas.
+ * - Normales: en cada esquina, la media de las normales de las copias del vértice (el .glb parte cada vértice por
+ *   cara) que no forman un ángulo mayor que `angleDeg` con la suya; las aristas vivas (armaduras, filos) se conservan.
+ * - Color: el tono de cada cara pasa al color del vértice, como media de las caras del mismo color que comparten la
+ *   esquina, y la textura se lee en el tono medio; el color pasa de una cara a otra en degradado.
+ * Devuelve normales y coordenadas nuevas y el tono de cada vértice (multiplica el color).
+ */
+export function smoothSurface(
+  positions: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  uvs: ArrayLike<number>,
+  angleDeg = SMOOTH_ANGLE_DEG,
+): { normals: Float32Array; uvs: Float32Array; shade: Float32Array } {
+  const n = Math.floor(positions.length / 3);
+  const cos = Math.cos((angleDeg * Math.PI) / 180);
+  const q = (v: number) => Math.round(v * 1e4);
+  const groups = new Map<string, number[]>();
+  for (let i = 0; i < n; i++) {
+    const key = `${q(positions[i * 3] as number)},${q(positions[i * 3 + 1] as number)},${q(positions[i * 3 + 2] as number)}`;
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = []));
+    g.push(i);
+  }
+  const col = (i: number) =>
+    Math.max(
+      0,
+      Math.min(PALETTE_CELLS - 1, Math.floor(((uvs[i * 2] as number) ?? 0) * PALETTE_CELLS)),
+    );
+  const row = (i: number) => Math.floor(((uvs[i * 2 + 1] as number) ?? 0) * PALETTE_CELLS);
+  const outN = new Float32Array(n * 3);
+  const outUv = Float32Array.from(uvs);
+  const shade = new Float32Array(n);
+  const nx = (i: number) => (normals[i * 3] as number) ?? 0;
+  const ny = (i: number) => (normals[i * 3 + 1] as number) ?? 0;
+  const nz = (i: number) => (normals[i * 3 + 2] as number) ?? 0;
+  for (const g of groups.values()) {
+    for (const i of g) {
+      let sx = 0;
+      let sy = 0;
+      let sz = 0;
+      let tone = 0;
+      let count = 0;
+      for (const j of g) {
+        const dot = nx(i) * nx(j) + ny(i) * ny(j) + nz(i) * nz(j);
+        if (dot < cos) continue;
+        sx += nx(j);
+        sy += ny(j);
+        sz += nz(j);
+        if (row(j) === row(i)) {
+          tone += paletteShade(col(j));
+          count++;
+        }
+      }
+      const len = Math.hypot(sx, sy, sz) || 1;
+      outN.set([sx / len, sy / len, sz / len], i * 3);
+      shade[i] = (count > 0 ? tone / count : paletteShade(col(i))) / paletteShade(MID_SHADE);
+      outUv[i * 2] = (MID_SHADE + 0.5) / PALETTE_CELLS;
+    }
+  }
+  return { normals: outN, uvs: outUv, shade };
+}
+
 interface LoadedModel {
   raw: RawCreatureModel;
+  /** Tono de cada vértice (ver smoothSurface). */
+  shade: Float32Array;
   texture: BaseTexture | null;
   container: AssetContainer;
 }
+
+/** Tope del tono por vértice: los colores claros de la paleta ya llegaban al blanco y no deben pasar de él. */
+const MAX_SHADE = 1.2;
 
 /**
  * Colores por vértice que tiñen la textura: blanco (sin cambio), el color del jugador en las piezas del dueño y, en la
  * piel teñida (el Imp), ese color algo aclarado para que la piel conserve sus luces y sombras.
  */
-export function ownerVertexColors(owner: Uint8Array, ownerColor: RGB): Float32Array {
+export function ownerVertexColors(
+  owner: Uint8Array,
+  ownerColor: RGB,
+  shade?: ArrayLike<number>,
+): Float32Array {
   const skin = skinTint(ownerColor);
   const colors = new Float32Array(owner.length * 4);
   for (let i = 0; i < owner.length; i++) {
     const c = owner[i] === 1 ? ownerColor : owner[i] === 2 ? skin : null;
-    colors.set(c ? [c[0], c[1], c[2], 1] : [1, 1, 1, 1], i * 4);
+    const k = shade ? Math.min(MAX_SHADE, (shade[i] as number | undefined) ?? 1) : 1;
+    colors.set(c ? [c[0] * k, c[1] * k, c[2] * k, 1] : [k, k, k, 1], i * 4);
   }
   return colors;
 }
@@ -342,7 +426,9 @@ export class CreatureModels {
             c.dispose();
             return;
           }
-          this.loaded.set(id, { ...read, container: c });
+          const smooth = smoothSurface(read.raw.positions, read.raw.normals, read.raw.uvs);
+          const raw = { ...read.raw, normals: smooth.normals, uvs: smooth.uvs };
+          this.loaded.set(id, { raw, texture: read.texture, shade: smooth.shade, container: c });
           onLoaded();
         })
         .catch(() => {
@@ -373,7 +459,7 @@ export class CreatureModels {
     vd.indices = g.indices;
     vd.matricesIndices = g.boneIndices;
     vd.matricesWeights = g.boneWeights;
-    vd.colors = ownerVertexColors(g.owner, ownerColor);
+    vd.colors = ownerVertexColors(g.owner, ownerColor, m.shade);
     vd.applyToMesh(mesh);
     return { mesh, rig: g.rig, texture: m.texture };
   }
