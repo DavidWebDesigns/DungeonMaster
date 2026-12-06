@@ -349,6 +349,8 @@ export function limbPose(
   activity: LimbActivity,
   moving = activity === 'walk',
   stride = 10,
+  /** Fase del paso ya calculada (feel/footsteps.ts: avanza con lo andado); si no, `t·stride + phase`. */
+  walk?: number,
 ): LimbPose {
   const p: LimbPose = {
     head: [0, 0, 0],
@@ -357,7 +359,7 @@ export function limbPose(
     legL: [0, 0, 0],
     legR: [0, 0, 0],
   };
-  const w = t * stride + phase;
+  const w = walk ?? t * stride + phase;
   const breath = Math.sin(t * 2.2 + phase);
   // Brazos quietos: un poco abiertos y respirando.
   p.armL = [0.05 * breath, 0, -(0.1 + 0.03 * breath)];

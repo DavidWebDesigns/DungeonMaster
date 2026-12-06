@@ -13,6 +13,7 @@ import {
   type SimEvent,
 } from '@dm/shared';
 import { workCueEffects } from './feel/impWork';
+import { stepCueEffects } from './feel/footsteps';
 import type { HandMode } from './feel/handAnim';
 import { tileAccepts } from './input/selection';
 import { eatCueEffects } from './feel/eatAnim';
@@ -106,6 +107,10 @@ const MUTE_KEY = 'dm.muted';
 const MAX_FRAME_MS = 1000;
 /** Segundos mínimos entre dos ronquidos (aunque duerman muchas criaturas a la vez). */
 const SNORE_GAP = 2.5;
+/** Pisadas que suenan: como mucho una cada tanto (las de la poseída, siempre). */
+const STEP_SOUND_GAP = 0.12;
+/** Con más partículas que esto en el aire, las pisadas no levantan polvo (que no se coman el tope). */
+const STEP_DUST_LIMIT = 350;
 
 export class Game {
   /** La fuente del estado: el sandbox local o la conexión con el servidor. */
@@ -129,6 +134,7 @@ export class Game {
   /** Reloj de dibujo en segundos (el mismo que usa el renderer para las animaciones). */
   private nowSeconds = 0;
   private lastSnore = -Infinity;
+  private lastStepSound = -Infinity;
   private readonly floaters = new FloaterList();
   private readonly floaterLayer: HTMLDivElement;
   private readonly minimap: MinimapView;
@@ -492,6 +498,18 @@ export class Game {
         for (const e of workCueEffects(cue)) {
           if (e.type === 'burst') this.particles.burst(e);
           else if (e.type === 'sound') this.playSound(e.sound, e.volume);
+        }
+      // Pisadas: una nubecita del suelo que pisa; suenan las propias (como mucho una cada `STEP_SOUND_GAP` segundos,
+      // aunque anden muchas) y las de la poseída siempre. Con muchas partículas en el aire, el polvo se ahorra.
+      for (const cue of this.renderer.takeStepCues())
+        for (const e of stepCueEffects(cue)) {
+          if (e.type === 'burst') {
+            if (this.particles.particles.length < STEP_DUST_LIMIT) this.particles.burst(e);
+          } else if (e.type === 'sound') {
+            if (!cue.loud && this.nowSeconds - this.lastStepSound < STEP_SOUND_GAP) continue;
+            this.lastStepSound = this.nowSeconds;
+            this.playSound(e.sound, e.volume);
+          }
         }
       // Ronquidos: como mucho uno cada `SNORE_GAP` segundos, aunque duerman muchas.
       if (

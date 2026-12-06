@@ -142,6 +142,9 @@ export class Renderer {
   takeWorkCues() {
     return this.entities.takeWorkCues();
   }
+  takeStepCues() {
+    return this.entities.takeStepCues();
+  }
 
   /** Ronquidos de las criaturas propias dormidas en su cama (ver entitiesView.sleepEffects). */
   takeSnoreCues() {

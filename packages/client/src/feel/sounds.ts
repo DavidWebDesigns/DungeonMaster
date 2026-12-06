@@ -95,6 +95,19 @@ export const SOUND_RECIPES: Readonly<Record<SoundName, readonly Layer[]>> = {
     { kind: 'tone', freq: [160, 90], wave: 'triangle', dur: 0.08, gain: 0.1 },
     { kind: 'noise', dur: 0.08, gain: 0.07, lowpass: 900 },
   ],
+  // Pisadas: un golpe sordo y corto en tierra, uno más seco en la piedra y un chapoteo en el agua.
+  step: [
+    { kind: 'noise', dur: 0.06, gain: 0.07, lowpass: 450 },
+    { kind: 'tone', freq: [95, 60], wave: 'triangle', dur: 0.05, gain: 0.06 },
+  ],
+  stepStone: [
+    { kind: 'noise', dur: 0.04, gain: 0.06, lowpass: 1600 },
+    { kind: 'tone', freq: [210, 140], wave: 'triangle', dur: 0.035, gain: 0.04 },
+  ],
+  splash: [
+    { kind: 'noise', dur: 0.16, gain: 0.08, lowpass: 2600 },
+    { kind: 'tone', freq: [520, 260], wave: 'sine', dur: 0.08, gain: 0.03, delay: 0.03 },
+  ],
   // Ronquido de una criatura dormida: aire que entra rasposo (sube) y sale (baja), grave y bajito.
   snore: [
     { kind: 'noise', dur: 0.55, gain: 0.07, lowpass: 320 },

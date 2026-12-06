@@ -18,6 +18,17 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { sleepZs, SLEEP_Z_COUNT, zGlyphPixels } from '../feel/sleepZs';
+import {
+  CREATURE_STRIDE,
+  IMP_STRIDE,
+  WalkCycles,
+  floorKindOf,
+  footPoint,
+  radiansPerTile,
+  type FloorKind,
+  type StepCue,
+  type StepResult,
+} from '../feel/footsteps';
 import { buildPigletTemplates, WING_SHOULDER, wingFlap, type PigletTemplates } from './pigletModel';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { Mesh as BabylonMesh } from '@babylonjs/core/Meshes/mesh';
@@ -489,6 +500,49 @@ export class EntitiesView {
   }
 
   private workCues: WorkCue[] = [];
+  /** Pisadas de este fotograma (polvo y sonido; feel/footsteps.ts). */
+  private stepCues: StepCue[] = [];
+  /** El paso de cada criatura e Imp, que avanza con lo que anda. */
+  private readonly walks = new WalkCycles();
+  /** Segundos desde el fotograma anterior (para el paso). */
+  private frameDt = 0;
+  private lastFrameAt: number | null = null;
+
+  /** Qué suelo hay en cada punto del mapa (tierra, piedra, agua o lava). */
+  private floorLookup(sandbox: GameSource, data: DataSet): (x: number, z: number) => FloorKind {
+    const { state } = sandbox;
+    const kinds = rulesOf(data).terrain.map((t) => floorKindOf(t.id));
+    return (x, z) => {
+      const tx = Math.floor(x);
+      const tz = Math.floor(z);
+      if (tx < 0 || tz < 0 || tx >= state.width || tz >= state.height) return 'dirt';
+      return kinds[state.terrain[tz * state.width + tx] as number] ?? 'dirt';
+    };
+  }
+
+  /** Pisadas de este fotograma (las vacía). */
+  takeStepCues(): StepCue[] {
+    const out = this.stepCues;
+    this.stepCues = [];
+    return out;
+  }
+
+  /** Apunta las pisadas de `feet` de una unidad en (`x`, `z`) mirando a `heading`. */
+  private noteSteps(
+    step: StepResult,
+    x: number,
+    z: number,
+    heading: number,
+    radius: number,
+    floorAt: (x: number, z: number) => FloorKind,
+    audible: boolean,
+    loud: boolean,
+  ): void {
+    for (const foot of step.feet) {
+      const p = footPoint(x, z, heading, foot, radius * 0.45, radius * 0.3);
+      this.stepCues.push({ x: p.x, z: p.z, floor: floorAt(p.x, p.z), size: radius, audible, loud });
+    }
+  }
 
   /** Golpes de trabajo de los Imps en este fotograma (para chispas, polvo y sonido; los vacía). */
   takeWorkCues(): WorkCue[] {
@@ -750,6 +804,11 @@ export class EntitiesView {
   ): void {
     const { state } = sandbox;
     const alive = new Set<number>();
+    this.frameDt =
+      this.lastFrameAt === null ? 0 : Math.max(0, Math.min(0.1, timeSeconds - this.lastFrameAt));
+    this.lastFrameAt = timeSeconds;
+    const floorAt = this.floorLookup(sandbox, data);
+    const impSpeed = data.creatures.find((d) => d.id === 'imp')?.base.speed ?? 2.5;
     // Posición de cada cosa en la mano: cuelgan en fila junto al cursor, en el orden en que se recogieron.
     const handIndex = new Map<string, number>();
     const me = state.players.find((p) => p.id === localPlayer);
@@ -829,6 +888,7 @@ export class EntitiesView {
       const prev = sandbox.previous.get(imp.id) ?? imp;
       const a = sandbox.alpha;
       let impFall = { sx: 1, sy: 1 };
+      let impStep: StepResult | null = null;
       if (imp.held) {
         // En la mano: cuelga junto al cursor y se balancea. Solo los de la mano del jugador local: los que tiene otro
         // jugador en la suya no están en el mapa y no se dibujan (antes colgaban del cursor propio como si fueran tuyos).
@@ -851,15 +911,23 @@ export class EntitiesView {
         m.gold.setEnabled(imp.carry > 0 && inMyHand);
       } else {
         // Mira hacia donde camina y da saltitos al andar.
-        const moving = Math.hypot(imp.x - prev.x, imp.y - prev.y) > 1e-4;
         m.heading = turnToward(m.heading, imp.x - prev.x, imp.y - prev.y);
         m.body.rotation.y = m.heading;
-        const hop = moving ? 0.04 * S * Math.abs(Math.sin(timeSeconds * 14 + imp.id)) : 0;
-        m.body.position.set(
-          prev.x + (imp.x - prev.x) * a,
-          0.1 * S + IMP_HEIGHT / 2 + hop,
-          prev.y + (imp.y - prev.y) * a,
+        const px = prev.x + (imp.x - prev.x) * a;
+        const pz = prev.y + (imp.y - prev.y) * a;
+        // El paso avanza con lo que anda (no patina) y al girar en el sitio da pasitos.
+        impStep = this.walks.advance(
+          `i:${imp.id}`,
+          px,
+          pz,
+          m.heading,
+          radiansPerTile(IMP_STRIDE, impSpeed),
+          this.frameDt,
+          timeSeconds,
+          imp.id + Math.PI / 2,
         );
+        const hop = impStep.stepping ? 0.04 * S * Math.abs(Math.cos(impStep.phase)) : 0;
+        m.body.position.set(px, 0.1 * S + IMP_HEIGHT / 2 + hop, pz);
         this.setLifted(`i:${imp.id}`, m.body, false);
         impFall = this.fallFrom(`i:${imp.id}`, m.body, timeSeconds);
         m.gold.setEnabled(imp.carry > 0 && !hiddenByFog(imp.owner, imp.x, imp.y));
@@ -900,11 +968,29 @@ export class EntitiesView {
         impLimbs,
         {
           ...IMP_REST_POSE,
-          limbs: limbPose(timeSeconds, imp.id + Math.PI / 2, impLimbs, impMoving, 14),
+          limbs: limbPose(
+            timeSeconds,
+            imp.id + Math.PI / 2,
+            impLimbs,
+            impMoving || !!impStep?.stepping,
+            14,
+            impStep?.phase,
+          ),
         },
         timeSeconds,
       );
       applyLimbPose(m.rig, impPose.limbs);
+      if (impStep && m.body.isEnabled() && impLimbs !== 'held' && impLimbs !== 'work')
+        this.noteSteps(
+          impStep,
+          m.body.position.x,
+          m.body.position.z,
+          m.heading,
+          IMP_RADIUS,
+          floorAt,
+          imp.owner === localPlayer,
+          false,
+        );
       // Trabajando a golpes: de cara a lo que trabaja y, cada vez que el pico o el martillo baja, algo salta de ahí.
       const task = imp.goal === 'task' ? taskById.get(imp.taskId) : undefined;
       const workKind = task && impLimbs === 'work' ? workKindOf(task.kind) : null;
@@ -968,6 +1054,7 @@ export class EntitiesView {
         this.impPoses.forget(id);
         this.impSpins.delete(id);
         this.falls.delete(`i:${id}`);
+        this.walks.forget(`i:${id}`);
         this.lastHeld.delete(`i:${id}`);
         this.lifted.delete(`i:${id}`);
       }
@@ -1170,6 +1257,9 @@ export class EntitiesView {
     const { state } = sandbox;
     const rules = rulesOf(data);
     const alive = new Set<number>();
+    const floorAt = this.floorLookup(sandbox, data);
+    const speeds = new Map(data.creatures.map((d) => [d.id, d.base.speed]));
+    const speedOf = (type: string) => speeds.get(type) ?? 1.8;
     // Entrenando: en qué sala está cada una y las parejas del Foso de combate.
     const roomById = new Map(state.rooms.map((r) => [r.id, r]));
     const trainingIn = (c: Creature) =>
@@ -1194,6 +1284,7 @@ export class EntitiesView {
       const a = sandbox.alpha;
       const prev = sandbox.previousCreatures.get(c.id) ?? c;
       let creatureFall = { sx: 1, sy: 1 };
+      let step: StepResult | null = null;
       if (c.held) {
         // En la mano: cuelga junto al cursor y se balancea. Solo las de la mano del jugador local: las que tiene otro
         // jugador (un bot rival, por ejemplo) no están en el mapa y no se dibujan, ni junto al cursor propio.
@@ -1216,7 +1307,6 @@ export class EntitiesView {
       } else {
         m.body.setEnabled(true);
         // Mira hacia donde camina y se balancea un poco al andar.
-        const moving = Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4;
         m.heading = turnToward(m.heading, c.x - prev.x, c.y - prev.y);
         if (c.id === hiddenId && this.possessedFacing !== null) m.heading = this.possessedFacing;
         else if (creatureActivity(c, false) === 'fight') {
@@ -1225,12 +1315,22 @@ export class EntitiesView {
           if (e) m.heading = turnToward(m.heading, e.x - c.x, e.y - c.y);
         }
         m.body.rotation.y = m.heading;
-        const bob = moving ? 0.03 * S * Math.abs(Math.sin(timeSeconds * 10 + c.id)) : 0;
-        m.body.position.set(
-          prev.x + (c.x - prev.x) * a,
-          0.1 * S + m.height / 2 + bob,
-          prev.y + (c.y - prev.y) * a,
+        const px = prev.x + (c.x - prev.x) * a;
+        const pz = prev.y + (c.y - prev.y) * a;
+        // El paso avanza con lo que anda (no patina) y al girar en el sitio da pasitos (poseída, no: gira la cámara).
+        step = this.walks.advance(
+          `c:${c.id}`,
+          px,
+          pz,
+          c.id === hiddenId ? 0 : m.heading,
+          radiansPerTile(CREATURE_STRIDE, speedOf(c.type)),
+          this.frameDt,
+          timeSeconds,
+          c.id + Math.PI / 2,
         );
+        // El cuerpo sube cuando las piernas pasan juntas y baja al apoyar.
+        const bob = step.stepping ? 0.03 * S * Math.abs(Math.cos(step.phase)) : 0;
+        m.body.position.set(px, 0.1 * S + m.height / 2 + bob, pz);
         this.setLifted(`c:${c.id}`, m.body, false);
         creatureFall = this.fallFrom(`c:${c.id}`, m.body, timeSeconds);
       }
@@ -1281,7 +1381,15 @@ export class EntitiesView {
             : null);
       // Brazos, pies y cabeza según lo que hace (en el mismo paso que el bote al andar).
       const limbs: LimbActivity = c.held ? 'held' : downed ? 'downed' : activity;
-      const relaxed = () => limbPose(timeSeconds, c.id + Math.PI / 2, limbs, moving, 10);
+      const relaxed = () =>
+        limbPose(
+          timeSeconds,
+          c.id + Math.PI / 2,
+          limbs,
+          moving || !!step?.stepping,
+          CREATURE_STRIDE,
+          step?.phase,
+        );
       // Durmiendo en su cama de la Guarida: tumbada boca arriba encima, con la cabeza en la cabecera.
       const bed = activity === 'sleep' && !c.held && !downed ? this.bedUnder(c, state.width) : null;
       if (bed)
@@ -1325,6 +1433,18 @@ export class EntitiesView {
                   ? 'lie'
                   : limbs;
       const blended = this.poses.blend(c.id, poseKey, target, timeSeconds);
+      // Pisadas: solo cuando de verdad se ven los pies andar (ni peleando, ni comiendo, ni tumbada, ni derrotada).
+      if (step && !fightPose && !downed && !bed && m.body.isEnabled())
+        this.noteSteps(
+          step,
+          m.body.position.x,
+          m.body.position.z,
+          m.heading,
+          lookOf(c.type).radius,
+          floorAt,
+          c.owner === localPlayer || possessed,
+          possessed,
+        );
       // Golpe recibido: se encoge, se aparta de quien le pega y se cubre; se suma a lo que esté haciendo.
       const hit = !downed && !c.held && !possessed ? this.hits.get(c.id, timeSeconds) : null;
       const toFoe = hit?.from ? { x: hit.from.x - c.x, z: hit.from.y - c.y } : null;
@@ -1419,6 +1539,7 @@ export class EntitiesView {
         this.creatures.delete(id);
         this.anims.forget(id);
         this.falls.delete(`c:${id}`);
+        this.walks.forget(`c:${id}`);
         this.lastHeld.delete(`c:${id}`);
         this.lifted.delete(`c:${id}`);
         this.attacks.forget(id);
