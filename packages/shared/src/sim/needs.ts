@@ -96,7 +96,8 @@ export function tickNeeds(state: MatchState, rules: Rules, events: SimEvent[]): 
       c.wageSat = c.wageSat > 0 ? Math.max(0, c.wageSat - step) : Math.min(0, c.wageSat + step);
     }
     const lairSat = def.base.lairTiles === 0 || c.beds.length > 0 ? 1 : -1;
-    const foodSat = def.needs.eats ? 1 - (2 * c.hunger) / economy.hunger.max : 0;
+    // Comida: bien mientras no esté hambrienta; con el hambre al máximo (8 min sin comer) el ánimo baja.
+    const foodSat = def.needs.eats ? (c.hunger >= economy.hunger.max ? -1 : 1) : 0;
     const target = clamp(
       mood.baseline +
         mood.needs.wage.weight * c.wageSat +

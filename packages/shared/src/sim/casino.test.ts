@@ -244,11 +244,11 @@ describe('Casino: bono de experiencia en el entrenamiento', () => {
   });
 });
 
-describe('Portal cada 25 s y cobro cada 3 minutos (datos reales)', () => {
-  it('los datos dicen 25 s y 180 s', () => {
+describe('Portal cada 25 s y cobro cada 5 minutos (datos reales)', () => {
+  it('los datos dicen 25 s y 300 s', () => {
     const { data } = matchAtCorner0();
     expect(data.global.portal.attractIntervalSeconds).toBe(25);
-    expect(data.economy.paydayIntervalSeconds).toBe(180);
+    expect(data.economy.paydayIntervalSeconds).toBe(300);
   });
 
   it('mientras haya camas llega una criatura cada 25 s', () => {

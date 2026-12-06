@@ -293,11 +293,11 @@ describe('el Portal atrae criaturas', () => {
 });
 
 describe('necesidades', () => {
-  it('el hambre sube 0,3889 por segundo y el sueño 0,3333', () => {
+  it('el hambre sube 0,20833 por segundo y el sueño 0,3333', () => {
     const { state, data } = world();
     const c = addCreature(state, data, 'goblin');
     run(state, data, 100);
-    expect(c.hunger).toBeCloseTo(0.3889 * 9, 3); // el primer segundo cuenta al llegar al tick 10
+    expect(c.hunger).toBeCloseTo(0.20833 * 9, 3); // el primer segundo cuenta al llegar al tick 10
     expect(c.sleep).toBeCloseTo(0.3333 * 9, 3);
   });
 
@@ -350,7 +350,7 @@ describe('necesidades', () => {
 
   it('sin cama no puede dormir y su ánimo baja de banda', () => {
     const { state, data } = world(); // sin Guarida
-    const c = addCreature(state, data, 'goblin', { mood: 60, wageSat: 1 });
+    const c = addCreature(state, data, 'goblin', { mood: 60, wageSat: 0 });
     expect(c.beds).toHaveLength(0);
     run(state, data, 600);
     expect(c.mood).toBeLessThan(60);
@@ -370,12 +370,12 @@ describe('necesidades', () => {
 });
 
 describe('día de pago', () => {
-  it('cada 180 s la criatura cobra su sueldo de la Tesorería y queda satisfecha', () => {
+  it('cada 300 s la criatura cobra su sueldo de la Tesorería y queda satisfecha', () => {
     const { state, data } = world(['lair']);
     const c = addCreature(state, data, 'goblin');
     c.beds = [11 * 64 + 2];
     state.players[0]!.gold = 5000;
-    const events = run(state, data, 1900);
+    const events = run(state, data, 3100);
     const paid = eventsOf(events, 'paid');
     expect(eventsOf(events, 'payday')).toHaveLength(1);
     expect(paid).toEqual([{ type: 'paid', playerId: 1, creatureId: c.id, amount: 100, ok: true }]);
@@ -388,7 +388,7 @@ describe('día de pago', () => {
     const c = addCreature(state, data, 'goblin', { level: 3 });
     c.beds = [11 * 64 + 2];
     state.players[0]!.gold = 5000;
-    const events = run(state, data, 1900);
+    const events = run(state, data, 3100);
     expect(eventsOf(events, 'paid')[0]).toMatchObject({ amount: 170, ok: true });
   });
 
@@ -398,13 +398,13 @@ describe('día de pago', () => {
     c.beds = [11 * 64 + 2];
     c.wageSat = 0;
     state.players[0]!.gold = 0;
-    const events = run(state, data, 1900);
+    const events = run(state, data, 3100);
     expect(eventsOf(events, 'paid')).toEqual([
       { type: 'paid', playerId: 1, creatureId: c.id, amount: 0, ok: false },
     ]);
     expect(c.wageSat).toBeLessThan(-0.9);
     const moodAfterPayday = c.mood;
-    run(state, data, 1800 * 2);
+    run(state, data, 3000 * 2);
     expect(c.mood).toBeLessThan(moodAfterPayday + 1);
     expect(c.mood).toBeLessThan(50);
   });
@@ -465,7 +465,7 @@ describe('ánimo y abandono', () => {
     const c = addCreature(state, data, 'goblin', {
       mood: 12,
       wageSat: -1,
-      hunger: 50,
+      hunger: 100, // hambrienta: el ánimo no se recupera
       x: 3.5,
       y: 3.5,
     });

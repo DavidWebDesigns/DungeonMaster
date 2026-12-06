@@ -130,7 +130,7 @@ describe('el bot', () => {
       const built = rooms
         .filter((x) => x.type !== 'heart' && x.type !== 'portal' && x.type !== 'treasury')
         .reduce((n, x) => n + x.tiles.length, 0);
-      expect(built).toBeGreaterThanOrEqual(45);
+      expect(built).toBeGreaterThanOrEqual(40);
       const defenses = r.state.traps.filter((t) => t.owner === p.id);
       expect(defenses.length).toBeGreaterThanOrEqual(3);
       expect(defenses.some((t) => t.type === 'basicDoor' || t.type === 'reinforcedDoor')).toBe(

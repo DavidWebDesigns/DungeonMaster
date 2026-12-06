@@ -322,9 +322,9 @@ describe('buildHudModel', () => {
 
   it('cuenta la mano y los segundos que faltan para el día de pago', () => {
     const sb = fresh();
-    expect(buildHudModel(sb.state, data, 1, dig, []).payday).toBe(180);
+    expect(buildHudModel(sb.state, data, 1, dig, []).payday).toBe(300);
     sb.state.tick = 300;
-    expect(buildHudModel(sb.state, data, 1, dig, []).payday).toBe(150);
+    expect(buildHudModel(sb.state, data, 1, dig, []).payday).toBe(270);
     sb.state.players[0]!.hand = [
       { kind: 'creature', id: 1 },
       { kind: 'imp', id: 1 },
@@ -454,7 +454,7 @@ describe('Hud', () => {
     expect(out).toContain('Criaturas (1)');
     expect(out).toContain('Troll');
     expect(out).toContain('Descansando');
-    expect(out).toContain('Pago 180 s');
+    expect(out).toContain('Pago 300 s');
     expect(out).toContain('Mano 1/10');
   });
 

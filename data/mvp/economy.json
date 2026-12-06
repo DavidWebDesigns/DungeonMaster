@@ -1,11 +1,11 @@
 {
-  "paydayIntervalSeconds": 180,
+  "paydayIntervalSeconds": 300,
   "impCarryGold": 300,
   "miningGoldPerSecond": 100,
   "hunger": {
     "max": 100,
-    "risePerSecond": 0.3889,
-    "eatThreshold": 70,
+    "risePerSecond": 0.20833,
+    "eatThreshold": 50,
     "starvationHpFractionPerSecond": 0.01
   },
   "sleep": {
