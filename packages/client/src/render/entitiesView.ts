@@ -93,6 +93,7 @@ import {
   workStrikesBetween,
   type WorkCue,
 } from '../feel/impWork';
+import { withGesture } from '../feel/idleGestures';
 import { fullPose, PoseBlend } from '../feel/poseBlend';
 import {
   dummyWobble,
@@ -1152,6 +1153,8 @@ export class EntitiesView {
           Math.sin(lyingHeading(bed.head)),
           Math.cos(lyingHeading(bed.head)),
         );
+      // Quieta sin nada que hacer: cada pocos segundos, uno de sus gestos propios (feel/idleGestures.ts).
+      const idleHere = activity === 'idle' && !moving && !c.held && !downed && !possessed;
       const target =
         fightPose ??
         (downed
@@ -1162,7 +1165,14 @@ export class EntitiesView {
                 c.id * 1.3,
                 lyingLift(bed.top, lookOf(c.type).radius, 0.1 * S + m.height / 2, m.height),
               )
-            : fullPose(activityPose(timeSeconds, c.id * 1.3, activity), relaxed()));
+            : idleHere
+              ? withGesture(
+                  fullPose(activityPose(timeSeconds, c.id * 1.3, activity), relaxed()),
+                  c.type,
+                  c.id,
+                  timeSeconds,
+                )
+              : fullPose(activityPose(timeSeconds, c.id * 1.3, activity), relaxed()));
       // Al cambiar de actividad, la postura pasa de una a otra en un momento en vez de saltar (feel/poseBlend.ts).
       const poseKey = downed
         ? 'downed'
