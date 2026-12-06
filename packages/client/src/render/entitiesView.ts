@@ -16,6 +16,10 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { sleepZs, SLEEP_Z_COUNT, zGlyphPixels } from '../feel/sleepZs';
+import { buildPigletTemplates, WING_SHOULDER, wingFlap, type PigletTemplates } from './pigletModel';
+import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { Mesh as BabylonMesh } from '@babylonjs/core/Meshes/mesh';
 import {
   attackReach,
@@ -130,10 +134,24 @@ interface ImpMesh {
   gold: Mesh;
   /** Símbolo de enemigo (solo en los Imps rivales). */
   mark?: Mesh;
-  /** Burbuja de «no hago nada» sobre un Imp propio que holgazanea. */
-  bubble: Mesh;
+  /** «ZzZz…» sobre un Imp propio que holgazanea (letras que suben y se desvanecen). */
+  zs: Mesh[];
   /** Cabeza, brazos y pies. */
   rig: ModelRig;
+}
+
+/** Un cerdito alado: instancia del cuerpo y de cada ala. */
+interface PigletMesh {
+  body: InstancedMesh;
+  wingL: InstancedMesh;
+  wingR: InstancedMesh;
+}
+
+function disposePiglet(p: PigletMesh | undefined): void {
+  if (!p) return;
+  p.wingL.dispose();
+  p.wingR.dispose();
+  p.body.dispose();
 }
 
 interface CreatureMesh {
@@ -299,8 +317,33 @@ export class EntitiesView {
     m.stars.dispose();
   }
 
-  /** Quita un Imp con sus materiales (son suyos), salvo el del oro, que es compartido: ese se suelta antes. */
+  private zMat: StandardMaterial | null = null;
+
+  /** Material de las zetas de los holgazanes: una «Z» blanca con borde oscuro, la misma para todos. */
+  private sleepZMaterial(): StandardMaterial {
+    if (this.zMat) return this.zMat;
+    const tex = RawTexture.CreateRGBATexture(zGlyphPixels(64), 64, 64, this.scene, true, true);
+    tex.name = 'sleepZTex';
+    tex.hasAlpha = true;
+    const mat = new StandardMaterial('sleepZMat', this.scene);
+    // La letra da el color (emisivo, sin luces) y su canal alfa recorta el resto del cuadrado.
+    mat.emissiveTexture = tex;
+    mat.diffuseTexture = tex;
+    mat.useAlphaFromDiffuseTexture = true;
+    mat.diffuseColor = new Color3(0, 0, 0);
+    mat.specularColor = new Color3(0, 0, 0);
+    mat.disableLighting = true;
+    mat.backFaceCulling = false;
+    this.zMat = mat;
+    return mat;
+  }
+
+  /**
+   * Quita un Imp con sus materiales (son suyos), salvo los compartidos, que se sueltan antes: el del oro y el de las
+   * zetas.
+   */
   private disposeImp(m: ImpMesh): void {
+    for (const z of m.zs) z.dispose();
     m.gold.dispose();
     disposeModel(m.body);
     m.rig.skeleton.dispose();
@@ -406,20 +449,17 @@ export class EntitiesView {
         const mark = ownerMarkOf(imp.owner, localPlayer).show
           ? this.makeEnemyMark(`enemyMark${imp.id}i`, imp.owner, body, IMP_HEIGHT / 2 + 0.3 * S)
           : undefined;
-        const bubble = CreateSphere(
-          `impLoaf${imp.id}`,
-          { diameter: 0.16 * S, segments: 6 },
-          this.scene,
-        );
-        const bubbleMat = new StandardMaterial(`impLoafMat${imp.id}`, this.scene);
-        bubbleMat.disableLighting = true;
-        bubbleMat.emissiveColor = new Color3(0.9, 0.9, 1);
-        bubble.material = bubbleMat;
-        bubble.parent = body;
-        bubble.position.y = IMP_HEIGHT / 2 + 0.22 * S;
-        bubble.isPickable = false;
-        bubble.setEnabled(false);
-        m = { body, gold, mark, bubble, heading: 0, rig: rig as ModelRig };
+        const zs: Mesh[] = [];
+        for (let k = 0; k < SLEEP_Z_COUNT; k++) {
+          const z = CreatePlane(`impZ${imp.id}_${k}`, { size: 1 }, this.scene);
+          z.material = this.sleepZMaterial();
+          z.billboardMode = BabylonMesh.BILLBOARDMODE_ALL;
+          z.parent = body;
+          z.isPickable = false;
+          z.setEnabled(false);
+          zs.push(z);
+        }
+        m = { body, gold, mark, zs, heading: 0, rig: rig as ModelRig };
         this.imps.set(imp.id, m);
       }
       const prev = sandbox.previous.get(imp.id) ?? imp;
@@ -451,11 +491,17 @@ export class EntitiesView {
         m.gold.setEnabled(imp.carry > 0 && !hiddenByFog(imp.owner, imp.x, imp.y));
         m.body.setEnabled(!hiddenByFog(imp.owner, imp.x, imp.y));
       }
-      // Holgazanea (solo se sabe de los propios): se balancea y lleva una burbuja encima.
+      // Holgazanea (solo se sabe de los propios): se balancea y le salen zetas de la cabeza («ZzZz…»).
       const lazy = imp.owner === localPlayer && imp.loafUntil > state.tick && !imp.held;
-      m.bubble.setEnabled(lazy);
-      m.bubble.position.y =
-        IMP_HEIGHT / 2 + 0.22 * S + (lazy ? 0.04 * S * Math.sin(timeSeconds * 3) : 0);
+      const zs = lazy ? sleepZs(timeSeconds, imp.id * 0.37) : null;
+      m.zs.forEach((mesh, k) => {
+        const z = zs?.[k];
+        mesh.setEnabled(!!z && z.alpha > 0.01);
+        if (!z) return;
+        mesh.position.set(z.x * S, IMP_HEIGHT / 2 + 0.12 * S + z.y * S, 0);
+        mesh.scaling.setAll(z.size * S);
+        mesh.visibility = z.alpha;
+      });
       // Al andar se contonea e inclina; quieto, respira (holgazaneando, se balancea más).
       const impMoving = Math.hypot(imp.x - prev.x, imp.y - prev.y) > 1e-4 && !imp.held;
       const impGait = gaitPose(timeSeconds, imp.id * 1.7, impMoving, 2.4);
@@ -924,11 +970,13 @@ export class EntitiesView {
     }
   }
 
-  private readonly pigMeshes = new Map<number, Mesh[]>();
+  private readonly pigMeshes = new Map<number, PigletMesh[]>();
+  private pigTemplates: PigletTemplates | null = null;
 
   /**
-   * Cerditos de los Criaderos del jugador: unas bolitas rosas que se pasean por los tiles del Criadero (hasta 3 por tile
-   * a la vista; el HUD da la cuenta exacta). Solo se dibujan los propios: del rival no se sabe cuántos hay.
+   * Cerditos alados de los Criaderos del jugador: se pasean y revolotean por los tiles del Criadero (hasta 3 por tile a
+   * la vista; el HUD da la cuenta exacta). Solo se dibujan los propios: del rival no se sabe cuántos hay. Cada uno es
+   * una instancia del mismo modelo (`pigletModel.ts`), con las alas aparte para aletear.
    */
   private updatePiglets(state: MatchState, localPlayer: number, timeSeconds: number): void {
     const alive = new Set<number>();
@@ -940,27 +988,20 @@ export class EntitiesView {
       if (!pigs) this.pigMeshes.set(room.id, (pigs = []));
       while (pigs.length < shown) {
         const n = pigs.length;
-        const pig = CreateSphere(
-          `piglet${room.id}_${n}`,
-          { diameter: 0.3 * S, segments: 6 },
-          this.scene,
-        );
-        pig.material = material(this.scene, [0.98, 0.66, 0.74], 0.3);
-        pig.scaling.set(1.3, 0.95, 1);
-        pig.isPickable = false;
-        const snout = CreateCylinder(
-          `pigletSnout${room.id}_${n}`,
-          { diameter: 0.1 * S, height: 0.06 * S, tessellation: 8 },
-          this.scene,
-        );
-        snout.material = material(this.scene, [0.9, 0.45, 0.55]);
-        snout.parent = pig;
-        snout.rotation.z = Math.PI / 2;
-        snout.position.x = 0.15 * S;
-        snout.isPickable = false;
-        pigs.push(pig);
+        const t = (this.pigTemplates ??= buildPigletTemplates(this.scene));
+        const body = t.body.createInstance(`piglet${room.id}_${n}`);
+        body.scaling.setAll(S * 1.25);
+        body.isPickable = false;
+        const wings = [t.wingL, t.wingR].map((w, k) => {
+          const inst = w.createInstance(`pigletWing${room.id}_${n}_${k}`);
+          inst.parent = body;
+          inst.position.set(WING_SHOULDER.x, WING_SHOULDER.y, (k === 0 ? 1 : -1) * WING_SHOULDER.z);
+          inst.isPickable = false;
+          return inst;
+        });
+        pigs.push({ body, wingL: wings[0]!, wingR: wings[1]! });
       }
-      while (pigs.length > shown) pigs.pop()?.dispose(false, true);
+      while (pigs.length > shown) disposePiglet(pigs.pop());
       pigs.forEach((pig, n) => {
         const tile = room.tiles[n % room.tiles.length] as number;
         const slot = Math.floor(n / room.tiles.length); // 0, 1 o 2 cerditos en el mismo tile
@@ -973,13 +1014,22 @@ export class EntitiesView {
         const baseX = (tile % state.width) + 0.5 + corner[0];
         const baseZ = Math.floor(tile / state.width) + 0.5 + corner[1];
         const t = timeSeconds * 0.9 + n * 1.7;
-        pig.position.set(baseX + 0.07 * Math.sin(t), 0.3, baseZ + 0.07 * Math.cos(t * 1.3));
-        pig.rotation.y = -t;
+        // Da saltitos aleteando, como si casi echara a volar.
+        const hover = 0.06 * Math.max(0, Math.sin(timeSeconds * 1.3 + n * 2.1)) ** 2;
+        pig.body.position.set(
+          baseX + 0.07 * Math.sin(t),
+          0.1 * S + hover,
+          baseZ + 0.07 * Math.cos(t * 1.3),
+        );
+        pig.body.rotation.y = -t;
+        const flap = wingFlap(timeSeconds + n * 0.61);
+        pig.wingL.rotation.x = -flap;
+        pig.wingR.rotation.x = flap;
       });
     }
     for (const [id, pigs] of this.pigMeshes) {
       if (alive.has(id)) continue;
-      for (const pig of pigs) pig.dispose(false, true);
+      for (const pig of pigs) disposePiglet(pig);
       this.pigMeshes.delete(id);
     }
   }
