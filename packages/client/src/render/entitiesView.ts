@@ -54,6 +54,7 @@ import {
   attackSeconds,
   attackStyleOf,
   firstPersonKick,
+  impactSeconds,
   readyPose,
   type AttackPose,
   type AttackStyle,
@@ -93,6 +94,14 @@ import {
   type WorkCue,
 } from '../feel/impWork';
 import { fullPose, PoseBlend } from '../feel/poseBlend';
+import {
+  dummyWobble,
+  sparAge,
+  sparImpactBetween,
+  sparPairs,
+  tiltToward,
+  trainPunchesBetween,
+} from '../feel/training';
 import {
   BED_TOP,
   lyingHeading,
@@ -218,6 +227,10 @@ interface CreatureMesh {
   eat: ReturnType<typeof eatPoints>;
   /** «ZzZz…» al dormir en la cama (se crean la primera vez que duerme). */
   zs?: Mesh[];
+  /** Último instante dibujado entrenando (para contar golpes; null: no entrenaba). */
+  trainAt?: number | null;
+  /** Desplazamiento del dibujo para no quedar encima de un muñeco al entrenar (null: ninguno). */
+  standOff?: { x: number; z: number } | null;
   /** Último instante dibujado durmiendo en la cama, para contar los ronquidos (null: no dormía). */
   sleptAt?: number | null;
 }
@@ -282,6 +295,14 @@ function creatureActivity(c: Creature, moving: boolean): Activity {
     }
   return moving ? 'walk' : 'idle';
 }
+
+/** Piezas del kit de la Sala de entrenamiento que son muñecos (se mueven al golpearlos). */
+const DUMMY_PIECES: ReadonlySet<string> = new Set(['tile_a', 'tile_b']);
+/** Distancia (tiles) a la que una criatura que entrena golpea un muñeco y a la que pelea con su pareja del Foso. */
+const DUMMY_REACH = 1.6;
+const SPAR_REACH = 3;
+/** A qué distancia (tiles) del muñeco se dibuja una criatura que entrena encima de él. */
+const DUMMY_STAND = 0.55;
 
 /** Derrotada: aplastada en el suelo (las extremidades, despatarradas, las pone limbPose). */
 const DOWNED_POSE: Omit<AttackPose, 'limbs'> = {
@@ -422,6 +443,89 @@ export class EntitiesView {
     sack.isVisible = false;
     this.sack = sack;
     return sack;
+  }
+
+  /** Muñecos de la Sala de entrenamiento: su malla, su giro, dónde están y el último golpe (cuándo y desde dónde). */
+  private dummies: Array<{
+    mesh: Mesh;
+    yaw: number;
+    x: number;
+    z: number;
+    hitAt: number;
+    from: { x: number; y: number };
+  }> = [];
+
+  /**
+   * Postura al entrenar: en la Sala de entrenamiento, de cara al muñeco más cercano, al que cada puñetazo hace
+   * cabecear (la postura es la de siempre: null); en el Foso, de cara a su pareja y golpeándola por turnos, y la pareja
+   * encaja cada golpe. Null si no entrena, anda o no tiene con quién.
+   */
+  private trainingPose(
+    c: Creature,
+    m: CreatureMesh,
+    room: Room | undefined,
+    sparring: ReadonlyMap<number, number>,
+    creatureById: ReadonlyMap<number, Creature>,
+    moving: boolean,
+    timeSeconds: number,
+  ): AttackPose | null {
+    const last = m.trainAt ?? timeSeconds;
+    m.trainAt = room && !moving ? timeSeconds : null;
+    m.standOff = null;
+    if (!room || moving) return null;
+    if (room.type === 'trainingRoom') {
+      let best: (typeof this.dummies)[number] | null = null;
+      let bestD = DUMMY_REACH;
+      for (const d of this.dummies) {
+        const dist = Math.hypot(d.x - c.x, d.z - c.y);
+        if (dist < bestD) {
+          best = d;
+          bestD = dist;
+        }
+      }
+      if (!best) return null;
+      // Si está encima del muñeco (las criaturas paran en el centro del tile), se dibuja un paso apartada.
+      const dx = c.x - best.x;
+      const dz = c.y - best.z;
+      const len = Math.hypot(dx, dz);
+      if (len < DUMMY_STAND) {
+        const ux = len > 1e-3 ? dx / len : Math.sin(c.id * 2.4);
+        const uz = len > 1e-3 ? dz / len : Math.cos(c.id * 2.4);
+        m.standOff = { x: best.x + ux * DUMMY_STAND - c.x, z: best.z + uz * DUMMY_STAND - c.y };
+      }
+      const ox = c.x + (m.standOff?.x ?? 0);
+      const oz = c.y + (m.standOff?.z ?? 0);
+      m.heading = turnToward(m.heading, best.x - ox, best.z - oz);
+      if (trainPunchesBetween(last, timeSeconds, c.id + Math.PI / 2) > 0) {
+        best.hitAt = timeSeconds;
+        best.from = { x: ox, y: oz };
+      }
+      return null;
+    }
+    if (room.type !== 'combatPit') return null;
+    const partner = creatureById.get(sparring.get(c.id) ?? -1);
+    if (!partner || Math.hypot(partner.x - c.x, partner.y - c.y) > SPAR_REACH) return null;
+    m.heading = turnToward(m.heading, partner.x - c.x, partner.y - c.y);
+    if (sparImpactBetween(last, timeSeconds, c.id, partner.id, impactSeconds(m.style)))
+      this.hits.hit(partner.id, timeSeconds, { x: c.x, y: c.y });
+    const age = sparAge(timeSeconds, c.id, partner.id);
+    return age < attackSeconds(m.style)
+      ? attackPose(m.style, age)
+      : readyPose(m.style, timeSeconds, c.id * 1.3);
+  }
+
+  /** Los muñecos cabecean tras cada golpe (se inclinan alejándose de quien les pegó y vuelven oscilando). */
+  private swayDummies(timeSeconds: number): void {
+    for (const d of this.dummies) {
+      const tilt = tiltToward(
+        dummyWobble(timeSeconds - d.hitAt),
+        d.yaw,
+        d.x - d.from.x,
+        d.z - d.from.y,
+      );
+      d.mesh.rotation.x = tilt.x;
+      d.mesh.rotation.z = tilt.z;
+    }
   }
 
   /** Camas de las Guaridas por tile (centro, cabecera y altura), según los muebles dibujados. */
@@ -942,6 +1046,20 @@ export class EntitiesView {
     const { state } = sandbox;
     const rules = rulesOf(data);
     const alive = new Set<number>();
+    // Entrenando: en qué sala está cada una y las parejas del Foso de combate.
+    const roomById = new Map(state.rooms.map((r) => [r.id, r]));
+    const trainingIn = (c: Creature) =>
+      c.goal === 'training' && c.mode === 'acting' && !c.held && c.downedUntil <= 0
+        ? roomById.get(c.targetRoom)
+        : undefined;
+    const pitIds = new Map<number, number[]>();
+    for (const c of state.creatures) {
+      const r = trainingIn(c);
+      if (r?.type === 'combatPit') pitIds.set(r.id, [...(pitIds.get(r.id) ?? []), c.id]);
+    }
+    const sparring = new Map<number, number>();
+    for (const ids of pitIds.values()) for (const [a, b] of sparPairs(ids)) sparring.set(a, b);
+    const creatureById = new Map(state.creatures.map((c) => [c.id, c]));
     for (const c of state.creatures) {
       alive.add(c.id);
       let m = this.creatures.get(c.id);
@@ -1005,8 +1123,19 @@ export class EntitiesView {
         !!swing && swing.age < attackSeconds(m.style) && !c.held && !downed && !eating;
       const guarding =
         !c.held && !downed && !moving && !eating && (activity === 'fight' || possessed);
+      // Entrenando: contra el muñeco más cercano (lo golpea) o, en el Foso, contra su pareja, por turnos.
+      const spar = this.trainingPose(
+        c,
+        m,
+        trainingIn(c),
+        sparring,
+        creatureById,
+        moving,
+        timeSeconds,
+      );
       const fightPose =
         eating?.pose ??
+        spar ??
         (striking && swing
           ? attackPose(m.style, swing.age, m.style === 'claw' && swing.left)
           : guarding
@@ -1037,15 +1166,17 @@ export class EntitiesView {
       // Al cambiar de actividad, la postura pasa de una a otra en un momento en vez de saltar (feel/poseBlend.ts).
       const poseKey = downed
         ? 'downed'
-        : eating
-          ? 'eat'
-          : striking
-            ? 'strike'
-            : guarding
-              ? 'guard'
-              : bed
-                ? 'lie'
-                : limbs;
+        : spar
+          ? 'spar'
+          : eating
+            ? 'eat'
+            : striking
+              ? 'strike'
+              : guarding
+                ? 'guard'
+                : bed
+                  ? 'lie'
+                  : limbs;
       const blended = this.poses.blend(c.id, poseKey, target, timeSeconds);
       // Golpe recibido: se encoge, se aparta de quien le pega y se cubre; se suma a lo que esté haciendo.
       const hit = !downed && !c.held && !possessed ? this.hits.get(c.id, timeSeconds) : null;
@@ -1069,6 +1200,10 @@ export class EntitiesView {
       const lunge = possessed ? 0 : pose.lunge * m.height;
       m.body.position.x += Math.sin(m.heading) * lunge;
       m.body.position.z += Math.cos(m.heading) * lunge;
+      if (m.standOff) {
+        m.body.position.x += m.standOff.x;
+        m.body.position.z += m.standOff.z;
+      }
       if (react) {
         // Retrocede alejándose del atacante (sin saber de dónde vino, hacia atrás).
         const len = toFoe ? Math.hypot(toFoe.x, toFoe.z) : 0;
@@ -1126,6 +1261,7 @@ export class EntitiesView {
       m.moodMat.emissiveColor.set(...cloud.color);
       m.mood.scaling.set(cloud.scale.x, cloud.scale.y, cloud.scale.x);
     }
+    this.swayDummies(timeSeconds);
     for (const [id, m] of this.creatures) {
       if (!alive.has(id)) {
         this.creatures.delete(id);
@@ -1683,6 +1819,8 @@ export class EntitiesView {
     this.propSignature = signature;
     for (const p of this.props) p.dispose();
     this.props = [];
+    for (const d of this.dummies) d.mesh.dispose();
+    this.dummies = [];
     this.bedSpots.clear();
     for (const r of this.modelRoots) r.dispose(false, false);
     this.modelRoots = [];
@@ -2390,8 +2528,22 @@ export class EntitiesView {
     }));
     if (kit.center)
       placements.push({ piece: 'center', matrix: at(cx, cz, 0, false), tile: room.tiles[0] ?? 0 });
-    const built = this.roomModels.buildKit(modelId, placements, `kit${room.id}`);
+    const built = this.roomModels.buildKit(
+      modelId,
+      placements,
+      `kit${room.id}`,
+      room.type === 'trainingRoom' ? DUMMY_PIECES : undefined,
+    );
     this.props.push(...built.still);
+    for (const d of built.swaying)
+      this.dummies.push({
+        mesh: d.mesh,
+        yaw: d.yaw,
+        x: d.mesh.position.x,
+        z: d.mesh.position.z,
+        hitAt: -Infinity,
+        from: { x: 0, y: 0 },
+      });
     for (const a of built.animated) {
       if (a.kind === 'flame') this.flickering.push(a.mesh);
       else if (a.kind === 'pulse') this.pulsing.push(a.mesh);

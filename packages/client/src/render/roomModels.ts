@@ -77,6 +77,11 @@ export interface RoomModelInstance {
 export interface KitRoomMeshes {
   still: Mesh[];
   animated: Array<{ mesh: Mesh; kind: AnimatedKind; tile: number }>;
+  /**
+   * Piezas enteras que se mueven solas (los muñecos de entrenamiento): una malla por pieza con los colores de sus
+   * materiales en los vértices, el origen en su base y su giro en y (`yaw`).
+   */
+  swaying: Array<{ mesh: Mesh; tile: number; yaw: number }>;
 }
 
 /** Triángulos de un material: posiciones, normales e índices. */
@@ -308,12 +313,26 @@ export class RoomModels {
     modelId: string,
     placements: ReadonlyArray<{ piece: string; matrix: Matrix; tile: number }>,
     name: string,
+    /** Piezas que van aparte para poder moverse (ver `KitRoomMeshes.swaying`). */
+    swaying: ReadonlySet<string> = new Set(),
   ): KitRoomMeshes {
     const buckets = new Map<Material, PieceGeometry[]>();
-    const out: KitRoomMeshes = { still: [], animated: [] };
+    const out: KitRoomMeshes = { still: [], animated: [], swaying: [] };
     for (const p of placements) {
       const t = this.template(modelId, p.piece);
       if (!t) continue;
+      if (swaying.has(p.piece) && t.still.length > 0) {
+        const mesh = this.swayMesh(`${name}_sway${out.swaying.length}`, t.still);
+        const scaling = new Vector3();
+        const rotation = new Quaternion();
+        const position = new Vector3();
+        p.matrix.decompose(scaling, rotation, position);
+        mesh.position.copyFrom(position);
+        mesh.scaling.copyFrom(scaling);
+        mesh.rotation = rotation.toEulerAngles();
+        out.swaying.push({ mesh, tile: p.tile, yaw: mesh.rotation.y });
+        continue;
+      }
       for (const g of t.still) {
         const list = buckets.get(g.material) ?? [];
         list.push(transformed(g, p.matrix));
@@ -335,6 +354,29 @@ export class RoomModels {
     for (const [material, list] of buckets)
       out.still.push(toMesh(`${name}_m${k++}`, merged(material, list), this.scene));
     return out;
+  }
+
+  private swayMat: StandardMaterial | null = null;
+
+  /** Una pieza entera en una sola malla: el color de cada material pasa a sus vértices (una llamada de dibujo). */
+  private swayMesh(name: string, parts: readonly PieceGeometry[]): Mesh {
+    const all = merged(parts[0]!.material, parts);
+    const colors = new Float32Array((all.positions.length / 3) * 4);
+    let v = 0;
+    for (const g of parts) {
+      const m = g.material as StandardMaterial;
+      const c = m.diffuseColor ?? new Color3(1, 1, 1);
+      for (let i = 0; i < g.positions.length / 3; i++, v++) colors.set([c.r, c.g, c.b, 1], v * 4);
+    }
+    const mesh = toMesh(name, all, this.scene);
+    mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+    if (!this.swayMat) {
+      this.swayMat = new StandardMaterial('kitSwayMat', this.scene);
+      this.swayMat.diffuseColor = new Color3(1, 1, 1);
+      this.swayMat.specularColor = new Color3(0, 0, 0);
+    }
+    mesh.material = this.swayMat;
+    return mesh;
   }
 
   dispose(): void {
