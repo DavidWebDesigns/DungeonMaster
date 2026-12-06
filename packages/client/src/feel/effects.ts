@@ -34,7 +34,9 @@ export type SoundName =
   | 'chomp'
   | 'gulp'
   | 'burp'
-  | 'snore';
+  | 'snore'
+  | 'pick'
+  | 'hammer';
 
 export type Effect =
   | {

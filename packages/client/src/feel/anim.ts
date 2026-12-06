@@ -306,6 +306,12 @@ export function activityPose(t: number, phase: number, activity: Activity): Acti
   return pose;
 }
 
+/**
+ * Ritmo del golpe de trabajo del Imp (radianes por segundo): el pico baja de lleno cuando `t·ritmo + fase` pasa por
+ * π/2 (ver `limbPose`, caso `work`, y `feel/impWork.ts`).
+ */
+export const WORK_STROKE_SPEED = 7.5;
+
 /** Giro (radianes en x, y, z, como `rotation` de Babylon) de cada articulación del esqueleto de `models.ts`. */
 export type Turn = [number, number, number];
 export interface LimbPose {
@@ -416,7 +422,7 @@ export function limbPose(
       break;
     }
     case 'work': {
-      const k = t * 7.5 + phase;
+      const k = t * WORK_STROKE_SPEED + phase;
       const s = Math.max(0, Math.sin(k));
       p.armR = [-2.0 + 1.8 * s * s * s, 0, 0.1];
       p.armL = [-0.9, 0, -0.2];

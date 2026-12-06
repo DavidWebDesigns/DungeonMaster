@@ -86,6 +86,15 @@ export const SOUND_RECIPES: Readonly<Record<SoundName, readonly Layer[]>> = {
     { kind: 'tone', freq: [110, 80], wave: 'sawtooth', dur: 0.32, gain: 0.12 },
     { kind: 'noise', dur: 0.25, gain: 0.08, lowpass: 400 },
   ],
+  // Golpes de trabajo de los Imps: el pico contra la roca (agudo, metálico) y el martillo (sordo).
+  pick: [
+    { kind: 'tone', freq: [2400, 1700], wave: 'triangle', dur: 0.05, gain: 0.05 },
+    { kind: 'noise', dur: 0.05, gain: 0.08, lowpass: 3500 },
+  ],
+  hammer: [
+    { kind: 'tone', freq: [160, 90], wave: 'triangle', dur: 0.08, gain: 0.1 },
+    { kind: 'noise', dur: 0.08, gain: 0.07, lowpass: 900 },
+  ],
   // Ronquido de una criatura dormida: aire que entra rasposo (sube) y sale (baja), grave y bajito.
   snore: [
     { kind: 'noise', dur: 0.55, gain: 0.07, lowpass: 320 },

@@ -84,6 +84,14 @@ import {
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { creatureParts, eatPoints, impParts, rigOf, trapModelOf, type ModelPart } from './models';
 import { addHitReact, HitBoard, hitReactPose, relativeHitAngle } from '../feel/hitReact';
+import {
+  sackScale,
+  sackSwing,
+  workHitPoint,
+  workKindOf,
+  workStrikesBetween,
+  type WorkCue,
+} from '../feel/impWork';
 import { fullPose, PoseBlend } from '../feel/poseBlend';
 import {
   BED_TOP,
@@ -94,7 +102,7 @@ import {
   snoresBetween,
   type BedSpot,
 } from '../feel/sleepPose';
-import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
+import { applyLimbPose, buildModelMesh, disposeModel, paint, type ModelRig } from './modelMesh';
 import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
 import type { CreatureLook } from './creatureStyle';
 
@@ -155,7 +163,10 @@ interface ImpMesh {
   body: Mesh;
   /** Hacia dónde mira (ángulo en y), suavizado. */
   heading: number;
-  gold: Mesh;
+  /** Saco de oro sobre la cabeza (instancia de `sackTemplate`), que se balancea y crece con lo que lleva. */
+  gold: AbstractMesh;
+  /** Último instante dibujado trabajando a golpes, para contar los golpes (null: no trabajaba). */
+  workAt?: number | null;
   /** Símbolo de enemigo (solo en los Imps rivales). */
   mark?: Mesh;
   /** «ZzZz…» sobre un Imp propio que holgazanea (letras que suben y se desvanecen). */
@@ -365,6 +376,54 @@ export class EntitiesView {
     m.stars.dispose();
   }
 
+  private workCues: WorkCue[] = [];
+
+  /** Golpes de trabajo de los Imps en este fotograma (para chispas, polvo y sonido; los vacía). */
+  takeWorkCues(): WorkCue[] {
+    const out = this.workCues;
+    this.workCues = [];
+    return out;
+  }
+
+  private sack: Mesh | null = null;
+
+  /**
+   * Saco de oro de los Imps (oculto; cada Imp lleva una instancia): saco de arpillera con el cuello atado y monedas
+   * asomando, con el origen en su base para que se balancee colgando de las manos.
+   */
+  private sackTemplate(): Mesh {
+    if (this.sack) return this.sack;
+    const sackBody = CreateSphere('sackBody', { diameter: 1, segments: 6 }, this.scene);
+    sackBody.scaling.set(0.255 * S, 0.225 * S, 0.255 * S);
+    sackBody.position.y = 0.1125 * S;
+    paint(sackBody, [0.5, 0.36, 0.2]);
+    const neck = CreateCylinder(
+      'sackNeck',
+      { diameterTop: 0.135 * S, diameterBottom: 0.09 * S, height: 0.075 * S, tessellation: 8 },
+      this.scene,
+    );
+    neck.position.y = 0.24 * S;
+    paint(neck, [0.36, 0.25, 0.13]);
+    const coins = CreateCylinder(
+      'sackCoins',
+      { diameter: 0.12 * S, height: 0.03 * S, tessellation: 8 },
+      this.scene,
+    );
+    coins.position.y = 0.285 * S;
+    paint(coins, [0.95, 0.78, 0.2]);
+    const sack = BabylonMesh.MergeMeshes([sackBody, neck, coins], true) as Mesh;
+    sack.name = 'impSack';
+    const mat = new StandardMaterial('impSackMat', this.scene);
+    mat.diffuseColor = new Color3(1, 1, 1);
+    mat.specularColor = new Color3(0.15, 0.13, 0.08);
+    mat.emissiveColor = RIM;
+    sack.material = mat;
+    sack.isPickable = false;
+    sack.isVisible = false;
+    this.sack = sack;
+    return sack;
+  }
+
   /** Camas de las Guaridas por tile (centro, cabecera y altura), según los muebles dibujados. */
   private bedSpots = new Map<number, BedSpot>();
   private snoreCues: { x: number; y: number; z: number }[] = [];
@@ -504,6 +563,7 @@ export class EntitiesView {
       visible !== null &&
       owner !== localPlayer &&
       visible[Math.floor(y) * state.width + Math.floor(x)] !== 1;
+    const taskById = new Map(state.tasks.map((t) => [t.id, t]));
     for (const imp of state.imps) {
       alive.add(imp.id);
       let m = this.imps.get(imp.id);
@@ -551,10 +611,9 @@ export class EntitiesView {
         shadow.rotation.x = Math.PI / 2;
         shadow.position.y = -IMP_HEIGHT / 2 - 0.07 * S;
         shadow.isPickable = false;
-        const gold = CreateBox(`impGold${imp.id}`, { size: 0.12 * S }, this.scene);
-        gold.material = this.goldMat;
+        const gold = this.sackTemplate().createInstance(`impSack${imp.id}`);
         gold.parent = body;
-        gold.position.y = IMP_HEIGHT / 2 + 0.08 * S;
+        gold.position.y = IMP_HEIGHT / 2 + 0.02 * S;
         gold.isPickable = false;
         const mark = ownerMarkOf(imp.owner, localPlayer).show
           ? this.makeEnemyMark(`enemyMark${imp.id}i`, imp.owner, body, IMP_HEIGHT / 2 + 0.3 * S)
@@ -641,6 +700,32 @@ export class EntitiesView {
         timeSeconds,
       );
       applyLimbPose(m.rig, impPose.limbs);
+      // Trabajando a golpes: de cara a lo que trabaja y, cada vez que el pico o el martillo baja, algo salta de ahí.
+      const task = imp.goal === 'task' ? taskById.get(imp.taskId) : undefined;
+      const workKind = task && impLimbs === 'work' ? workKindOf(task.kind) : null;
+      if (task && workKind) {
+        const tx = (task.tile % state.width) + 0.5;
+        const tz = Math.floor(task.tile / state.width) + 0.5;
+        m.heading = turnToward(m.heading, tx - imp.x, tz - imp.y);
+        m.body.rotation.y = m.heading;
+      }
+      if (task && workKind && m.body.isEnabled()) {
+        const last = m.workAt ?? timeSeconds;
+        if (workStrikesBetween(last, timeSeconds, imp.id + Math.PI / 2) > 0)
+          this.workCues.push({
+            kind: workKind,
+            ...workHitPoint(task.kind, imp.x, imp.y, task.tile, state.width),
+            color: playerColor(imp.owner),
+            audible: imp.owner === localPlayer,
+          });
+        m.workAt = timeSeconds;
+      } else m.workAt = null;
+      // El saco de oro se balancea a cada paso y crece con lo que lleva.
+      if (imp.carry > 0) {
+        const swing = sackSwing(timeSeconds, imp.id, impMoving, 14);
+        m.gold.rotation.set(swing.x, 0, swing.z);
+        m.gold.scaling.setAll(sackScale(imp.carry, data.economy.impCarryGold));
+      }
       // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más). Cargado, algo achaparrado.
       const impHovered = hoverUnit?.kind === 'imp' && hoverUnit.id === imp.id && !imp.held;
       const impScale = impHovered ? 1.7 : 1;

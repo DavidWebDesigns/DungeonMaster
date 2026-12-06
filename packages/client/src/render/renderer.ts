@@ -98,6 +98,11 @@ export class Renderer {
     return this.entities.takeEatCues();
   }
 
+  /** Golpes de trabajo de los Imps (ver feel/impWork.ts). */
+  takeWorkCues() {
+    return this.entities.takeWorkCues();
+  }
+
   /** Ronquidos de las criaturas propias dormidas en su cama (ver entitiesView.sleepEffects). */
   takeSnoreCues() {
     return this.entities.takeSnoreCues();
