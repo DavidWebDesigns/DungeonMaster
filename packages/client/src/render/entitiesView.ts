@@ -83,6 +83,7 @@ import {
 } from './creatureStyle';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { creatureParts, eatPoints, impParts, rigOf, trapModelOf, type ModelPart } from './models';
+import { addHitReact, HitBoard, hitReactPose, relativeHitAngle } from '../feel/hitReact';
 import { fullPose, PoseBlend } from '../feel/poseBlend';
 import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
 import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
@@ -868,7 +869,14 @@ export class EntitiesView {
             : guarding
               ? 'guard'
               : limbs;
-      const pose = this.poses.blend(c.id, poseKey, target, timeSeconds);
+      const blended = this.poses.blend(c.id, poseKey, target, timeSeconds);
+      // Golpe recibido: se encoge, se aparta de quien le pega y se cubre; se suma a lo que esté haciendo.
+      const hit = !downed && !c.held && !possessed ? this.hits.get(c.id, timeSeconds) : null;
+      const toFoe = hit?.from ? { x: hit.from.x - c.x, z: hit.from.y - c.y } : null;
+      const react = hit
+        ? hitReactPose(hit.age, toFoe ? relativeHitAngle(m.heading, toFoe.x, toFoe.z) : 0)
+        : null;
+      const pose = react ? addHitReact(blended, react) : blended;
       m.body.scaling.set(
         base * anim.sx * pose.sx,
         base * anim.sy * pose.sy,
@@ -884,6 +892,14 @@ export class EntitiesView {
       const lunge = possessed ? 0 : pose.lunge * m.height;
       m.body.position.x += Math.sin(m.heading) * lunge;
       m.body.position.z += Math.cos(m.heading) * lunge;
+      if (react) {
+        // Retrocede alejándose del atacante (sin saber de dónde vino, hacia atrás).
+        const len = toFoe ? Math.hypot(toFoe.x, toFoe.z) : 0;
+        const ux = len > 1e-6 && toFoe ? toFoe.x / len : Math.sin(m.heading);
+        const uz = len > 1e-6 && toFoe ? toFoe.z / len : Math.cos(m.heading);
+        m.body.position.x -= ux * react.push * m.height;
+        m.body.position.z -= uz * react.push * m.height;
+      }
       applyLimbPose(m.rig, pose.limbs, possessed);
       this.placeFood(c.id, m, eating, meal, eatAge ?? 0, eatSeconds, timeSeconds);
       m.ring.setEnabled(!possessed);
@@ -938,6 +954,7 @@ export class EntitiesView {
         this.attacks.forget(id);
         this.eats.forget(id);
         this.poses.forget(id);
+        this.hits.forget(id);
         this.dropFood(id);
         if (this.anims.takeKilled(id) && m.body.isEnabled()) {
           // Murió a la vista: cae y se desvanece (los modelos que solo salen de la vista desaparecen sin más).
@@ -952,6 +969,8 @@ export class EntitiesView {
   }
 
   readonly eats = new EatClock();
+  /** Golpes recibidos, para la reacción (feel/hitReact.ts). */
+  readonly hits = new HitBoard();
   /** Mezcla de posturas al cambiar de actividad: criaturas e Imps por separado (sus ids pueden coincidir). */
   private readonly poses = new PoseBlend();
   private readonly impPoses = new PoseBlend();

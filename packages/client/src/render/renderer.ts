@@ -98,6 +98,11 @@ export class Renderer {
     return this.entities.takeEatCues();
   }
 
+  /** Golpe recibido por la criatura `id`: se aparta de `from` (ver feel/hitReact.ts). */
+  hitReact(id: number, from: { x: number; y: number } | null, now: number): void {
+    this.entities.hits.hit(id, now, from);
+  }
+
   get anims() {
     return this.entities.anims;
   }

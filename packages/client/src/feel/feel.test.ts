@@ -571,6 +571,41 @@ describe('destello al recibir un golpe', () => {
     );
     expect(fx).toContainEqual({ type: 'creatureAnim', creatureId: c.id, anim: 'hit' });
   });
+
+  it('y reacciona apartándose del atacante más cercano (sin atacante cerca, sin dirección)', () => {
+    const sb = new Sandbox(data, 1);
+    const rules = rulesOf(data);
+    const c = newCreature(sb.state, rules, 1, 'goblin', 9 * 64 + 9);
+    const near = newCreature(sb.state, rules, 2, 'troll', 9 * 64 + 9);
+    near.x = c.x + 1;
+    near.y = c.y;
+    const far = newCreature(sb.state, rules, 2, 'troll', 9 * 64 + 9);
+    far.x = c.x + 3;
+    sb.state.creatures.push(c, near, far);
+    const hit = {
+      type: 'hit' as const,
+      attackerOwner: 2,
+      targetOwner: 1,
+      targetKind: 'creature' as const,
+      damage: 10,
+      x: c.x,
+      y: c.y,
+    };
+    const fx = deriveEffects(takeSnapshot(sb.state), sb.state, data, [hit], LOCAL_PLAYER);
+    expect(fx).toContainEqual({
+      type: 'hitReact',
+      creatureId: c.id,
+      from: { x: near.x, y: near.y },
+    });
+    const alone = deriveEffects(
+      takeSnapshot(sb.state),
+      sb.state,
+      data,
+      [{ ...hit, attackerOwner: 3 }],
+      LOCAL_PLAYER,
+    );
+    expect(alone).toContainEqual({ type: 'hitReact', creatureId: c.id, from: null });
+  });
 });
 
 describe('motas de polvo', () => {

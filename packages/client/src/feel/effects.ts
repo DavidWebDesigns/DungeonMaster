@@ -52,6 +52,8 @@ export type Effect =
   | { type: 'heartAlert'; strength: number }
   /** Aplastar, soltar o destellar a una criatura. */
   | { type: 'creatureAnim'; creatureId: number; anim: CreatureAnimKind }
+  /** Golpe recibido: la criatura reacciona apartándose de `from` (dónde se cree que está el atacante; null, de frente). */
+  | { type: 'hitReact'; creatureId: number; from: { x: number; y: number } | null }
   /** La criatura murió (para que su modelo caiga y se desvanezca en vez de desaparecer). */
   | { type: 'creatureKilled'; creatureId: number }
   /** Texto que sube sobre un punto del mapa (en tiles). */
@@ -179,7 +181,14 @@ export function deriveEffects(
           const d = Math.hypot(c.x - e.x, c.y - e.y);
           if (d < 0.75 && (!best || d < best.d)) best = { id: c.id, d };
         }
-        if (best) out.push({ type: 'creatureAnim', creatureId: best.id, anim: 'hit' });
+        if (best) {
+          out.push({ type: 'creatureAnim', creatureId: best.id, anim: 'hit' });
+          out.push({
+            type: 'hitReact',
+            creatureId: best.id,
+            from: likelyAttacker(state, e.attackerOwner, e.x, e.y),
+          });
+        }
       }
       continue;
     }
@@ -603,4 +612,27 @@ export function deriveEffects(
     }
   }
   return out;
+}
+
+/** Alcance máximo (tiles) para buscar quién dio un golpe: cubre a los que atacan de lejos (arqueros, conjuros). */
+const ATTACKER_SEARCH_TILES = 6;
+
+/**
+ * Dónde está, seguramente, quien dio el golpe en (`x`, `y`): la unidad (criatura o Imp) más cercana del dueño del golpe.
+ * La simulación no lo guarda en el evento; null si no hay ninguna cerca (una trampa, por ejemplo).
+ */
+export function likelyAttacker(
+  state: MatchState,
+  owner: number,
+  x: number,
+  y: number,
+): { x: number; y: number } | null {
+  let best: { x: number; y: number; d: number } | null = null;
+  for (const u of [...state.creatures, ...state.imps]) {
+    if (u.owner !== owner) continue;
+    const d = Math.hypot(u.x - x, u.y - y);
+    if (d > 1e-3 && d <= ATTACKER_SEARCH_TILES && (!best || d < best.d))
+      best = { x: u.x, y: u.y, d };
+  }
+  return best ? { x: best.x, y: best.y } : null;
 }

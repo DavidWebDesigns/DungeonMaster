@@ -534,6 +534,8 @@ export class Game {
         else if (e.type === 'heartAlert') this.screenFx = heartHit(this.screenFx, e.strength);
         else if (e.type === 'creatureAnim')
           this.renderer.anims.trigger(e.creatureId, e.anim, this.nowSeconds);
+        else if (e.type === 'hitReact')
+          this.renderer.hitReact(e.creatureId, e.from, this.nowSeconds);
         else if (e.type === 'creatureKilled') this.renderer.anims.markKilled(e.creatureId);
         else if (e.type === 'boulder')
           this.renderer.boulders.add({
