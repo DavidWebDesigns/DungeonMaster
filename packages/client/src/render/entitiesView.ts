@@ -55,6 +55,7 @@ import {
   attackStyleOf,
   firstPersonKick,
   readyPose,
+  type AttackPose,
   type AttackStyle,
 } from '../feel/attackAnim';
 import {
@@ -82,6 +83,7 @@ import {
 } from './creatureStyle';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { creatureParts, eatPoints, impParts, rigOf, trapModelOf, type ModelPart } from './models';
+import { fullPose, PoseBlend } from '../feel/poseBlend';
 import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
 import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
 import type { CreatureLook } from './creatureStyle';
@@ -255,6 +257,19 @@ function creatureActivity(c: Creature, moving: boolean): Activity {
     }
   return moving ? 'walk' : 'idle';
 }
+
+/** Derrotada: aplastada en el suelo (las extremidades, despatarradas, las pone limbPose). */
+const DOWNED_POSE: Omit<AttackPose, 'limbs'> = {
+  lean: 0,
+  roll: 0,
+  yaw: 0,
+  sx: 1.5,
+  sy: 0.35,
+  lift: 0,
+  lunge: 0,
+};
+/** De los Imps solo se mezclan las extremidades: el cuerpo lo mueven su paso y su trabajo. */
+const IMP_REST_POSE: Omit<AttackPose, 'limbs'> = { ...DOWNED_POSE, sx: 1, sy: 1 };
 
 export class EntitiesView {
   /** Criaturas seleccionadas en grupo (brillan y llevan la barra con marco, como la de la ficha). */
@@ -539,7 +554,16 @@ export class EntitiesView {
             : impMoving
               ? 'walk'
               : 'idle';
-      applyLimbPose(m.rig, limbPose(timeSeconds, imp.id + Math.PI / 2, impLimbs, impMoving, 14));
+      const impPose = this.impPoses.blend(
+        imp.id,
+        impLimbs,
+        {
+          ...IMP_REST_POSE,
+          limbs: limbPose(timeSeconds, imp.id + Math.PI / 2, impLimbs, impMoving, 14),
+        },
+        timeSeconds,
+      );
+      applyLimbPose(m.rig, impPose.limbs);
       // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más). Cargado, algo achaparrado.
       const impHovered = hoverUnit?.kind === 'imp' && hoverUnit.id === imp.id && !imp.held;
       const impScale = impHovered ? 1.7 : 1;
@@ -555,6 +579,7 @@ export class EntitiesView {
       if (!alive.has(id)) {
         this.disposeImp(m);
         this.imps.delete(id);
+        this.impPoses.forget(id);
       }
     }
 
@@ -799,12 +824,6 @@ export class EntitiesView {
       const base = hovered ? 1.3 : 1;
       // Derrotada y aturdida: aplastada en el suelo, con estrellitas encima y sin barras.
       const downed = c.downedUntil > 0 && !c.held;
-      if (downed) {
-        m.body.scaling.set(1.5, 0.35, 1.5);
-        m.body.position.y = 0.1 * S + (m.height * 0.35) / 2;
-        m.body.rotation.z = 0;
-        m.body.rotation.x = 0;
-      }
       // Comiendo en el Criadero: la escena de comer manda en todo el cuerpo (ni guardia ni golpes).
       const meal: Meal | null =
         c.goal === 'piglet' ? 'piglet' : c.goal === 'hatchery' ? 'food' : null;
@@ -831,31 +850,41 @@ export class EntitiesView {
           : guarding
             ? readyPose(m.style, timeSeconds, c.id * 1.3)
             : null);
-      if (!downed) {
-        const pose = fightPose ?? activityPose(timeSeconds, c.id * 1.3, activity);
-        m.body.scaling.set(
-          base * anim.sx * pose.sx,
-          base * anim.sy * pose.sy,
-          base * anim.sx * pose.sx,
-        );
-        m.body.rotation.z = pose.roll;
-        m.body.rotation.x = pose.lean;
-        // Mirar alrededor lo hace la cabeza (limbPose), no todo el cuerpo; al golpear, el cuerpo se tuerce.
-        m.body.rotation.y = m.heading + (fightPose?.yaw ?? 0);
-        // Más baja si se encoge (dormida) para no flotar, y más alta si salta.
-        m.body.position.y += m.height * ((pose.sy - 1) / 2 + pose.lift);
-        // Al golpear se lanza un poco hacia delante (no en primera persona: ahí lo hace la cámara).
-        const lunge = possessed ? 0 : (fightPose?.lunge ?? 0) * m.height;
-        m.body.position.x += Math.sin(m.heading) * lunge;
-        m.body.position.z += Math.cos(m.heading) * lunge;
-      }
       // Brazos, pies y cabeza según lo que hace (en el mismo paso que el bote al andar).
       const limbs: LimbActivity = c.held ? 'held' : downed ? 'downed' : activity;
-      applyLimbPose(
-        m.rig,
-        fightPose?.limbs ?? limbPose(timeSeconds, c.id + Math.PI / 2, limbs, moving, 10),
-        possessed,
+      const relaxed = () => limbPose(timeSeconds, c.id + Math.PI / 2, limbs, moving, 10);
+      const target =
+        fightPose ??
+        (downed
+          ? { ...DOWNED_POSE, limbs: relaxed() }
+          : fullPose(activityPose(timeSeconds, c.id * 1.3, activity), relaxed()));
+      // Al cambiar de actividad, la postura pasa de una a otra en un momento en vez de saltar (feel/poseBlend.ts).
+      const poseKey = downed
+        ? 'downed'
+        : eating
+          ? 'eat'
+          : striking
+            ? 'strike'
+            : guarding
+              ? 'guard'
+              : limbs;
+      const pose = this.poses.blend(c.id, poseKey, target, timeSeconds);
+      m.body.scaling.set(
+        base * anim.sx * pose.sx,
+        base * anim.sy * pose.sy,
+        base * anim.sx * pose.sx,
       );
+      m.body.rotation.z = pose.roll;
+      m.body.rotation.x = pose.lean;
+      // Mirar alrededor lo hace la cabeza (limbPose), no todo el cuerpo; al golpear, el cuerpo se tuerce.
+      m.body.rotation.y = m.heading + pose.yaw;
+      // Más baja si se encoge (dormida o derrotada) para no flotar, y más alta si salta.
+      m.body.position.y += m.height * ((pose.sy - 1) / 2 + pose.lift);
+      // Al golpear se lanza un poco hacia delante (no en primera persona: ahí lo hace la cámara).
+      const lunge = possessed ? 0 : pose.lunge * m.height;
+      m.body.position.x += Math.sin(m.heading) * lunge;
+      m.body.position.z += Math.cos(m.heading) * lunge;
+      applyLimbPose(m.rig, pose.limbs, possessed);
       this.placeFood(c.id, m, eating, meal, eatAge ?? 0, eatSeconds, timeSeconds);
       m.ring.setEnabled(!possessed);
       // El disco sigue plano en el suelo aunque el cuerpo se incline o se ladee al golpear.
@@ -908,6 +937,7 @@ export class EntitiesView {
         this.anims.forget(id);
         this.attacks.forget(id);
         this.eats.forget(id);
+        this.poses.forget(id);
         this.dropFood(id);
         if (this.anims.takeKilled(id) && m.body.isEnabled()) {
           // Murió a la vista: cae y se desvanece (los modelos que solo salen de la vista desaparecen sin más).
@@ -922,6 +952,9 @@ export class EntitiesView {
   }
 
   readonly eats = new EatClock();
+  /** Mezcla de posturas al cambiar de actividad: criaturas e Imps por separado (sus ids pueden coincidir). */
+  private readonly poses = new PoseBlend();
+  private readonly impPoses = new PoseBlend();
   /** Lo que se está comiendo cada criatura (un cerdito, con alas o sin ellas). */
   private readonly foods = new Map<number, { mesh: PigletMesh; meal: Meal }>();
   /** Hasta dónde se ha mirado ya la comida de cada criatura (para no repetir mordiscos). */
