@@ -30,7 +30,7 @@ import skeletonUrl from '../../../../assets/models/creatures/creature_skeleton.g
 import witchUrl from '../../../../assets/models/creatures/creature_witch.glb?url';
 import impUrl from '../../../../assets/models/creatures/creature_imp.glb?url';
 import { BONES, type BoneName, type Rig } from './models';
-import type { RGB } from './palette';
+import { skinTint, type RGB } from './palette';
 import { ensureGltfLoaders } from './roomModels';
 
 type V3 = [number, number, number];
@@ -95,7 +95,7 @@ export interface RawCreatureModel {
   boneIndices: ArrayLike<number>;
   boneWeights: ArrayLike<number>;
   boneNames: readonly string[];
-  /** 1 en los vértices del color del jugador. */
+  /** 1 en los vértices del color del jugador (`_Owner`) y 2 en la piel teñida de ese color (`_Skin`). */
   owner: Uint8Array;
   pivots: Readonly<Record<string, V3>>;
 }
@@ -190,50 +190,118 @@ export function toGameSpace(
   };
 }
 
-/** Lee la malla con piel, sus huesos, las caras del dueño y los puntos de giro de un .glb cargado. */
+/** Una pieza de malla de un .glb (el cargador hace una malla por material). */
+export interface ModelPrimitive {
+  positions: ArrayLike<number>;
+  normals: ArrayLike<number> | null;
+  uvs: ArrayLike<number> | null;
+  indices: ArrayLike<number>;
+  boneIndices: ArrayLike<number>;
+  boneWeights: ArrayLike<number>;
+  material: string;
+  /** Marca de cada vértice, si la pieza mezcla materiales en submallas (si no, sale de `material`). */
+  owner?: Uint8Array;
+}
+
+/** Qué es cada material: 1 las piezas del dueño (`_Owner`), 2 la piel teñida (`_Skin`), 0 lo demás. */
+export function ownerKindOf(material: string): number {
+  return material.endsWith('_Owner') ? 1 : material.endsWith('_Skin') ? 2 : 0;
+}
+
+/**
+ * Junta en una sola malla las piezas de un modelo (una por material, con el mismo esqueleto): sin esto solo se leía la
+ * primera y las piezas del color del jugador o la piel teñida no llegaban a dibujarse.
+ */
+export function mergePrimitives(
+  parts: readonly ModelPrimitive[],
+): Omit<RawCreatureModel, 'boneNames' | 'pivots'> {
+  const total = parts.reduce((n, p) => n + p.positions.length / 3, 0);
+  const indexCount = parts.reduce((n, p) => n + p.indices.length, 0);
+  const positions = new Float32Array(total * 3);
+  const normals = new Float32Array(total * 3);
+  const uvs = new Float32Array(total * 2);
+  const boneIndices = new Float32Array(total * 4);
+  const boneWeights = new Float32Array(total * 4);
+  const indices = new Uint32Array(indexCount);
+  const owner = new Uint8Array(total);
+  let v = 0;
+  let k = 0;
+  for (const p of parts) {
+    const n = p.positions.length / 3;
+    positions.set(p.positions, v * 3);
+    if (p.normals) normals.set(p.normals, v * 3);
+    if (p.uvs) uvs.set(p.uvs, v * 2);
+    boneIndices.set(p.boneIndices, v * 4);
+    boneWeights.set(p.boneWeights, v * 4);
+    if (p.owner) owner.set(p.owner, v);
+    else owner.fill(ownerKindOf(p.material), v, v + n);
+    for (let i = 0; i < p.indices.length; i++) indices[k + i] = (p.indices[i] as number) + v;
+    v += n;
+    k += p.indices.length;
+  }
+  return { positions, normals, uvs, indices, boneIndices, boneWeights, owner };
+}
+
+/** Lee la malla con piel (todas sus piezas), sus huesos, las caras del dueño y los puntos de giro de un .glb cargado. */
 function readContainer(
   c: AssetContainer,
 ): { raw: RawCreatureModel; texture: BaseTexture | null } | null {
-  const mesh = c.meshes.find(
+  const skinned = c.meshes.filter(
     (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0 && !!m.skeleton,
   );
-  if (!mesh?.skeleton) return null;
-  const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
-  const indices = mesh.getIndices();
-  const boneIndices = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind);
-  const boneWeights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
-  if (!positions || !indices || !boneIndices || !boneWeights) return null;
-  const n = positions.length / 3;
-  const owner = new Uint8Array(n);
-  const materialOf = (k: number): Material | null =>
-    mesh.material instanceof MultiMaterial
-      ? (mesh.material.subMaterials[k] ?? null)
-      : mesh.material;
-  for (const sm of mesh.subMeshes) {
-    if (!(materialOf(sm.materialIndex)?.name.endsWith('_Owner') ?? false)) continue;
-    for (let k = sm.indexStart; k < sm.indexStart + sm.indexCount; k++)
-      owner[indices[k] as number] = 1;
+  const first = skinned[0];
+  if (!first?.skeleton) return null;
+  const parts: ModelPrimitive[] = [];
+  let texture: BaseTexture | null = null;
+  for (const mesh of skinned) {
+    if (mesh.skeleton !== first.skeleton) continue;
+    const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
+    const indices = mesh.getIndices();
+    const boneIndices = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind);
+    const boneWeights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
+    if (!positions || !indices || !boneIndices || !boneWeights) continue;
+    // Con varios materiales en una misma malla, cada submalla es una pieza.
+    const materialOf = (k: number): Material | null =>
+      mesh.material instanceof MultiMaterial
+        ? (mesh.material.subMaterials[k] ?? null)
+        : mesh.material;
+    const kinds = new Map<number, string>();
+    for (const sm of mesh.subMeshes)
+      kinds.set(sm.materialIndex, materialOf(sm.materialIndex)?.name ?? '');
+    const multi = mesh.subMeshes.length > 1 && new Set(kinds.values()).size > 1;
+    texture ??= ((materialOf(0) as PBRMaterial | null)?.albedoTexture ??
+      null) as BaseTexture | null;
+    const common = {
+      positions,
+      normals: mesh.getVerticesData(VertexBuffer.NormalKind),
+      uvs: mesh.getVerticesData(VertexBuffer.UVKind),
+      boneIndices,
+      boneWeights,
+    };
+    if (!multi) {
+      parts.push({ ...common, indices, material: materialOf(0)?.name ?? '' });
+      continue;
+    }
+    // Varios materiales en submallas: la marca de cada vértice sale de sus triángulos.
+    const marks = new Uint8Array(positions.length / 3);
+    for (const sm of mesh.subMeshes) {
+      const kind = ownerKindOf(materialOf(sm.materialIndex)?.name ?? '');
+      for (let k = sm.indexStart; k < sm.indexStart + sm.indexCount; k++)
+        if (kind) marks[indices[k] as number] = kind;
+    }
+    parts.push({ ...common, indices, material: '', owner: marks });
   }
+  if (parts.length === 0) return null;
+  const merged = mergePrimitives(parts);
   const pivots: Record<string, V3> = {};
   for (const t of c.transformNodes) {
     if (!t.name.startsWith('pivot_')) continue;
     const p = t.position;
     pivots[t.name.slice('pivot_'.length)] = [p.x, p.y, p.z];
   }
-  const firstMat = materialOf(0) as PBRMaterial | null;
   return {
-    raw: {
-      positions,
-      normals: mesh.getVerticesData(VertexBuffer.NormalKind) ?? [],
-      uvs: mesh.getVerticesData(VertexBuffer.UVKind) ?? new Float32Array(n * 2),
-      indices,
-      boneIndices,
-      boneWeights,
-      boneNames: mesh.skeleton.bones.map((b) => b.name),
-      owner,
-      pivots,
-    },
-    texture: firstMat?.albedoTexture ?? c.textures[0] ?? null,
+    raw: { ...merged, boneNames: first.skeleton.bones.map((b) => b.name), pivots },
+    texture: texture ?? c.textures[0] ?? null,
   };
 }
 
@@ -241,6 +309,20 @@ interface LoadedModel {
   raw: RawCreatureModel;
   texture: BaseTexture | null;
   container: AssetContainer;
+}
+
+/**
+ * Colores por vértice que tiñen la textura: blanco (sin cambio), el color del jugador en las piezas del dueño y, en la
+ * piel teñida (el Imp), ese color algo aclarado para que la piel conserve sus luces y sombras.
+ */
+export function ownerVertexColors(owner: Uint8Array, ownerColor: RGB): Float32Array {
+  const skin = skinTint(ownerColor);
+  const colors = new Float32Array(owner.length * 4);
+  for (let i = 0; i < owner.length; i++) {
+    const c = owner[i] === 1 ? ownerColor : owner[i] === 2 ? skin : null;
+    colors.set(c ? [c[0], c[1], c[2], 1] : [1, 1, 1, 1], i * 4);
+  }
+  return colors;
 }
 
 export class CreatureModels {
@@ -291,14 +373,7 @@ export class CreatureModels {
     vd.indices = g.indices;
     vd.matricesIndices = g.boneIndices;
     vd.matricesWeights = g.boneWeights;
-    const n = g.positions.length / 3;
-    const colors = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++)
-      colors.set(
-        g.owner[i] ? [ownerColor[0], ownerColor[1], ownerColor[2], 1] : [1, 1, 1, 1],
-        i * 4,
-      );
-    vd.colors = colors;
+    vd.colors = ownerVertexColors(g.owner, ownerColor);
     vd.applyToMesh(mesh);
     return { mesh, rig: g.rig, texture: m.texture };
   }

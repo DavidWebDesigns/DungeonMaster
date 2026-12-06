@@ -55,92 +55,115 @@ function put(out: Uint8Array, i: number, r: number, g: number, b: number, a = 1)
   out[i * 4 + 3] = Math.round(clamp01(a) * 255);
 }
 
-/** Filas de ladrillos por tile y ladrillos por fila (aparejo a soga: cada fila impar desplazada medio ladrillo). */
-export const BRICK_ROWS = 4;
-export const BRICKS_PER_ROW = 2;
+/** Baldosas por lado de tile: una cuadrícula de 2 × 2 baldosas cuadradas de concreto en cada tile. */
+export const SLABS_PER_SIDE = 2;
 
-/** Dónde cae un píxel en el aparejo: fila, ladrillo y distancia (en píxeles) al borde de su ladrillo. */
-function brickAt(x: number, y: number, size: number) {
-  const rowH = size / BRICK_ROWS;
-  const brickW = size / BRICKS_PER_ROW;
-  const row = Math.min(BRICK_ROWS - 1, Math.floor(y / rowH));
-  const offset = row % 2 === 1 ? brickW / 2 : 0;
-  const bx = (x + offset) % size;
-  const col = Math.floor(bx / brickW);
-  const lx = bx - col * brickW;
-  const ly = y - row * rowH;
-  return { row, col, lx, ly, rowH, brickW };
+/** Dónde cae un píxel en la cuadrícula: baldosa (columna, fila) y posición dentro de ella, en píxeles. */
+function slabAt(x: number, y: number, size: number) {
+  const side = size / SLABS_PER_SIDE;
+  const col = Math.min(SLABS_PER_SIDE - 1, Math.floor(x / side));
+  const row = Math.min(SLABS_PER_SIDE - 1, Math.floor(y / side));
+  return { col, row, lx: x - col * side, ly: y - row * side, side };
+}
+
+/** Ancho (en píxeles) de media junta: cada baldosa pone la mitad, así el borde del tile también es junta. */
+function grout(size: number): number {
+  return Math.max(2, Math.round(size / 48));
 }
 
 /**
- * Ladrillos (fila, ladrillo) que llevan el color del dueño: uno que otro, enteros (ninguno partido por el borde del
- * tile) y en diagonal, para que de un tile al siguiente no formen líneas.
+ * ¿Lleva esta baldosa el color del dueño? Las de la diagonal (arriba a la izquierda y abajo a la derecha): de un tile al
+ * siguiente forman un damero continuo, sin costuras, con la mitad del suelo del color del jugador.
  */
-const OWNER_BRICKS: ReadonlyArray<readonly [number, number]> = [
-  [0, 1],
-  [2, 0],
-];
+export function isOwnerSlab(col: number, row: number): boolean {
+  return (col + row) % 2 === 0;
+}
 
-/** ¿Es este píxel parte de uno de los ladrillos del color del dueño? */
+/** ¿Es este píxel la cara de una baldosa del color del dueño (no la junta)? */
 export function isOwnerBrick(x: number, y: number, size = TEXTURE_SIZE): boolean {
-  const b = brickAt(x, y, size);
-  // Solo la cara del ladrillo: el mortero alrededor sigue siendo gris.
-  const mortar = Math.max(2, Math.round(size / 48));
-  const edge = Math.min(b.lx, b.brickW - b.lx, b.ly, b.rowH - b.ly);
-  return edge >= mortar && OWNER_BRICKS.some(([row, col]) => b.row === row && b.col === col);
+  const b = slabAt(x, y, size);
+  const g = grout(size);
+  const edge = Math.min(b.lx, b.side - 1 - b.lx, b.ly, b.side - 1 - b.ly);
+  return edge >= g && isOwnerSlab(b.col, b.row);
 }
 
 /**
- * Losas de piedra en aparejo a soga: cada losa con su tono, bisel claro arriba y oscuro abajo, juntas de mortero
- * y algo de grano. Gris claro (media ~0,8) para que el color del tile mande.
+ * Baldosas de concreto en cuadrícula: cada una con su tono, árido fino (puntitos claros y oscuros), poros, manchas de
+ * desgaste, alguna grieta fina y esquinas algo mordidas; bisel claro arriba y oscuro abajo y juntas oscuras. Gris claro
+ * (media ~0,75) para que el color del tile mande. Se repite sin costuras: los bordes del tile son junta.
  */
 export function stoneBrickPixels(size = TEXTURE_SIZE): Uint8Array {
   const out = new Uint8Array(size * size * 4);
-  const mortar = Math.max(2, Math.round(size / 48));
+  const g = grout(size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const { row, col, lx, ly, rowH, brickW } = brickAt(x, y, size);
-      // Distancia al borde de la losa, en píxeles.
-      const edge = Math.min(lx, brickW - lx, ly, rowH - ly);
-      const grain = fbm(x, y, size, 8, 3);
+      const { col, row, lx, ly, side } = slabAt(x, y, size);
       const i = y * size + x;
-      if (edge < mortar) {
-        const m = 0.3 + grain * 0.12;
-        put(out, i, m, m, m * 0.97);
+      const grain = fbm(x, y, size, 16, 3);
+      // Esquinas mordidas: la junta se ensancha un poco cerca de cada esquina, distinta en cada una.
+      const cx = Math.min(lx, side - 1 - lx);
+      const cy = Math.min(ly, side - 1 - ly);
+      const nearCorner = Math.max(0, 1 - Math.hypot(cx, cy) / (side * 0.12));
+      const chip =
+        nearCorner *
+        (1 + hash(col * 2 + (lx < side / 2 ? 0 : 1), row * 2 + (ly < side / 2 ? 0 : 1), 9) * 2);
+      const edge = Math.min(lx, side - 1 - lx, ly, side - 1 - ly);
+      if (edge < g + chip) {
+        const m = 0.28 + grain * 0.1;
+        put(out, i, m, m * 0.99, m * 0.97);
         continue;
       }
-      // Tono propio de cada losa (la misma en cada tile: el aparejo cuadra con el vecino).
-      const tone = 0.74 + hash(col, row, 11) * 0.2;
+      const tone = 0.74 + hash(col, row, 11) * 0.1;
       // Bisel: luz por arriba a la izquierda, sombra abajo a la derecha.
-      const bevel = mortar * 2.2;
+      const bevel = g * 2.5;
+      const top = ly - g;
+      const left = lx - g;
+      const bottom = side - 1 - ly - g;
+      const right = side - 1 - lx - g;
       let shade = 0;
-      if (ly - mortar < bevel) shade += 0.1 * (1 - (ly - mortar) / bevel);
-      if (lx - mortar < bevel) shade += 0.05 * (1 - (lx - mortar) / bevel);
-      if (rowH - ly - mortar < bevel) shade -= 0.14 * (1 - (rowH - ly - mortar) / bevel);
-      if (brickW - lx - mortar < bevel) shade -= 0.07 * (1 - (brickW - lx - mortar) / bevel);
-      // Desgaste: manchas suaves y alguna picadura.
-      const wear = (fbm(x, y, size, 4, 7) - 0.5) * 0.16;
-      const pit = hash(x, y, 5) > 0.985 ? -0.12 : 0;
-      const v = tone + shade + wear + (grain - 0.5) * 0.1 + pit;
-      put(out, i, v, v * 0.99, v * 0.96);
+      if (top < bevel) shade += 0.09 * (1 - top / bevel);
+      if (left < bevel) shade += 0.05 * (1 - left / bevel);
+      if (bottom < bevel) shade -= 0.13 * (1 - bottom / bevel);
+      if (right < bevel) shade -= 0.07 * (1 - right / bevel);
+      // Manchas de desgaste amplias y suaves.
+      const stain = (fbm(x, y, size, 3, 7) - 0.5) * 0.14;
+      // Árido: puntitos claros y oscuros, y algún poro.
+      const h = hash(x, y, 5);
+      const speck = h > 0.94 ? 0.07 : h < 0.05 ? -0.07 : 0;
+      const pore = hash(x, y, 23) > 0.992 ? -0.18 : 0;
+      // Grieta fina en algunas baldosas: una línea quebrada de lado a lado.
+      let crack = 0;
+      if (hash(col, row, 31) > 0.45) {
+        const t = lx / side;
+        const path =
+          side * (0.3 + 0.4 * hash(col, row, 37)) +
+          (valueNoise(t * 6, row + col * 3, 64, 41) - 0.5) * side * 0.35;
+        const d = Math.abs(ly - path);
+        if (d < 0.8 && t > 0.15 && t < 0.85) crack = -0.16 * (1 - d / 0.8);
+      }
+      const v = tone + shade + stain + (grain - 0.5) * 0.08 + speck + pore + crack;
+      put(out, i, v, v * 0.985, v * 0.96);
     }
   }
   return out;
 }
 
+/** Opacidad del color del dueño sobre sus baldosas: deja ver el concreto debajo (teñido, no pintado). */
+export const OWNER_SLAB_ALPHA = 0.6;
+
 /**
- * Ladrillos del dueño sobre el suelo reclamado: uno que otro ladrillo, con el mismo relieve que las losas (algo más
- * claro) y opaco; el resto, transparente. El color del jugador lo pone cada tile.
+ * Baldosas del dueño sobre el suelo reclamado: las de la diagonal, con el mismo relieve que el concreto (algo más
+ * claras) y a medio cubrir; el resto, transparente. El color del jugador lo pone cada tile.
  */
 export function claimMarkPixels(size = TEXTURE_SIZE): Uint8Array {
-  const bricks = stoneBrickPixels(size);
+  const slabs = stoneBrickPixels(size);
   const out = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const i = y * size + x;
       if (!isOwnerBrick(x, y, size)) continue;
-      const v = Math.min(1, ((bricks[i * 4] as number) / 255) * 1.12);
-      put(out, i, v, v, v, 1);
+      const v = Math.min(1, ((slabs[i * 4] as number) / 255) * 1.12);
+      put(out, i, v, v, v, OWNER_SLAB_ALPHA);
     }
   }
   return out;

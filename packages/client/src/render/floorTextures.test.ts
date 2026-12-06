@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BRICK_ROWS,
+  OWNER_SLAB_ALPHA,
+  SLABS_PER_SIDE,
   claimMarkPixels,
   dirtPixels,
   earthPixels,
@@ -59,43 +60,42 @@ describe('texturas del terreno', () => {
     }
   });
 
-  it('las losas tienen juntas de mortero oscuras entre filas', () => {
+  it('las baldosas de concreto tienen juntas oscuras en cuadrícula, también en el borde del tile', () => {
     const px = textures.losas;
-    const rowH = S / BRICK_ROWS;
-    // En la junta entre la primera y la segunda fila, todo es más oscuro que en mitad de la losa.
+    const side = S / SLABS_PER_SIDE;
     let joint = 0;
     let face = 0;
-    for (let x = 0; x < S; x++) {
-      joint += red(px, x, Math.floor(rowH));
-      face += red(px, x, Math.floor(rowH / 2));
+    let border = 0;
+    for (let k = 0; k < S; k++) {
+      joint += red(px, k, side) + red(px, side, k);
+      face += red(px, k, side / 2) + red(px, side / 2, k);
+      border += red(px, k, 0) + red(px, 0, k);
     }
-    expect(joint / S).toBeLessThan((face / S) * 0.6);
+    expect(joint).toBeLessThan(face * 0.7);
+    expect(border).toBeLessThan(face * 0.7);
   });
 
-  it('los ladrillos del dueño son uno que otro, enteros, opacos y con relieve; el resto, transparente', () => {
+  it('las baldosas del dueño forman un damero: la diagonal, enteras, a medio cubrir y con relieve', () => {
     const px = claimMarkPixels();
-    const rowH = S / BRICK_ROWS;
-    const half = S / 2;
-    // Fila 0, segundo ladrillo; fila 2, primero (lejos del mortero).
-    expect(alpha(px, half + 20, Math.floor(rowH / 2))).toBe(255);
-    expect(alpha(px, 20, Math.floor(rowH * 2.5))).toBe(255);
-    // Los demás ladrillos, nada.
-    expect(alpha(px, 20, Math.floor(rowH / 2))).toBe(0);
-    expect(alpha(px, half, Math.floor(rowH * 1.5))).toBe(0);
-    expect(alpha(px, half, Math.floor(rowH * 3.5))).toBe(0);
-    // Solo 2 de los 8 ladrillos del tile: menos de un tercio del tile lleva color.
+    const side = S / SLABS_PER_SIDE;
+    const mid = Math.floor(side / 2);
+    const tinted = Math.round(OWNER_SLAB_ALPHA * 255);
+    expect(alpha(px, mid, mid)).toBe(tinted);
+    expect(alpha(px, side + mid, side + mid)).toBe(tinted);
+    expect(alpha(px, side + mid, mid)).toBe(0);
+    expect(alpha(px, mid, side + mid)).toBe(0);
+    // Damero sin costuras: la baldosa de color de la esquina casa en diagonal con la del tile vecino.
+    expect(isOwnerBrick(mid, mid)).toBe(isOwnerBrick(side + mid, side + mid));
     let opaque = 0;
-    for (let i = 3; i < px.length; i += 4) if (px[i] === 255) opaque++;
-    expect(opaque / (S * S)).toBeLessThan(1 / 3);
-    expect(opaque / (S * S)).toBeGreaterThan(0.15);
-    // El borde del tile es mortero gris (no hay medios ladrillos de color).
+    for (let i = 3; i < px.length; i += 4) if (px[i]! > 0) opaque++;
+    expect(opaque / (S * S)).toBeGreaterThan(0.3);
+    expect(opaque / (S * S)).toBeLessThan(0.5);
     for (let k = 0; k < S; k++) {
       expect(isOwnerBrick(0, k)).toBe(false);
       expect(isOwnerBrick(S - 1, k)).toBe(false);
     }
-    // Con relieve: no todos los píxeles opacos son iguales.
     const values = new Set<number>();
-    for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 255) values.add(px[i] as number);
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3]! > 0) values.add(px[i] as number);
     expect(values.size).toBeGreaterThan(10);
   });
 

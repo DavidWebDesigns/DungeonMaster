@@ -14,6 +14,14 @@ export function playerColor(id: number): RGB {
   return PLAYER_COLORS[(Math.max(1, id) - 1) % PLAYER_COLORS.length] as RGB;
 }
 
+/**
+ * Piel teñida del color del jugador (los Imps): el color del jugador con algo de blanco, para que sobre la piel clara
+ * del modelo se lea el tono (rojo, azul, verde u oro) sin quedar demasiado oscuro en la penumbra.
+ */
+export function skinTint(c: RGB): RGB {
+  return [c[0] * 0.8 + 0.2, c[1] * 0.8 + 0.2, c[2] * 0.8 + 0.2];
+}
+
 /** Color de cada tipo de sala. */
 export const ROOM_COLORS: Readonly<Record<string, RGB>> = {
   heart: [0.55, 0.12, 0.14],

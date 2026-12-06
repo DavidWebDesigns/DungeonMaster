@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { toGameSpace, type RawCreatureModel } from './creatureModels';
+import {
+  mergePrimitives,
+  ownerKindOf,
+  ownerVertexColors,
+  toGameSpace,
+  type RawCreatureModel,
+} from './creatureModels';
+import { PLAYER_COLORS, skinTint } from './palette';
 import { BONES } from './models';
 
 /** Un triángulo de pie (pies en y=0, 0,5 de alto) con el brazo derecho del archivo en -x. */
@@ -63,5 +70,56 @@ describe('toGameSpace', () => {
   it('un hueso sin punto de giro en el archivo gira en el centro', () => {
     const g = toGameSpace(raw(0.1), 1, 0.5);
     expect(g.rig.pivots.legL).toEqual([0, 0, 0]);
+  });
+});
+
+describe('color del jugador en el modelo', () => {
+  it('blanco en lo normal, el color del jugador en lo del dueño y la piel teñida en la piel', () => {
+    const red = PLAYER_COLORS[0]!;
+    const c = ownerVertexColors(new Uint8Array([0, 1, 2]), red);
+    expect(Array.from(c.slice(0, 4))).toEqual([1, 1, 1, 1]);
+    expect(Array.from(c.slice(4, 7))).toEqual(red.map((v) => Math.fround(v)));
+    expect(Array.from(c.slice(8, 11))).toEqual(skinTint(red).map((v) => Math.fround(v)));
+  });
+
+  it('la piel de cada jugador es de su color y se distingue de la de los demás', () => {
+    const tints = PLAYER_COLORS.map(skinTint);
+    for (const [k, t] of tints.entries()) {
+      const p = PLAYER_COLORS[k]!;
+      // El canal más fuerte sigue siendo el del color del jugador, y no queda oscuro.
+      expect(t.indexOf(Math.max(...t))).toBe(p.indexOf(Math.max(...p)));
+      expect(Math.max(...t)).toBeGreaterThan(0.65);
+    }
+    for (let a = 0; a < tints.length; a++)
+      for (let b = a + 1; b < tints.length; b++) {
+        const d = Math.hypot(...tints[a]!.map((v, i) => v - tints[b]![i]!));
+        expect(d).toBeGreaterThan(0.25);
+      }
+  });
+});
+
+describe('piezas del .glb', () => {
+  const piece = (material: string, n: number) => ({
+    positions: new Float32Array(n * 3).fill(1),
+    normals: null,
+    uvs: null,
+    indices: [0, 1, 2],
+    boneIndices: new Float32Array(n * 4),
+    boneWeights: new Float32Array(n * 4).fill(0.25),
+    material,
+  });
+
+  it('junta todas las piezas (una por material) con los índices corridos y la marca de cada una', () => {
+    const m = mergePrimitives([piece('Imp', 3), piece('Imp_Skin', 4), piece('Goblin_Owner', 3)]);
+    expect(m.positions.length).toBe(10 * 3);
+    expect(Array.from(m.indices)).toEqual([0, 1, 2, 3, 4, 5, 7, 8, 9]);
+    expect(Array.from(m.owner)).toEqual([0, 0, 0, 2, 2, 2, 2, 1, 1, 1]);
+    expect(m.uvs.length).toBe(10 * 2);
+  });
+
+  it('reconoce los materiales del dueño y de la piel', () => {
+    expect(ownerKindOf('Troll_Owner')).toBe(1);
+    expect(ownerKindOf('Imp_Skin')).toBe(2);
+    expect(ownerKindOf('Imp')).toBe(0);
   });
 });

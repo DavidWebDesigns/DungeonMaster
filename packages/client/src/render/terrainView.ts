@@ -1,6 +1,6 @@
 /**
  * Dibuja el terreno: un cubo por tipo de superficie (roca, losas, tierra, liso) con una instancia por tile (thin
- * instances), con altura y color por tile y su textura. Encima del suelo reclamado, una lámina con los ladrillos de esquina del
+ * instances), con altura y color por tile y su textura. Encima del suelo reclamado, una lámina con las baldosas en damero del
  * dueño en su color. Solo reescribe los tiles que cambian.
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
@@ -83,7 +83,7 @@ function openBox(scene: Scene, name: string) {
 export class TerrainView {
   /** El cubo de cada superficie (el de la roca primero). */
   readonly meshes: Mesh[];
-  /** Lámina con los ladrillos de esquina del dueño sobre el suelo reclamado. */
+  /** Lámina con las baldosas en damero del dueño sobre el suelo reclamado. */
   readonly marks: Mesh;
   private readonly layers: Record<Surface, Layer>;
   private readonly markLayer: Layer;
@@ -137,7 +137,7 @@ export class TerrainView {
     // Apagadas: el color del dueño se lee sin chillar sobre la piedra.
     markMat.diffuseColor = new Color3(0.6, 0.6, 0.6);
     markMat.specularColor = new Color3(0, 0, 0);
-    // Un poco de brillo propio: los ladrillos del dueño se leen aunque haya penumbra.
+    // Un poco de brillo propio: las baldosas del dueño se leen aunque haya penumbra.
     markMat.emissiveColor = new Color3(0.1, 0.1, 0.1);
     const markTex = texture(scene, 'claimMarkTex', claimMarkPixels());
     markTex.hasAlpha = true;
