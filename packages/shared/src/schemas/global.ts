@@ -76,6 +76,8 @@ export const GlobalConfig = z.strictObject({
     reinforceSeconds: PositiveNumber,
     /** Radio (en tiles) en que un Imp ocioso busca suelo sin dueño que reclamar por su cuenta. */
     autoClaimRadius: PositiveInt,
+    /** Radio en el que un Imp sin trabajo busca muros de tierra que reforzar (0: no lo hace). */
+    autoReinforceRadius: NonNegativeInt,
     /** Vida que un Imp devuelve por segundo a una trampa dañada. */
     trapRepairHpPerSecond: PositiveNumber,
   }),

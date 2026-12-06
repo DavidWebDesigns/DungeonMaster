@@ -33,7 +33,7 @@
     "reinforceable": true,
     "ownable": true,
     "buildable": false,
-    "digSeconds": 12,
+    "digSeconds": 6,
     "becomesOnDig": "neutralFloor",
     "blocksSight": true,
     "becomesOnReinforce": "reinforcedWall2",

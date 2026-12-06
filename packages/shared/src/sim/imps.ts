@@ -11,7 +11,7 @@ import {
   syncCarried,
 } from './bodies';
 import { getPlayer, goldRoom, treasuryCapacity } from './economy';
-import { octile, tileIndex, tileOfPosition, tileX, tileY } from './grid';
+import { neighbors4, octile, tileIndex, tileOfPosition, tileX, tileY } from './grid';
 import { findPath } from './pathfinding';
 import { nextFloat } from './rng';
 import { walkDistances, type Rules } from './rules';
@@ -19,6 +19,7 @@ import {
   claimConnected,
   completeTask,
   findAutoClaimTile,
+  findAutoReinforceTile,
   getTask,
   impBreakableWall,
   impWallDps,
@@ -405,6 +406,18 @@ export function assignTasks(state: MatchState, rules: Rules): void {
       if (best) {
         startTask(imp, best);
         continue;
+      }
+      // Sin trabajo ni suelo que reclamar: refuerza el muro de tierra más cercano pegado al suelo propio.
+      if ((state.tick + imp.id) % AUTO_CLAIM_SCAN_TICKS === 0) {
+        const wall = findAutoReinforceTile(state, rules, imp);
+        if (wall !== null) {
+          const reach = (dist ??= walkDistances(state, rules, here, imp.owner));
+          const near = neighbors4(state, wall).some((n) => Number.isFinite(reach[n] as number));
+          if (near) {
+            startTask(imp, setTask(state, player.id, 'reinforce', wall, true, imp.id));
+            continue;
+          }
+        }
       }
       // Sin nada que hacer: su estado por defecto es pasear (despacio, con pausas).
       if (!strolling && imp.mode === 'idle' && imp.goal === 'none' && imp.carry === 0)

@@ -8,6 +8,7 @@ import { matchAtCorner0, pt, run, send, terrainId } from './testUtils';
 /** Un solo Imp propio, al lado del muro (11,4), con holgazanería siempre (5 s). */
 function lazyWorld(chance = 1) {
   const { state, data } = matchAtCorner0();
+  data.global.work.autoReinforceRadius = 0; // sin reforzar muros solo, para medir el paseo
   data.global.imps.loaf = { chance, minSeconds: 5, maxSeconds: 5, speedFactor: 0.4 };
   state.imps = state.imps.filter((i) => i.owner === 1).slice(0, 1);
   const imp = state.imps[0]!;

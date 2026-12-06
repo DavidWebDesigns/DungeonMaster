@@ -10,6 +10,7 @@ import { duel, extendTerritory, pt, run, terrainId } from './testUtils';
 /** Muro de tierra pegado a la base del jugador 1 en (11,4); el territorio libre 2..10 × 11..19 sirve para salas. */
 function world() {
   const { state, data } = duel();
+  data.global.work.autoReinforceRadius = 0; // solo los refuerzos que se ordenan
   extendTerritory(state, data);
   state.players[0]!.gold = 9000;
   return { state, data, rules: rulesOf(data) };
@@ -111,7 +112,7 @@ describe('muros reforzados de nivel 1 y 2', () => {
     const m = world();
     const i = tileIndex(m.state, WALL.x, WALL.y);
     for (const [id, secs] of [
-      ['reinforcedWall', 12],
+      ['reinforcedWall', 6],
       ['reinforcedWall2', 30],
     ] as const) {
       m.state.terrain[i] = m.data.terrain.findIndex((t) => t.id === id);

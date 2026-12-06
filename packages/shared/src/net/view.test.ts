@@ -425,7 +425,8 @@ describe('vistas por jugador: lo que se ve', () => {
     expect(p1.mirror.state.traps).toHaveLength(1);
     expect(p1.mirror.state.tasks.length).toBeGreaterThan(0);
     expect(p2.mirror.state.traps).toHaveLength(0);
-    expect(p2.mirror.state.tasks).toHaveLength(0);
+    // (las suyas sí: sus Imps refuerzan muros solos)
+    expect(p2.mirror.state.tasks.filter((t) => t.owner === 1)).toHaveLength(0);
     // El jugador 2 sí ve el terreno y la sala si los tiene a la vista (no hay trampa en lo que recibe).
     expect(JSON.stringify(p2.mirror.state)).not.toContain('spikeTrap');
   });

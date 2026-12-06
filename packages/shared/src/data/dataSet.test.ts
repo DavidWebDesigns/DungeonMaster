@@ -274,6 +274,15 @@ describe('errores de referencias cruzadas', () => {
     expectError(parseDataSet(raw2), 'global.json', 'work.autoClaimRadius');
   });
 
+  it('rechaza un radio de refuerzo automático negativo o con decimales', () => {
+    const raw = realRawData();
+    (raw.global as any).work.autoReinforceRadius = -1;
+    expectError(parseDataSet(raw), 'global.json', 'work.autoReinforceRadius');
+    const raw2 = realRawData();
+    (raw2.global as any).work.autoReinforceRadius = 1.5;
+    expectError(parseDataSet(raw2), 'global.json', 'work.autoReinforceRadius');
+  });
+
   it('detecta una esquina inexistente en el modo de un solo jugador', () => {
     const raw = realRawData();
     (raw.global as any).players.cornersByPlayerCount['1'] = [9];

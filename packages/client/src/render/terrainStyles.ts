@@ -31,7 +31,9 @@ export class TerrainStyles {
     fog: { visible: Uint8Array; seen: ArrayLike<number> } | null = null,
   ): number[] {
     const marks = new Map<number, TaskKind>();
-    for (const t of state.tasks) if (t.owner === localPlayer) marks.set(t.tile, t.kind);
+    // Los muros que los Imps refuerzan por su cuenta no se marcan: la marca es para las órdenes del jugador.
+    for (const t of state.tasks)
+      if (t.owner === localPlayer && !(t.auto && t.kind === 'reinforce')) marks.set(t.tile, t.kind);
     const changed: number[] = [];
     const total = state.width * state.height;
     for (let i = 0; i < total; i++) {

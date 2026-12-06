@@ -416,3 +416,35 @@ export function findAutoClaimTile(state: MatchState, rules: Rules, imp: Imp): nu
   }
   return best < 0 ? null : best;
 }
+
+/**
+ * Para un Imp ocioso sin nada mejor que hacer: el muro de tierra más cercano pegado a suelo propio (dentro de
+ * `work.autoReinforceRadius`) que se puede reforzar a nivel 1 y que nadie tiene ya como tarea. Los muros de nivel 2 piden
+ * una orden del jugador.
+ */
+export function findAutoReinforceTile(state: MatchState, rules: Rules, imp: Imp): number | null {
+  const radius = rules.data.global.work.autoReinforceRadius;
+  if (radius <= 0) return null;
+  const cx = Math.floor(imp.x);
+  const cy = Math.floor(imp.y);
+  const taken = new Set<number>();
+  for (const t of state.tasks) if (t.owner === imp.owner) taken.add(t.tile);
+  const { straightCost, diagonalCost } = rules.data.global.pathfinding;
+  const here = tileIndex(state, cx, cy);
+  let best = -1;
+  let bestD = Infinity;
+  for (let y = cy - radius; y <= cy + radius; y++) {
+    for (let x = cx - radius; x <= cx + radius; x++) {
+      if (!inBounds(state, x, y)) continue;
+      const i = tileIndex(state, x, y);
+      if (taken.has(i) || reinforceLevelOf(rules, i, state) !== 1) continue;
+      if (!canReinforce(state, rules, i, imp.owner, 1)) continue;
+      const d = octile(state, here, i, straightCost, diagonalCost);
+      if (d < bestD || (d === bestD && i < best)) {
+        best = i;
+        bestD = d;
+      }
+    }
+  }
+  return best < 0 ? null : best;
+}

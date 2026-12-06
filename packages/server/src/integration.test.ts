@@ -139,7 +139,8 @@ describe('servidor Colyseus con dos clientes', () => {
     apply(a, mirrorA);
     apply(b, mirrorB);
     expect(mirrorA.state.tasks.length).toBeGreaterThan(0);
-    expect(mirrorB.state.tasks).toHaveLength(0);
+    // (las de Beto sí: sus Imps refuerzan muros solos)
+    expect(mirrorB.state.tasks.filter((t) => t.owner !== 2)).toHaveLength(0);
     expect(mirrorA.state.tick).toBeGreaterThan(5);
     expect(applied).toBeGreaterThan(8);
 
