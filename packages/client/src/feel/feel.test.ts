@@ -515,6 +515,8 @@ describe('bofetada a un Imp', () => {
     expect(sounds(out)).toContain('slap');
     expect(bursts(out)).toHaveLength(1);
     expect(out.find((e) => e.type === 'floater')).toMatchObject({ x: imp.x, y: imp.y });
+    // Y da una vuelta (la dibuja la vista).
+    expect(out).toContainEqual({ type: 'impSpin', impId: imp.id });
   });
 });
 

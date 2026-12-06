@@ -375,3 +375,8 @@
 .menu-card tr.winner td {
   color: var(--dm-gold-hi);
 }
+
+/* La mano de esqueleto hace de puntero sobre el juego (no en modo teléfono): se esconde el del sistema. */
+canvas.skeleton-hand {
+  cursor: none !important;
+}

@@ -94,6 +94,8 @@ import {
   type WorkCue,
 } from '../feel/impWork';
 import { withGesture } from '../feel/idleGestures';
+import { SPIN_SECONDS, dropFall, slapHop, slapSpin } from '../feel/handSway';
+import { HAND_RENDER_GROUP } from './handModel';
 import { fullPose, PoseBlend } from '../feel/poseBlend';
 import {
   dummyWobble,
@@ -168,6 +170,46 @@ const selectedGlow = (t: number): Color3 => {
   return new Color3(RIM.r + k, RIM.g + k, RIM.b + k);
 };
 const NO_GLOW = RIM;
+
+/** Grupos de dibujo originales de las piezas subidas al grupo de la mano (para devolverlas al soltarlas). */
+const savedGroups = new WeakMap<AbstractMesh, number>();
+
+/** Sube (o devuelve) un modelo y sus piezas al grupo de dibujo de la mano: lo que cuelga se ve encima de los muros. */
+function liftToHand(root: AbstractMesh, on: boolean): void {
+  for (const mesh of [root, ...root.getChildMeshes(false)]) {
+    if (on) {
+      if (!savedGroups.has(mesh)) savedGroups.set(mesh, mesh.renderingGroupId);
+      mesh.renderingGroupId = HAND_RENDER_GROUP;
+    } else {
+      const g = savedGroups.get(mesh);
+      if (g !== undefined) {
+        mesh.renderingGroupId = g;
+        savedGroups.delete(mesh);
+      }
+    }
+  }
+}
+
+/** Lo que la vista sabe de la mano de esqueleto: de dónde cuelga lo que lleva y cómo se balancea. */
+export interface HandHang {
+  grip: { x: number; y: number; z: number };
+  angleX: number;
+  angleZ: number;
+}
+
+/**
+ * Dónde va el centro de algo que cuelga de la mano: bajo el agarre, a `length` (de su punta al centro), con el
+ * balanceo del péndulo. Si lleva varias, se reparten alrededor del agarre.
+ */
+function hangPoint(h: HandHang, slot: number, length: number): { x: number; y: number; z: number } {
+  const ring = slot === 0 ? 0 : 0.24;
+  const a = slot * 2.4;
+  return {
+    x: h.grip.x + Math.cos(a) * ring + length * Math.sin(h.angleX),
+    y: h.grip.y - length * Math.cos(h.angleX) * Math.cos(h.angleZ),
+    z: h.grip.z + Math.sin(a) * ring + length * Math.sin(h.angleZ),
+  };
+}
 
 interface ImpMesh {
   body: Mesh;
@@ -330,6 +372,54 @@ export class EntitiesView {
   readonly attacks = new AttackClock();
   /** Rumbo (suavizado) de la criatura poseída: en primera persona mira hacia donde mira la cámara. */
   possessedFacing: number | null = null;
+  /** La mano de esqueleto (la pone el renderer en cada fotograma), o null si no se ve (teléfono, posesión). */
+  hand: HandHang | null = null;
+  /** Último sitio donde se dibujó colgando de la mano cada unidad (`c:id` o `i:id`), para que caiga desde ahí. */
+  private readonly lastHeld = new Map<string, { x: number; y: number; z: number }>();
+  /** Caídas en curso al soltar: desde dónde y cuándo. */
+  private readonly falls = new Map<
+    string,
+    { start: number; from: { x: number; y: number; z: number }; height: number }
+  >();
+  /** Unidades subidas al grupo de dibujo de la mano. */
+  private readonly lifted = new Set<string>();
+  /** Imps abofeteados: cuándo empezó su vuelta. */
+  private readonly impSpins = new Map<number, number>();
+
+  impSlapped(id: number, now: number): void {
+    this.impSpins.set(id, now);
+  }
+
+  /** Sube o baja una unidad al grupo de la mano, solo al cambiar. */
+  private setLifted(key: string, body: AbstractMesh, on: boolean): void {
+    if (on === this.lifted.has(key)) return;
+    liftToHand(body, on);
+    if (on) this.lifted.add(key);
+    else this.lifted.delete(key);
+  }
+
+  /**
+   * Caída al soltar: si en el fotograma anterior colgaba de la mano, empieza a caer desde allí. Coloca el cuerpo
+   * (ya puesto en su sitio del suelo) en su punto de la caída y devuelve las escalas del aplastamiento.
+   */
+  private fallFrom(key: string, body: AbstractMesh, now: number): { sx: number; sy: number } {
+    const from = this.lastHeld.get(key);
+    if (from) {
+      this.lastHeld.delete(key);
+      this.falls.set(key, { start: now, from, height: Math.max(0, from.y - body.position.y) });
+    }
+    const fall = this.falls.get(key);
+    if (!fall) return { sx: 1, sy: 1 };
+    const f = dropFall(now - fall.start, fall.height);
+    if (f.done) {
+      this.falls.delete(key);
+      return { sx: 1, sy: 1 };
+    }
+    body.position.x = fall.from.x + (body.position.x - fall.from.x) * f.travel;
+    body.position.z = fall.from.z + (body.position.z - fall.from.z) * f.travel;
+    body.position.y += f.lift;
+    return { sx: f.sx, sy: f.sy };
+  }
   private readonly dying: Array<{ mesh: CreatureMesh; born: number }> = [];
   private propSignature = '';
   /** Giro de la cámara (0 a 3): los muebles de pared de las salas van en los lados lejos de ella (`kitLayout`). */
@@ -738,17 +828,25 @@ export class EntitiesView {
       }
       const prev = sandbox.previous.get(imp.id) ?? imp;
       const a = sandbox.alpha;
+      let impFall = { sx: 1, sy: 1 };
       if (imp.held) {
         // En la mano: cuelga junto al cursor y se balancea. Solo los de la mano del jugador local: los que tiene otro
         // jugador en la suya no están en el mapa y no se dibujan (antes colgaban del cursor propio como si fueran tuyos).
         const n = handIndex.get(`imp:${imp.id}`);
-        const inMyHand = n !== undefined && handAt !== null;
+        const inMyHand = n !== undefined && (handAt !== null || this.hand !== null);
         const at = handAt ?? { x: imp.x, y: imp.y };
-        m.body.position.set(
-          at.x + (n ?? 0) * 0.25,
-          1.5 + 0.1 * Math.sin(timeSeconds * 6 + (n ?? 0)),
-          at.y,
-        );
+        if (this.hand && n !== undefined) {
+          // Colgando de la mano de esqueleto, con su balanceo.
+          const p = hangPoint(this.hand, n, IMP_HEIGHT / 2 + 0.2);
+          m.body.position.set(p.x, p.y, p.z);
+          this.lastHeld.set(`i:${imp.id}`, p);
+        } else
+          m.body.position.set(
+            at.x + (n ?? 0) * 0.25,
+            1.5 + 0.1 * Math.sin(timeSeconds * 6 + (n ?? 0)),
+            at.y,
+          );
+        this.setLifted(`i:${imp.id}`, m.body, !!this.hand && n !== undefined);
         m.body.setEnabled(inMyHand);
         m.gold.setEnabled(imp.carry > 0 && inMyHand);
       } else {
@@ -762,6 +860,8 @@ export class EntitiesView {
           0.1 * S + IMP_HEIGHT / 2 + hop,
           prev.y + (imp.y - prev.y) * a,
         );
+        this.setLifted(`i:${imp.id}`, m.body, false);
+        impFall = this.fallFrom(`i:${imp.id}`, m.body, timeSeconds);
         m.gold.setEnabled(imp.carry > 0 && !hiddenByFog(imp.owner, imp.x, imp.y));
         m.body.setEnabled(!hiddenByFog(imp.owner, imp.x, imp.y));
       }
@@ -814,6 +914,16 @@ export class EntitiesView {
         m.heading = turnToward(m.heading, tx - imp.x, tz - imp.y);
         m.body.rotation.y = m.heading;
       }
+      // Abofeteado: da una vuelta entera dando un saltito.
+      const spinAt = this.impSpins.get(imp.id);
+      if (spinAt !== undefined) {
+        const age = timeSeconds - spinAt;
+        if (age >= SPIN_SECONDS || imp.held) this.impSpins.delete(imp.id);
+        else {
+          m.body.rotation.y = m.heading + slapSpin(age);
+          m.body.position.y += slapHop(age) * IMP_HEIGHT;
+        }
+      }
       if (task && workKind && m.body.isEnabled()) {
         const last = m.workAt ?? timeSeconds;
         if (workStrikesBetween(last, timeSeconds, imp.id + Math.PI / 2) > 0)
@@ -834,7 +944,16 @@ export class EntitiesView {
       // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más). Cargado, algo achaparrado.
       const impHovered = hoverUnit?.kind === 'imp' && hoverUnit.id === imp.id && !imp.held;
       const impScale = impHovered ? 1.7 : 1;
-      m.body.scaling.set(impScale, impScale * (loaded ? 0.93 : impGait.breath), impScale);
+      m.body.scaling.set(
+        impScale * impFall.sx,
+        impScale * (loaded ? 0.93 : impGait.breath) * impFall.sy,
+        impScale * impFall.sx,
+      );
+      // Colgando de la mano: se ladea con el balanceo.
+      if (imp.held && this.hand) {
+        m.body.rotation.z += this.hand.angleX;
+        m.body.rotation.x -= this.hand.angleZ;
+      }
       const impSelected = selectedImpId === imp.id;
       const impMat = m.body.material as StandardMaterial | null;
       if (impMat)
@@ -847,6 +966,10 @@ export class EntitiesView {
         this.disposeImp(m);
         this.imps.delete(id);
         this.impPoses.forget(id);
+        this.impSpins.delete(id);
+        this.falls.delete(`i:${id}`);
+        this.lastHeld.delete(`i:${id}`);
+        this.lifted.delete(`i:${id}`);
       }
     }
 
@@ -1070,14 +1193,26 @@ export class EntitiesView {
       }
       const a = sandbox.alpha;
       const prev = sandbox.previousCreatures.get(c.id) ?? c;
+      let creatureFall = { sx: 1, sy: 1 };
       if (c.held) {
         // En la mano: cuelga junto al cursor y se balancea. Solo las de la mano del jugador local: las que tiene otro
         // jugador (un bot rival, por ejemplo) no están en el mapa y no se dibujan, ni junto al cursor propio.
         const at = handAt ?? { x: c.x, y: c.y };
         const slot = handIndex.get(`creature:${c.id}`);
-        m.body.setEnabled(handAt !== null && slot !== undefined);
+        m.body.setEnabled((handAt !== null || this.hand !== null) && slot !== undefined);
         const held = slot ?? 0;
-        m.body.position.set(at.x + held * 0.25, 1.5 + 0.1 * Math.sin(timeSeconds * 6 + held), at.y);
+        if (this.hand && slot !== undefined) {
+          // Colgando de la mano de esqueleto por la cabeza, con su balanceo.
+          const p = hangPoint(this.hand, held, m.height / 2 + 0.3);
+          m.body.position.set(p.x, p.y, p.z);
+          this.lastHeld.set(`c:${c.id}`, p);
+        } else
+          m.body.position.set(
+            at.x + held * 0.25,
+            1.5 + 0.1 * Math.sin(timeSeconds * 6 + held),
+            at.y,
+          );
+        this.setLifted(`c:${c.id}`, m.body, !!this.hand && slot !== undefined);
       } else {
         m.body.setEnabled(true);
         // Mira hacia donde camina y se balancea un poco al andar.
@@ -1096,6 +1231,8 @@ export class EntitiesView {
           0.1 * S + m.height / 2 + bob,
           prev.y + (c.y - prev.y) * a,
         );
+        this.setLifted(`c:${c.id}`, m.body, false);
+        creatureFall = this.fallFrom(`c:${c.id}`, m.body, timeSeconds);
       }
       if (!c.held && hiddenByFog(c.owner, c.x, c.y)) m.body.setEnabled(false);
       const possessed = c.id === hiddenId;
@@ -1196,12 +1333,17 @@ export class EntitiesView {
         : null;
       const pose = react ? addHitReact(blended, react) : blended;
       m.body.scaling.set(
-        base * anim.sx * pose.sx,
-        base * anim.sy * pose.sy,
-        base * anim.sx * pose.sx,
+        base * anim.sx * pose.sx * creatureFall.sx,
+        base * anim.sy * pose.sy * creatureFall.sy,
+        base * anim.sx * pose.sx * creatureFall.sx,
       );
       m.body.rotation.z = pose.roll;
       m.body.rotation.x = pose.lean;
+      // Colgando de la mano: se ladea con el balanceo (la cabeza en el agarre, los pies hacia fuera).
+      if (c.held && this.hand) {
+        m.body.rotation.z += this.hand.angleX;
+        m.body.rotation.x -= this.hand.angleZ;
+      }
       // Mirar alrededor lo hace la cabeza (limbPose), no todo el cuerpo; al golpear, el cuerpo se tuerce.
       m.body.rotation.y = m.heading + pose.yaw;
       // Más baja si se encoge (dormida o derrotada) para no flotar, y más alta si salta.
@@ -1226,7 +1368,7 @@ export class EntitiesView {
       this.sleepEffects(c, m, bed, localPlayer, timeSeconds);
       this.placeFood(c.id, m, eating, meal, eatAge ?? 0, eatSeconds, timeSeconds);
       // Tumbada en la cama, el disco de los pies quedaría de canto: se quita.
-      m.ring.setEnabled(!possessed && !bed);
+      m.ring.setEnabled(!possessed && !bed && !c.held);
       // El disco sigue plano en el suelo aunque el cuerpo se incline o se ladee al golpear.
       m.ring.rotation.x = Math.PI / 2 - m.body.rotation.x;
       m.ring.rotation.y = -m.body.rotation.z;
@@ -1276,6 +1418,9 @@ export class EntitiesView {
       if (!alive.has(id)) {
         this.creatures.delete(id);
         this.anims.forget(id);
+        this.falls.delete(`c:${id}`);
+        this.lastHeld.delete(`c:${id}`);
+        this.lifted.delete(`c:${id}`);
         this.attacks.forget(id);
         this.eats.forget(id);
         this.poses.forget(id);

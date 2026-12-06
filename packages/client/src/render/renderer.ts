@@ -9,8 +9,10 @@ import { Scene } from '@babylonjs/core/scene';
 import { rulesOf, visibleMask, type DataSet } from '@dm/shared';
 import type { GameSource } from '../sandbox/source';
 import {
+  cameraBasis,
   cameraPose,
   FIRST_PERSON_FOV,
+  pointAtHeight,
   firstPersonPose,
   orthoBounds,
   type CameraState,
@@ -30,6 +32,9 @@ import { TorchView } from './torchView';
 import { TerrainStyles } from './terrainStyles';
 import { shownHeight, withNeighbours } from './cutaway';
 import type { TileStyle } from './tileStyle';
+import { HAND_HEIGHT, HandView } from './handView';
+import { playerColor } from './palette';
+import type { HandAction, HandMode } from '../feel/handAnim';
 
 export class Renderer {
   readonly engine: Engine;
@@ -46,6 +51,15 @@ export class Renderer {
   readonly boulders: BoulderView;
   /** Al poseer: alcance del ataque y destello de cada golpe. */
   private readonly reach: ReachView;
+  /** La mano de esqueleto que hace de cursor (no en modo teléfono ni al poseer). */
+  private readonly hand: HandView;
+  private handInput: {
+    mouse: { nx: number; ny: number } | null;
+    visible: boolean;
+    mode: HandMode;
+    weight: number;
+  } = { mouse: null, visible: false, mode: 'idle', weight: 0 };
+  private lastFrame = -1;
   private lastTick = -1;
   /** Aspecto dibujado de cada tile: el de `styles` con los muros delanteros bajados (ver cutaway.ts). */
   private shown: TileStyle[] = [];
@@ -85,6 +99,32 @@ export class Renderer {
     this.particles = new ParticlesView(this.scene);
     this.boulders = new BoulderView(this.scene);
     this.reach = new ReachView(this.scene);
+    this.hand = new HandView(this.scene, playerColor(localPlayer));
+  }
+
+  /** Lo que la mano tiene que saber para el próximo fotograma (ratón en coordenadas de −1 a 1). */
+  setHand(input: {
+    mouse: { nx: number; ny: number } | null;
+    visible: boolean;
+    mode: HandMode;
+    weight: number;
+  }): void {
+    this.handInput = input;
+  }
+
+  /** Una acción de la mano (coger, soltar, abofetear, tocar, lanzar). */
+  handAction(action: HandAction, now: number): void {
+    this.hand.play(action, now);
+  }
+
+  /** ¿Se ve la mano de esqueleto? (si no, hace falta el puntero del sistema). */
+  get handVisible(): boolean {
+    return this.hand.visible;
+  }
+
+  /** Un Imp abofeteado: da una vuelta (ver feel/handSway.ts). */
+  impSlapped(id: number, now: number): void {
+    this.entities.impSlapped(id, now);
   }
 
   /** Animaciones puntuales de las criaturas. */
@@ -261,6 +301,25 @@ export class Renderer {
     );
     this.terrain.update(redo, this.shown);
     this.terrain.animate(timeSeconds);
+    // La mano: en el rayo del ratón a su altura, de cara a donde mira la cámara y del tamaño que pide el zoom.
+    const dt = this.lastFrame < 0 ? 0 : Math.min(0.1, Math.max(0, timeSeconds - this.lastFrame));
+    this.lastFrame = timeSeconds;
+    const hi = this.handInput;
+    const fwd = cameraBasis(cam.rotation).forward;
+    this.hand.update({
+      at: hi.mouse ? pointAtHeight(cam, hi.mouse.nx, hi.mouse.ny, HAND_HEIGHT) : null,
+      visible: hi.visible && !firstPerson,
+      mode: hi.mode,
+      forward: { x: fwd[0], z: fwd[2] },
+      scale: Math.max(0.9, Math.min(5, cam.zoom * 0.33)),
+      weight: hi.weight,
+      now: timeSeconds,
+      dt,
+    });
+    const grip = this.hand.gripPoint();
+    this.entities.hand = grip
+      ? { grip, angleX: this.hand.spring.angleX, angleZ: this.hand.spring.angleZ }
+      : null;
     if (!firstPerson) this.entities.viewRotation = cam.rotation;
     this.entities.possessedFacing = firstPerson?.facing ?? null;
     this.entities.update(

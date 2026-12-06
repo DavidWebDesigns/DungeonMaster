@@ -62,7 +62,9 @@ export type Effect =
   /** Texto que sube sobre un punto del mapa (en tiles). */
   | { type: 'floater'; x: number; y: number; text: string; color: string }
   /** Sale una piedra rodante de (x, y) en la dirección (dx, dy), `tiles` tiles hasta el muro. */
-  | { type: 'boulder'; x: number; y: number; dx: number; dy: number; tiles: number };
+  | { type: 'boulder'; x: number; y: number; dx: number; dy: number; tiles: number }
+  /** Un Imp abofeteado: da una vuelta. */
+  | { type: 'impSpin'; impId: number };
 
 /** Lo que hay que recordar de un tick al siguiente para detectar cambios. */
 export interface FeelSnapshot {
@@ -544,6 +546,7 @@ export function deriveEffects(
       case 'impSlapped': {
         const imp = impById.get(e.impId);
         if (imp) {
+          out.push({ type: 'impSpin', impId: imp.id });
           burst(imp.x, 0.5, imp.y, [1, 1, 1], 8, 1.6, 2, 0.1);
           out.push({
             type: 'floater',

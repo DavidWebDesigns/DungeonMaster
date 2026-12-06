@@ -13,6 +13,8 @@ import {
   type SimEvent,
 } from '@dm/shared';
 import { workCueEffects } from './feel/impWork';
+import type { HandMode } from './feel/handAnim';
+import { tileAccepts } from './input/selection';
 import { eatCueEffects } from './feel/eatAnim';
 import { deriveEffects, takeSnapshot, type FeelSnapshot, type SoundName } from './feel/effects';
 import { crosshairOf, reachOf } from './feel/attackReach';
@@ -268,7 +270,10 @@ export class Game {
           this.playSound('error', 0.8);
         } else if (cmd.type === 'pickUp') {
           this.playSound('pickup', 1);
-        }
+          this.renderer.handAction('grab', this.nowSeconds);
+        } else if (cmd.type === 'drop') this.renderer.handAction('release', this.nowSeconds);
+        else if (cmd.type === 'slap') this.renderer.handAction('slap', this.nowSeconds);
+        else if (cmd.type === 'castSpell') this.renderer.handAction('spell', this.nowSeconds);
       },
     );
 
@@ -308,6 +313,9 @@ export class Game {
           return;
         }
         this.playSound('click', 1);
+        // Un clic con una herramienta sobre el suelo: la mano da un toque con el índice.
+        if (button === 0 && !unit && this.input.handSize === 0 && this.input.tool.kind !== 'spell')
+          this.renderer.handAction('tap', this.nowSeconds);
         const mobile = document.documentElement.classList.contains('mobile');
         // Teléfono: mantener pulsado sobre una criatura o un Imp propio lo coge (tocarlo lo abofetea).
         if (button === 2 && mobile && unit) {
@@ -460,6 +468,7 @@ export class Game {
       this.updateHud();
       this.updateMinimap();
       const hover = this.input.hover;
+      this.updateHand(!!possessed);
       this.renderer.render(
         this.sandbox,
         this.camera,
@@ -549,8 +558,11 @@ export class Game {
       for (const e of effects) {
         if (e.type === 'burst') this.particles.burst(e);
         else if (e.type === 'heartAlert') this.screenFx = heartHit(this.screenFx, e.strength);
-        else if (e.type === 'creatureAnim')
-          this.renderer.anims.trigger(e.creatureId, e.anim, this.nowSeconds);
+        else if (e.type === 'creatureAnim') {
+          // Con la mano de esqueleto, lo soltado cae desde ella y se aplasta al llegar (lo hace la vista).
+          if (!(e.anim === 'drop' && this.renderer.handVisible))
+            this.renderer.anims.trigger(e.creatureId, e.anim, this.nowSeconds);
+        } else if (e.type === 'impSpin') this.renderer.impSlapped(e.impId, this.nowSeconds);
         else if (e.type === 'hitReact')
           this.renderer.hitReact(e.creatureId, e.from, this.nowSeconds);
         else if (e.type === 'creatureKilled') this.renderer.anims.markKilled(e.creatureId);
@@ -668,6 +680,45 @@ export class Game {
   }
 
   /** Repinta el HUD solo cuando algo que se ve ha cambiado (cada tick, o al cambiar de herramienta). */
+  /**
+   * La mano de esqueleto: dónde está el ratón, si se ve (no en modo teléfono, ni al poseer, ni con un menú abierto) y
+   * qué hace. Mientras se ve, el puntero del sistema se esconde sobre el juego.
+   */
+  private updateHand(possessed: boolean): void {
+    const mobile = document.documentElement.classList.contains('mobile');
+    const m = this.dom.cameraInput().mouse;
+    const visible = !mobile && !possessed && !this.settingsOpen && m !== null;
+    const me = this.sandbox.state.players.find((p) => p.id === this.me);
+    let weight = 0;
+    for (const h of me?.hand ?? []) weight += h.kind === 'imp' ? 0.25 : 1;
+    this.renderer.setHand({
+      mouse: m ? { nx: m.x * 2 - 1, ny: 1 - m.y * 2 } : null,
+      visible,
+      mode: this.handMode(),
+      weight,
+    });
+    this.renderer.canvas.classList.toggle('skeleton-hand', visible);
+  }
+
+  /** Qué hace la mano según lo que hay bajo ella y la herramienta elegida (ver feel/handAnim.ts). */
+  private handMode(): HandMode {
+    const { state } = this.sandbox;
+    if (this.input.handSize > 0) return 'hold';
+    const tool = this.input.tool;
+    if (tool.kind === 'spell') return 'cast';
+    const u = this.input.hoverUnit;
+    if (u) {
+      const c = u.kind === 'creature' ? state.creatures.find((k) => k.id === u.id) : undefined;
+      if (c && isInCombat(state, rulesOf(this.data), c)) return 'refuse';
+      return 'reach';
+    }
+    if (this.group.length > 0) return 'point';
+    if (tool.kind === 'grab') return 'idle';
+    if (tool.kind !== 'dig') return 'point';
+    const t = this.input.hover;
+    return t && tileAccepts('dig', state, rulesOf(this.data), t, this.me) ? 'point' : 'idle';
+  }
+
   private updateHud(): void {
     const { state } = this.sandbox;
     this.checkTreasury();

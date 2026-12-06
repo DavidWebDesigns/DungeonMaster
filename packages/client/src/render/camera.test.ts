@@ -11,6 +11,7 @@ import {
   panCamera,
   pickTile,
   pickTiles,
+  pointAtHeight,
   rayAt,
   rotateCamera,
   worldToScreen,
@@ -304,5 +305,25 @@ describe('cámara táctil', () => {
     expect(applyPinch(c, 2).zoom).toBeLessThan(8);
     expect(applyPinch(c, 0.5).zoom).toBeGreaterThan(8);
     expect(applyPinch(c, 1)).toBe(c);
+  });
+});
+
+describe('la mano a su altura', () => {
+  it('el punto del rayo a cualquier altura se ve justo bajo el puntero, gire como gire la cámara', () => {
+    for (const rotation of [0, 1, 2, 3]) {
+      const cam: CameraState = { ...defaultCamera({ x: 20, y: 30 }), rotation };
+      for (const [nx, ny] of [
+        [0, 0],
+        [0.4, -0.3],
+        [-0.8, 0.7],
+      ] as const)
+        for (const h of [0, 1.5, 3.3]) {
+          const p = pointAtHeight(cam, nx, ny, h);
+          expect(p).not.toBeNull();
+          const s = worldToScreen(cam, p!.x, h, p!.z);
+          expect(s.nx).toBeCloseTo(nx, 6);
+          expect(s.ny).toBeCloseTo(ny, 6);
+        }
+    }
   });
 });

@@ -115,6 +115,17 @@ function hitPlane(origin: Vec3, dir: Vec3, y: number): { x: number; z: number } 
   return { x: origin[0] + dir[0] * t, z: origin[2] + dir[2] * t };
 }
 
+/** Punto del rayo de la pantalla (`nx`, `ny` de −1 a 1) a la altura `y`: con la cámara ortográfica se ve justo ahí. */
+export function pointAtHeight(
+  cam: CameraState,
+  nx: number,
+  ny: number,
+  y: number,
+): { x: number; z: number } | null {
+  const { origin, direction } = rayAt(cam, nx, ny);
+  return hitPlane(origin, direction, y);
+}
+
 /** Lo que hay bajo un punto de la pantalla. */
 export interface TilePick {
   /** El primer tile que toca el rayo: la cara (de arriba o de un lado) de un muro, o el suelo. */
