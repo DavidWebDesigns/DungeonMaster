@@ -274,6 +274,15 @@ describe('errores de referencias cruzadas', () => {
     expectError(parseDataSet(raw2), 'global.json', 'work.autoClaimRadius');
   });
 
+  it('rechaza un tiempo de comer que falte o no sea positivo', () => {
+    const raw = realRawData();
+    (raw.economy as any).eatSeconds = 0;
+    expectError(parseDataSet(raw), 'economy.json', 'eatSeconds');
+    const raw2 = realRawData();
+    delete (raw2.economy as any).eatSeconds;
+    expectError(parseDataSet(raw2), 'economy.json', 'eatSeconds');
+  });
+
   it('rechaza un radio de refuerzo automático negativo o con decimales', () => {
     const raw = realRawData();
     (raw.global as any).work.autoReinforceRadius = -1;

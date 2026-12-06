@@ -178,6 +178,10 @@ describe('recetas de sonido', () => {
       'sell',
       'pop',
       'error',
+      'squeal',
+      'chomp',
+      'gulp',
+      'burp',
     ] as const) {
       const layers = SOUND_RECIPES[name];
       expect(layers.length, name).toBeGreaterThan(0);

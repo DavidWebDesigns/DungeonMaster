@@ -58,6 +58,18 @@ import {
   type AttackStyle,
 } from '../feel/attackAnim';
 import {
+  EatClock,
+  eatBeats,
+  eatFrame,
+  eatGrabAt,
+  eatRaiseAt,
+  eatStyleOf,
+  type EatCue,
+  type EatFrame,
+  type EatStyle,
+  type Meal,
+} from '../feel/eatAnim';
+import {
   hpColor,
   hpFraction,
   poisonGlow,
@@ -69,7 +81,7 @@ import {
   trapLookOf,
 } from './creatureStyle';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
-import { creatureParts, impParts, rigOf, trapModelOf, type ModelPart } from './models';
+import { creatureParts, eatPoints, impParts, rigOf, trapModelOf, type ModelPart } from './models';
 import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
 import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
 import type { CreatureLook } from './creatureStyle';
@@ -140,6 +152,9 @@ interface ImpMesh {
   rig: ModelRig;
 }
 
+const eatQ = new Quaternion();
+const eatV = new Vector3();
+
 /** Un cerdito alado: instancia del cuerpo y de cada ala. */
 interface PigletMesh {
   body: InstancedMesh;
@@ -175,6 +190,9 @@ interface CreatureMesh {
   ring: Mesh;
   /** Cómo golpea (tajo, mazazo, zarpazo...). */
   style: AttackStyle;
+  /** Cómo come, y dónde quedan su mano (desde el hombro) y su boca (desde el cuello). */
+  eatStyle: EatStyle;
+  eat: ReturnType<typeof eatPoints>;
 }
 
 /** Trampas que hacen de muro o de puerta: se estiran a la altura de los muros. */
@@ -716,6 +734,8 @@ export class EntitiesView {
       rig: rig as ModelRig,
       ring,
       style: attackStyleOf(type),
+      eatStyle: eatStyleOf(type),
+      eat: eatPoints(look),
     };
   }
 
@@ -785,19 +805,32 @@ export class EntitiesView {
         m.body.rotation.z = 0;
         m.body.rotation.x = 0;
       }
+      // Comiendo en el Criadero: la escena de comer manda en todo el cuerpo (ni guardia ni golpes).
+      const meal: Meal | null =
+        c.goal === 'piglet' ? 'piglet' : c.goal === 'hatchery' ? 'food' : null;
+      const eatAge = this.eats.track(
+        c.id,
+        meal !== null && c.mode === 'acting' && !c.held && !downed,
+        timeSeconds,
+      );
+      const eatSeconds = data.economy.eatSeconds;
+      const eating = eatAge !== null ? eatFrame(m.eatStyle, eatAge, eatSeconds) : null;
       // Golpes: el tajo sale cuando de verdad ataca; entre golpe y golpe, en guardia (y poseída y quieta, también).
       const moving = !c.held && Math.hypot(c.x - prev.x, c.y - prev.y) > 1e-4;
       const activity = creatureActivity(c, moving);
       this.attacks.note(c.id, c.attackReadyTick, timeSeconds);
       const swing = this.attacks.age(c.id, timeSeconds);
-      const striking = !!swing && swing.age < attackSeconds(m.style) && !c.held && !downed;
-      const guarding = !c.held && !downed && !moving && (activity === 'fight' || possessed);
+      const striking =
+        !!swing && swing.age < attackSeconds(m.style) && !c.held && !downed && !eating;
+      const guarding =
+        !c.held && !downed && !moving && !eating && (activity === 'fight' || possessed);
       const fightPose =
-        striking && swing
+        eating?.pose ??
+        (striking && swing
           ? attackPose(m.style, swing.age, m.style === 'claw' && swing.left)
           : guarding
             ? readyPose(m.style, timeSeconds, c.id * 1.3)
-            : null;
+            : null);
       if (!downed) {
         const pose = fightPose ?? activityPose(timeSeconds, c.id * 1.3, activity);
         m.body.scaling.set(
@@ -823,6 +856,7 @@ export class EntitiesView {
         fightPose?.limbs ?? limbPose(timeSeconds, c.id + Math.PI / 2, limbs, moving, 10),
         possessed,
       );
+      this.placeFood(c.id, m, eating, meal, eatAge ?? 0, eatSeconds, timeSeconds);
       m.ring.setEnabled(!possessed);
       // El disco sigue plano en el suelo aunque el cuerpo se incline o se ladee al golpear.
       m.ring.rotation.x = Math.PI / 2 - m.body.rotation.x;
@@ -873,6 +907,8 @@ export class EntitiesView {
         this.creatures.delete(id);
         this.anims.forget(id);
         this.attacks.forget(id);
+        this.eats.forget(id);
+        this.dropFood(id);
         if (this.anims.takeKilled(id) && m.body.isEnabled()) {
           // Murió a la vista: cae y se desvanece (los modelos que solo salen de la vista desaparecen sin más).
           m.mood.setEnabled(false);
@@ -882,6 +918,128 @@ export class EntitiesView {
           this.dying.push({ mesh: m, born: timeSeconds });
         } else this.disposeCreature(m);
       }
+    }
+  }
+
+  readonly eats = new EatClock();
+  /** Lo que se está comiendo cada criatura (un cerdito, con alas o sin ellas). */
+  private readonly foods = new Map<number, { mesh: PigletMesh; meal: Meal }>();
+  /** Hasta dónde se ha mirado ya la comida de cada criatura (para no repetir mordiscos). */
+  private readonly eatSeen = new Map<number, number>();
+  private eatCues: EatCue[] = [];
+
+  /** Momentos de comida a la vista desde la última llamada (plumas, migas, trago, eructo). */
+  takeEatCues(): EatCue[] {
+    const out = this.eatCues;
+    this.eatCues = [];
+    return out;
+  }
+
+  private dropFood(id: number): void {
+    const f = this.foods.get(id);
+    if (f) disposePiglet(f.mesh);
+    this.foods.delete(id);
+    this.eatSeen.delete(id);
+  }
+
+  /** Un punto del modelo (`off` desde el hueso `bone`) llevado al mundo con la postura `turn` de ese hueso. */
+  private bonePoint(
+    m: CreatureMesh,
+    bone: 'root' | 'head',
+    turn: readonly number[],
+    off: readonly number[],
+  ): Vector3 {
+    const p = m.rig.rig.pivots[bone];
+    Quaternion.RotationYawPitchRollToRef(turn[1] ?? 0, turn[0] ?? 0, turn[2] ?? 0, eatQ);
+    eatV.set(off[0] ?? 0, off[1] ?? 0, off[2] ?? 0);
+    eatV.rotateByQuaternionToRef(eatQ, eatV);
+    eatV.addInPlaceFromFloats(p[0], p[1], p[2]);
+    return Vector3.TransformCoordinates(eatV, m.body.computeWorldMatrix(true));
+  }
+
+  /**
+   * El bocado: antes de atraparlo vuela (o sube del suelo) hacia la mano; luego va pegado a la mano derecha (o a la
+   * boca de la fiera), encoge con cada mordisco y desaparece al tragar. Apunta los momentos con efecto.
+   */
+  private placeFood(
+    id: number,
+    m: CreatureMesh,
+    frame: EatFrame | null,
+    meal: Meal | null,
+    age: number,
+    seconds: number,
+    timeSeconds: number,
+  ): void {
+    const shown = m.body.isEnabled();
+    if (!frame || !meal) {
+      this.dropFood(id);
+      return;
+    }
+    const limbs = frame.pose.limbs;
+    const mouth = this.bonePoint(m, 'head', limbs.head, m.eat.mouth);
+    const seen = this.eatSeen.get(id) ?? 0;
+    if (shown)
+      for (const beat of eatBeats(m.eatStyle, seen, age, seconds))
+        this.eatCues.push({ beat, meal, x: mouth.x, y: mouth.y, z: mouth.z });
+    this.eatSeen.set(id, age);
+    const grabAt = eatGrabAt(seconds);
+    const flying = age < grabAt;
+    let f = this.foods.get(id);
+    if (!f || f.meal !== meal) {
+      if (f) disposePiglet(f.mesh);
+      const t = (this.pigTemplates ??= buildPigletTemplates(this.scene));
+      const body = t.body.createInstance(`food${id}`);
+      body.isPickable = false;
+      const wings = [t.wingL, t.wingR].map((w, k) => {
+        const inst = w.createInstance(`foodWing${id}_${k}`);
+        inst.parent = body;
+        inst.position.set(WING_SHOULDER.x, WING_SHOULDER.y, (k === 0 ? 1 : -1) * WING_SHOULDER.z);
+        inst.isPickable = false;
+        inst.setEnabled(meal === 'piglet');
+        return inst;
+      });
+      f = { mesh: { body, wingL: wings[0]!, wingR: wings[1]! }, meal };
+      this.foods.set(id, f);
+    }
+    const scale = flying ? 1 : frame.food.scale;
+    const visible = shown && (flying || frame.food.at !== 'none') && scale > 0.02;
+    f.mesh.body.setEnabled(visible);
+    if (!visible) return;
+    const fromBeast = m.eatStyle === 'beast';
+    // Se atrapa delante del pecho y se sube a la boca; la fiera lo muerde ya desde el suelo.
+    const raise = fromBeast
+      ? 1
+      : Math.max(0, Math.min(1, (age - grabAt) / Math.max(0.001, eatRaiseAt(seconds) - grabAt)));
+    const chest = this.bonePoint(m, 'root', [0, 0, 0], m.eat.chest);
+    const lift = raise * raise * (3 - 2 * raise);
+    const held = Vector3.Lerp(chest, mouth, lift);
+    const size = m.height * 0.6 * scale;
+    // El bocado cuelga bajo la mano (su origen está en las pezuñas): se baja medio cuerpo.
+    const hang = size * 0.17;
+    const heading = m.body.rotation.y;
+    let x = held.x;
+    let y = held.y - hang;
+    let z = held.z;
+    if (flying) {
+      // Sale del corral delante de ella: el cerdito, volando en arco; la comida, del suelo.
+      const u = age / grabAt;
+      const k = u * u * (3 - 2 * u);
+      const fx = m.body.position.x + Math.sin(heading) * 0.9;
+      const fz = m.body.position.z + Math.cos(heading) * 0.9;
+      const fy = 0.1 * S + (meal === 'piglet' ? 0.35 : 0);
+      x = fx + (x - fx) * k;
+      y = fy + (y - fy) * k + (meal === 'piglet' ? Math.sin(Math.PI * u) * 0.3 : 0);
+      z = fz + (z - fz) * k;
+    }
+    f.mesh.body.position.set(x, y, z);
+    f.mesh.body.scaling.setAll(size);
+    // De cabeza hacia la boca en la mano; atravesado entre los dientes en la fiera.
+    f.mesh.body.rotation.set(0, heading + (fromBeast && !flying ? 0 : Math.PI / 2), 0);
+    if (meal === 'piglet') {
+      const flap = flying ? 1 : frame.food.flap;
+      const a = 0.15 + flap * wingFlap(timeSeconds * 1.4 + id);
+      f.mesh.wingL.rotation.x = -a;
+      f.mesh.wingR.rotation.x = a;
     }
   }
 
@@ -990,7 +1148,7 @@ export class EntitiesView {
         const n = pigs.length;
         const t = (this.pigTemplates ??= buildPigletTemplates(this.scene));
         const body = t.body.createInstance(`piglet${room.id}_${n}`);
-        body.scaling.setAll(S * 1.25);
+        body.scaling.setAll(S * 0.6);
         body.isPickable = false;
         const wings = [t.wingL, t.wingR].map((w, k) => {
           const inst = w.createInstance(`pigletWing${room.id}_${n}_${k}`);

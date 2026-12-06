@@ -93,6 +93,11 @@ export class Renderer {
     this.entities.swingNow(id, now);
   }
 
+  /** Momentos de las comidas a la vista desde el último fotograma (para sus partículas y sonidos). */
+  takeEatCues() {
+    return this.entities.takeEatCues();
+  }
+
   get anims() {
     return this.entities.anims;
   }

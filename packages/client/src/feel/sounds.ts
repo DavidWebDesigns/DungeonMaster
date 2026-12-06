@@ -72,6 +72,20 @@ export const SOUND_RECIPES: Readonly<Record<SoundName, readonly Layer[]>> = {
     { kind: 'noise', dur: 0.08, gain: 0.07, lowpass: 2500 },
   ],
   pickup: [{ kind: 'tone', freq: [500, 800], wave: 'sine', dur: 0.07, gain: 0.1 }],
+  // Comer en el Criadero: chillido corto del cerdito, mordisco, trago y eructo.
+  squeal: [
+    { kind: 'tone', freq: [1300, 1900], wave: 'sawtooth', dur: 0.09, gain: 0.05 },
+    { kind: 'tone', freq: [1800, 1100], wave: 'sawtooth', dur: 0.12, gain: 0.05, delay: 0.08 },
+  ],
+  chomp: [
+    { kind: 'noise', dur: 0.06, gain: 0.16, lowpass: 1400 },
+    { kind: 'tone', freq: [220, 120], wave: 'triangle', dur: 0.06, gain: 0.1 },
+  ],
+  gulp: [{ kind: 'tone', freq: [340, 140], wave: 'sine', dur: 0.18, gain: 0.16 }],
+  burp: [
+    { kind: 'tone', freq: [110, 80], wave: 'sawtooth', dur: 0.32, gain: 0.12 },
+    { kind: 'noise', dur: 0.25, gain: 0.08, lowpass: 400 },
+  ],
   hit: [
     { kind: 'noise', dur: 0.07, gain: 0.16, lowpass: 1800 },
     { kind: 'tone', freq: [260, 90], wave: 'square', dur: 0.07, gain: 0.07 },

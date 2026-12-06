@@ -439,6 +439,16 @@ export function clearOrder(c: Creature): void {
   c.dropRoom = 0;
 }
 
+/**
+ * Ya tiene la comida: se queda en el sitio comiendo `economy.eatSeconds` (el efecto ya se aplicó al cogerla). Así se
+ * ve la escena de comer en el cliente.
+ */
+function startEating(c: Creature): void {
+  c.mode = 'acting';
+  c.path = [];
+  c.actTimer = 0;
+}
+
 export function stopCreature(c: Creature): void {
   c.goal = 'none';
   c.mode = 'idle';
@@ -676,6 +686,8 @@ function arrive(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]
         room.stock--;
         c.hunger = 0;
         events.push({ type: 'ate', playerId: c.owner, creatureId: c.id });
+        startEating(c);
+        return;
       }
       doneDropped(state, c, 'hatchery');
       stopCreature(c);
@@ -696,6 +708,8 @@ function arrive(state: MatchState, rules: Rules, c: Creature, events: SimEvent[]
           creatureId: c.id,
           healed: Math.round(c.hp - before),
         });
+        startEating(c);
+        return;
       }
       stopCreature(c);
       return;
@@ -882,6 +896,22 @@ export function updateCreatures(
         if (c.actTimer >= rules.data.economy.sleep.restSeconds - EPS) {
           c.sleep = 0;
           doneDropped(state, c, 'lair');
+          stopCreature(c);
+        }
+        continue;
+      }
+      stopCreature(c);
+    }
+
+    // Comiendo: termina la comida salvo que la ataquen (entonces la deja y responde).
+    if ((c.goal === 'hatchery' || c.goal === 'piglet') && c.mode === 'acting') {
+      const attacked =
+        state.tick - c.attackedTick <
+        secondsToTicks(rules, rules.data.global.combat.wakeOnAttackSeconds);
+      if (!attacked) {
+        c.actTimer += dt;
+        if (c.actTimer >= rules.data.economy.eatSeconds - EPS) {
+          if (c.goal === 'hatchery') doneDropped(state, c, 'hatchery');
           stopCreature(c);
         }
         continue;

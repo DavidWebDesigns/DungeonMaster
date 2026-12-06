@@ -314,6 +314,19 @@ function armJoints(l: CreatureLook, s: number, drop = 0): ArmJoints {
   };
 }
 
+/**
+ * Puntos de la escena de comer (espacio del modelo, de pie y en reposo): delante del pecho, donde se atrapa el bocado
+ * (desde el centro del cuerpo), y delante de la boca, donde se muerde (desde el cuello). No dependen del largo del
+ * brazo, que cambia mucho entre modelos .glb: las manos llegan a esos puntos por la postura.
+ */
+export function eatPoints(l: CreatureLook): { chest: V3; mouth: V3 } {
+  const r = l.radius;
+  return {
+    chest: [0, l.height * 0.02, r * 1.35],
+    mouth: [0, r * 0.4, r * 1.15],
+  };
+}
+
 /** La mano derecha, donde van las armas. */
 const rightHand = (l: CreatureLook, drop = 0) => armJoints(l, 1, drop).hand;
 

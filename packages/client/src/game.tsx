@@ -12,6 +12,7 @@ import {
   type DataSet,
   type SimEvent,
 } from '@dm/shared';
+import { eatCueEffects } from './feel/eatAnim';
 import { deriveEffects, takeSnapshot, type FeelSnapshot, type SoundName } from './feel/effects';
 import { crosshairOf, reachOf } from './feel/attackReach';
 import { ControlGroups, centroid, isGroupSlot, type GroupSlot } from './input/controlGroups';
@@ -468,6 +469,12 @@ export class Game {
         this.selected?.kind === 'imp' ? this.selected.id : null,
         possessed ? this.firstPerson(possessed) : null,
       );
+      // Comidas a la vista: plumas al atrapar el cerdito, migas en cada mordisco, destello al tragar y eructo.
+      for (const cue of this.renderer.takeEatCues())
+        for (const e of eatCueEffects(cue)) {
+          if (e.type === 'burst') this.particles.burst(e);
+          else if (e.type === 'sound') this.playSound(e.sound, e.volume);
+        }
       this.updateHover();
       this.updateBuildTag();
       this.updateGroup();

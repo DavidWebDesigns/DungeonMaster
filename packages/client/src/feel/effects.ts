@@ -29,7 +29,11 @@ export type SoundName =
   | 'trap'
   | 'alarm'
   | 'combat'
-  | 'ability';
+  | 'ability'
+  | 'squeal'
+  | 'chomp'
+  | 'gulp'
+  | 'burp';
 
 export type Effect =
   | {
@@ -502,7 +506,7 @@ export function deriveEffects(
         // Una criatura se come un cerdito: destello verde y la vida que recupera.
         const c = state.creatures.find((k) => k.id === e.creatureId);
         if (c) {
-          burst(c.x, 0.7, c.y, [0.45, 0.95, 0.55], 10, 1.5, 2.4, 0.12);
+          // El destello y los sonidos los pone la escena de comer (eatAnim) al tragar.
           out.push({
             type: 'floater',
             x: c.x,
@@ -511,7 +515,6 @@ export function deriveEffects(
             color: '#8ff0a0',
           });
         }
-        out.push({ type: 'sound', sound: 'pop', volume: 0.7 });
         break;
       }
       case 'gambled': {

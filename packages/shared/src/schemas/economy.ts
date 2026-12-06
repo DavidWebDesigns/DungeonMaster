@@ -4,6 +4,8 @@ import { Fraction, NonNegativeNumber, PositiveInt, PositiveNumber, Seconds } fro
 /** economy.json: oro, día de pago, hambre y sueño (secciones 6.7 y 6.9). */
 export const EconomyConfig = z.strictObject({
   paydayIntervalSeconds: PositiveNumber,
+  /** Segundos que una criatura se queda comiendo en el Criadero tras coger la comida. */
+  eatSeconds: PositiveNumber,
   impCarryGold: PositiveInt,
   /** Oro que un Imp extrae por segundo de una veta. */
   miningGoldPerSecond: PositiveNumber,

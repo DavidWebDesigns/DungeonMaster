@@ -1,5 +1,6 @@
 {
   "paydayIntervalSeconds": 300,
+  "eatSeconds": 3,
   "impCarryGold": 300,
   "miningGoldPerSecond": 100,
   "hunger": {
