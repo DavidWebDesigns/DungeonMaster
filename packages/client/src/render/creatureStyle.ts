@@ -87,7 +87,7 @@ export function moodCloudOf(band: string, timeSeconds: number): MoodCloud {
       ? { color: [1, 0.95, 0.35], scale: { x: 2.2, y: 1.2 } }
       : { color: [0.22, 0.2, 0.28], scale: { x: 2.2, y: 1.2 } };
   }
-  return { color: icon.color, scale: { x: 1, y: 1 } };
+  return { color: icon.color, scale: CALM_SCALE };
 }
 
 /** Fracción de vida de 0 a 1. */
@@ -198,8 +198,11 @@ export const TRAP_LOOKS: Readonly<Record<string, TrapLook>> = {
 export const trapLookOf = (id: string): TrapLook => TRAP_LOOKS[id] ?? { color: [0.9, 0.9, 0.2] };
 
 /** Brillo verde que late sobre una criatura envenenada (cero si no lo está). Una vez por segundo y medio. */
+const NO_POISON: RGB = [0, 0, 0];
+const CALM_SCALE = { x: 1, y: 1 };
+
 export function poisonGlow(poisoned: boolean, timeSeconds: number): RGB {
-  if (!poisoned) return [0, 0, 0];
+  if (!poisoned) return NO_POISON;
   const k = 0.55 + 0.45 * Math.sin((timeSeconds * Math.PI * 2) / 1.5);
   return [0.08 * k, 0.42 * k, 0.04 * k];
 }

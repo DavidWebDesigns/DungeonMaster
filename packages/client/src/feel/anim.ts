@@ -314,6 +314,10 @@ export const WORK_STROKE_SPEED = 7.5;
 
 /** Giro (radianes en x, y, z, como `rotation` de Babylon) de cada articulación del esqueleto de `models.ts`. */
 export type Turn = [number, number, number];
+
+/** Giro nulo compartido por las posturas (nadie lo modifica: las mezclas crean listas nuevas). */
+const ZERO_TURN: Turn = [0, 0, 0];
+
 export interface LimbPose {
   head: Turn;
   armL: Turn;
@@ -354,106 +358,110 @@ export function limbPose(
   /** Fase del golpe de trabajo ya calculada (feel/impLevel.ts: va con su ritmo de trabajo); si no, `t·ritmo + fase`. */
   stroke?: number,
 ): LimbPose {
-  const p: LimbPose = {
-    head: [0, 0, 0],
-    armL: [0, 0, 0],
-    armR: [0, 0, 0],
-    legL: [0, 0, 0],
-    legR: [0, 0, 0],
-  };
+  // Cada giro se crea una sola vez (lo que no se mueve apunta al cero compartido): se llama por cada criatura en cada
+  // fotograma y antes dejaba una docena de listas de basura.
+  let head: Turn = ZERO_TURN;
+  let armL: Turn | null = null;
+  let armR: Turn | null = null;
+  let legL: Turn = ZERO_TURN;
+  let legR: Turn = ZERO_TURN;
   const w = walk ?? t * stride + phase;
   const breath = Math.sin(t * 2.2 + phase);
-  // Brazos quietos: un poco abiertos y respirando.
-  p.armL = [0.05 * breath, 0, -(0.1 + 0.03 * breath)];
-  p.armR = [0.05 * breath, 0, 0.1 + 0.03 * breath];
   const walking = moving && activity !== 'held' && activity !== 'downed' && activity !== 'sleep';
   if (walking) {
-    p.legL = [-0.55 * Math.sin(w), 0, 0];
-    p.legR = [0.55 * Math.sin(w), 0, 0];
-    p.head = [0.05 + 0.04 * Math.sin(w * 2), 0, 0.05 * Math.sin(w)];
+    legL = [-0.55 * Math.sin(w), 0, 0];
+    legR = [0.55 * Math.sin(w), 0, 0];
+    head = [0.05 + 0.04 * Math.sin(w * 2), 0, 0.05 * Math.sin(w)];
   }
   switch (activity) {
     case 'idle': {
       const look = smooth((Math.sin(t * 0.31 + phase * 1.7) - 0.35) / 0.4);
-      p.head = [0.04 * breath, look * 0.7 * Math.sin(t * 0.9 + phase), 0];
+      head = [0.04 * breath, look * 0.7 * Math.sin(t * 0.9 + phase), 0];
       break;
     }
     case 'walk':
-      p.armL = [0.6 * Math.sin(w), 0, -0.12];
-      p.armR = [-0.6 * Math.sin(w), 0, 0.12];
+      armL = [0.6 * Math.sin(w), 0, -0.12];
+      armR = [-0.6 * Math.sin(w), 0, 0.12];
       break;
     case 'fight': {
       const k = t * 5 + phase;
       const s = Math.max(0, Math.sin(k));
       const strike = s * s * s;
       // Recoge el brazo despacio (atrás y arriba) y lo descarga de golpe.
-      p.armR = [-2.3 + 1.9 * strike, 0, 0.15];
-      p.armL = [-1.0 - 0.15 * strike, 0, -0.3];
-      p.legL = [-0.35, 0, -0.1];
-      p.legR = [0.3, 0, 0.1];
-      p.head = [0.12 + 0.12 * strike, 0, 0];
+      armR = [-2.3 + 1.9 * strike, 0, 0.15];
+      armL = [-1.0 - 0.15 * strike, 0, -0.3];
+      legL = [-0.35, 0, -0.1];
+      legR = [0.3, 0, 0.1];
+      head = [0.12 + 0.12 * strike, 0, 0];
       break;
     }
     case 'eat': {
       const a = Math.max(0, Math.sin(t * 9 + phase));
       const b = Math.max(0, Math.sin(t * 9 + phase + Math.PI));
-      p.armR = [-1.5 - 0.5 * a, 0, -0.35];
-      p.armL = [-1.5 - 0.5 * b, 0, 0.35];
-      p.head = [0.15 + 0.25 * Math.max(a, b), 0, 0];
+      armR = [-1.5 - 0.5 * a, 0, -0.35];
+      armL = [-1.5 - 0.5 * b, 0, 0.35];
+      head = [0.15 + 0.25 * Math.max(a, b), 0, 0];
       break;
     }
     case 'sleep': {
-      p.armL = [0.15, 0, -0.3];
-      p.armR = [0.15, 0, 0.3];
-      p.head = [0.4 + 0.05 * Math.sin(t * 1.1 + phase), 0, 0.3];
+      armL = [0.15, 0, -0.3];
+      armR = [0.15, 0, 0.3];
+      head = [0.4 + 0.05 * Math.sin(t * 1.1 + phase), 0, 0.3];
       break;
     }
     case 'train': {
       const k = t * 6 + phase;
       const a = Math.max(0, Math.sin(k));
       const b = Math.max(0, -Math.sin(k));
-      p.armR = [-0.6 - 1.0 * a * a, 0, 0.05];
-      p.armL = [-0.6 - 1.0 * b * b, 0, -0.05];
-      p.legL = [-0.25 * Math.abs(Math.sin(k * 0.5)), 0, 0];
-      p.legR = [0.2 * Math.abs(Math.sin(k * 0.5)), 0, 0];
+      armR = [-0.6 - 1.0 * a * a, 0, 0.05];
+      armL = [-0.6 - 1.0 * b * b, 0, -0.05];
+      legL = [-0.25 * Math.abs(Math.sin(k * 0.5)), 0, 0];
+      legR = [0.2 * Math.abs(Math.sin(k * 0.5)), 0, 0];
       break;
     }
     case 'cheer': {
       const k = t * 4.2 + phase;
-      p.armL = [-2.7, 0, -0.35 - 0.3 * Math.sin(k * 2)];
-      p.armR = [-2.7, 0, 0.35 + 0.3 * Math.sin(k * 2 + 1)];
-      p.head = [-0.2, 0, 0.12 * Math.sin(k)];
+      armL = [-2.7, 0, -0.35 - 0.3 * Math.sin(k * 2)];
+      armR = [-2.7, 0, 0.35 + 0.3 * Math.sin(k * 2 + 1)];
+      head = [-0.2, 0, 0.12 * Math.sin(k)];
       break;
     }
     case 'work': {
       const k = stroke ?? t * WORK_STROKE_SPEED + phase;
       const s = Math.max(0, Math.sin(k));
-      p.armR = [-2.0 + 1.8 * s * s * s, 0, 0.1];
-      p.armL = [-0.9, 0, -0.2];
-      p.head = [0.2, 0, 0];
+      armR = [-2.0 + 1.8 * s * s * s, 0, 0.1];
+      armL = [-0.9, 0, -0.2];
+      head = [0.2, 0, 0];
       break;
     }
     case 'carry':
-      p.armL = [-2.75, 0, 0.25];
-      p.armR = [-2.75, 0, -0.25];
-      p.head = [-0.1, 0, 0];
+      armL = [-2.75, 0, 0.25];
+      armR = [-2.75, 0, -0.25];
+      head = [-0.1, 0, 0];
       break;
     case 'held': {
       const k = t * 12 + phase;
-      p.legL = [0.7 * Math.sin(k), 0, -0.2];
-      p.legR = [-0.7 * Math.sin(k), 0, 0.2];
-      p.armL = [-2.1 + 0.6 * Math.sin(k * 0.9 + 2), 0, -0.5];
-      p.armR = [-2.1 + 0.6 * Math.sin(k * 0.9), 0, 0.5];
-      p.head = [-0.15, 0, 0.2 * Math.sin(k * 0.5)];
+      legL = [0.7 * Math.sin(k), 0, -0.2];
+      legR = [-0.7 * Math.sin(k), 0, 0.2];
+      armL = [-2.1 + 0.6 * Math.sin(k * 0.9 + 2), 0, -0.5];
+      armR = [-2.1 + 0.6 * Math.sin(k * 0.9), 0, 0.5];
+      head = [-0.15, 0, 0.2 * Math.sin(k * 0.5)];
       break;
     }
     case 'downed':
-      p.armL = [0, 0, -1.3];
-      p.armR = [0, 0, 1.3];
-      p.legL = [0, 0, -0.45];
-      p.legR = [0, 0, 0.45];
-      p.head = [0, 0, 0.3];
+      armL = [0, 0, -1.3];
+      armR = [0, 0, 1.3];
+      legL = [0, 0, -0.45];
+      legR = [0, 0, 0.45];
+      head = [0, 0, 0.3];
       break;
   }
-  return p;
+  // Brazos quietos: un poco abiertos y respirando.
+  return {
+    head,
+    armL: armL ?? [0.05 * breath, 0, -(0.1 + 0.03 * breath)],
+    armR: armR ?? [0.05 * breath, 0, 0.1 + 0.03 * breath],
+    legL,
+    legR,
+  };
 }

@@ -30,12 +30,15 @@ export type Foot = 'L' | 'R';
  * Pies que se apoyan al pasar la fase de `from` a `to` (sin incluir `from`). Con las piernas de `limbPose`
  * (`legL = −0,55·sin w`), el izquierdo llega delante y pisa en w = π/2 + 2πk y el derecho en w = 3π/2 + 2πk.
  */
-export function footfallsBetween(from: number, to: number): Foot[] {
-  if (!(to > from)) return [];
+/** Ningún pie: compartido (es lo de casi todos los fotogramas). */
+const NO_FEET: readonly Foot[] = Object.freeze([]);
+
+export function footfallsBetween(from: number, to: number): readonly Foot[] {
+  if (!(to > from)) return NO_FEET;
   const k = (w: number) => Math.floor((w - Math.PI / 2) / Math.PI);
   const out: Foot[] = [];
   for (let n = k(from) + 1; n <= k(to); n++) out.push(n % 2 === 0 ? 'L' : 'R');
-  return out;
+  return out.length > 0 ? out : NO_FEET;
 }
 
 export interface StepResult {
@@ -43,8 +46,8 @@ export interface StepResult {
   phase: number;
   /** ¿Mueve los pies? (andando o girando en el sitio). */
   stepping: boolean;
-  /** Pies que se apoyan en este fotograma. */
-  feet: Foot[];
+  /** Pies que se apoyan en este fotograma (casi siempre ninguno: la lista vacía compartida). */
+  feet: readonly Foot[];
 }
 
 interface Cycle {

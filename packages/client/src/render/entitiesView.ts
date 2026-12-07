@@ -42,6 +42,7 @@ import {
   type DataSet,
   type MatchState,
   type Room,
+  type Task,
 } from '@dm/shared';
 import type { GameSource } from '../sandbox/source';
 import { mix, playerColor, ROOM_COLORS, type RGB } from './palette';
@@ -226,6 +227,8 @@ function hangPoint(h: HandHang, slot: number, length: number): { x: number; y: n
 
 interface ImpMesh {
   body: Mesh;
+  /** Clave de sus pisadas, caídas y agarre (`i:<id>`), hecha una vez y no en cada fotograma. */
+  key: string;
   /** Hacia dónde mira (ángulo en y), suavizado. */
   heading: number;
   /** Saco de oro sobre la cabeza (instancia de `sackTemplate`), que se balancea y crece con lo que lleva. */
@@ -259,6 +262,8 @@ function disposePiglet(p: PigletMesh | undefined): void {
 
 interface CreatureMesh {
   body: Mesh;
+  /** Clave de sus pisadas, caídas y agarre (`c:<id>`), hecha una vez y no en cada fotograma. */
+  key: string;
   mood: Mesh;
   /** Barra de vida (con marco en las rivales y en la seleccionada). */
   bar: HpBar;
@@ -371,6 +376,13 @@ const DOWNED_POSE: Omit<AttackPose, 'limbs'> = {
   lunge: 0,
 };
 /** De los Imps solo se mezclan las extremidades: el cuerpo lo mueven su paso y su trabajo. */
+/** Sin caída (lo más común): compartido, para no crear un objeto por unidad y fotograma. */
+const NO_FALL: Readonly<{ sx: number; sy: number }> = { sx: 1, sy: 1 };
+
+/** Clave de la mano: los Imps en negativo, para no chocar con las criaturas. */
+const handKey = (h: { kind: 'creature' | 'imp'; id: number }) =>
+  h.kind === 'imp' ? -1 - h.id : h.id;
+
 const IMP_REST_POSE: Omit<AttackPose, 'limbs'> = { ...DOWNED_POSE, sx: 1, sy: 1 };
 
 /** Los muebles de una sala: fijos, animados, muñecos, camas y modelos .glb puestos. */
@@ -454,18 +466,22 @@ export class EntitiesView {
    * Caída al soltar: si en el fotograma anterior colgaba de la mano, empieza a caer desde allí. Coloca el cuerpo
    * (ya puesto en su sitio del suelo) en su punto de la caída y devuelve las escalas del aplastamiento.
    */
-  private fallFrom(key: string, body: AbstractMesh, now: number): { sx: number; sy: number } {
+  private fallFrom(
+    key: string,
+    body: AbstractMesh,
+    now: number,
+  ): Readonly<{ sx: number; sy: number }> {
     const from = this.lastHeld.get(key);
     if (from) {
       this.lastHeld.delete(key);
       this.falls.set(key, { start: now, from, height: Math.max(0, from.y - body.position.y) });
     }
     const fall = this.falls.get(key);
-    if (!fall) return { sx: 1, sy: 1 };
+    if (!fall) return NO_FALL;
     const f = dropFall(now - fall.start, fall.height);
     if (f.done) {
       this.falls.delete(key);
-      return { sx: 1, sy: 1 };
+      return NO_FALL;
     }
     body.position.x = fall.from.x + (body.position.x - fall.from.x) * f.travel;
     body.position.z = fall.from.z + (body.position.z - fall.from.z) * f.travel;
@@ -560,15 +576,36 @@ export class EntitiesView {
 
   /** Qué suelo hay en cada punto del mapa (tierra, piedra, agua o lava). */
   private floorLookup(sandbox: GameSource, data: DataSet): (x: number, z: number) => FloorKind {
-    const { state } = sandbox;
+    // Una vez por partida: el estado se lee al llamar (en red llega uno nuevo con cada cambio).
+    if (this.floorAt && this.floorFor === sandbox && this.floorData === data) return this.floorAt;
     const kinds = rulesOf(data).terrain.map((t) => floorKindOf(t.id));
-    return (x, z) => {
+    this.floorFor = sandbox;
+    this.floorData = data;
+    this.floorAt = (x, z) => {
+      const state = sandbox.state;
       const tx = Math.floor(x);
       const tz = Math.floor(z);
       if (tx < 0 || tz < 0 || tx >= state.width || tz >= state.height) return 'dirt';
       return kinds[state.terrain[tz * state.width + tx] as number] ?? 'dirt';
     };
+    return this.floorAt;
   }
+  private floorFor: GameSource | null = null;
+  private floorData: DataSet | null = null;
+  private floorAt: ((x: number, z: number) => FloorKind) | null = null;
+  // Colecciones del fotograma: se vacían y se reusan en vez de crearse cada vez (menos basura para el recolector).
+  private readonly aliveImps = new Set<number>();
+  /** Uno por lista (cadáveres, cerditos, barras del Corazón, de las salas y trampas). */
+  private readonly aliveScratch = Array.from({ length: 5 }, () => new Set<number>());
+  private readonly aliveCreatures = new Set<number>();
+  private readonly handIndex = new Map<number, number>();
+  private readonly taskById = new Map<number, Task>();
+  private readonly roomById = new Map<number, Room>();
+  private readonly creatureById = new Map<number, Creature>();
+  private readonly sparring = new Map<number, number>();
+  private readonly fills = new Map<number, number>();
+  private speedsOf: DataSet | null = null;
+  private speeds = new Map<string, number>();
 
   /** Pisadas de este fotograma (las vacía). */
   takeStepCues(): StepCue[] {
@@ -886,7 +923,8 @@ export class EntitiesView {
     hiddenId: number | null = null,
   ): void {
     const { state } = sandbox;
-    const alive = new Set<number>();
+    const alive = this.aliveImps;
+    alive.clear();
     this.frameDt =
       this.lastFrameAt === null ? 0 : Math.max(0, Math.min(0.1, timeSeconds - this.lastFrameAt));
     this.lastFrameAt = timeSeconds;
@@ -896,14 +934,18 @@ export class EntitiesView {
     const slapBonus = data.global.slap.workSpeedBonus;
     const impMaxLevel = data.global.imps.leveling.maxLevel;
     // Posición de cada cosa en la mano: cuelgan en fila junto al cursor, en el orden en que se recogieron.
-    const handIndex = new Map<string, number>();
+    // Clave numérica: los Imps en negativo (sus ids pueden coincidir con los de las criaturas).
+    const handIndex = this.handIndex;
+    handIndex.clear();
     const me = state.players.find((p) => p.id === localPlayer);
-    me?.hand.forEach((h, n) => handIndex.set(`${h.kind}:${h.id}`, n));
+    if (me) for (let n = 0; n < me.hand.length; n++) handIndex.set(handKey(me.hand[n]!), n);
     const hiddenByFog = (owner: number, x: number, y: number) =>
       visible !== null &&
       owner !== localPlayer &&
       visible[Math.floor(y) * state.width + Math.floor(x)] !== 1;
-    const taskById = new Map(state.tasks.map((t) => [t.id, t]));
+    const taskById = this.taskById;
+    taskById.clear();
+    for (const t of state.tasks) taskById.set(t.id, t);
     for (const imp of state.imps) {
       alive.add(imp.id);
       let m = this.imps.get(imp.id);
@@ -968,31 +1010,40 @@ export class EntitiesView {
           z.setEnabled(false);
           zs.push(z);
         }
-        m = { body, gold, mark, zs, rings: [], heading: 0, rig: rig as ModelRig };
+        m = {
+          body,
+          key: `i:${imp.id}`,
+          gold,
+          mark,
+          zs,
+          rings: [],
+          heading: 0,
+          rig: rig as ModelRig,
+        };
         this.imps.set(imp.id, m);
       }
       const prev = sandbox.previous.get(imp.id) ?? imp;
       const a = sandbox.alpha;
-      let impFall = { sx: 1, sy: 1 };
+      let impFall = NO_FALL;
       let impStep: StepResult | null = null;
       if (imp.held) {
         // En la mano: cuelga junto al cursor y se balancea. Solo los de la mano del jugador local: los que tiene otro
         // jugador en la suya no están en el mapa y no se dibujan (antes colgaban del cursor propio como si fueran tuyos).
-        const n = handIndex.get(`imp:${imp.id}`);
+        const n = handIndex.get(-1 - imp.id);
         const inMyHand = n !== undefined && (handAt !== null || this.hand !== null);
         const at = handAt ?? { x: imp.x, y: imp.y };
         if (this.hand && n !== undefined) {
           // Colgando de la mano de esqueleto, con su balanceo.
           const p = hangPoint(this.hand, n, IMP_HEIGHT / 2 + 0.2);
           m.body.position.set(p.x, p.y, p.z);
-          this.lastHeld.set(`i:${imp.id}`, p);
+          this.lastHeld.set(m.key, p);
         } else
           m.body.position.set(
             at.x + (n ?? 0) * 0.25,
             1.5 + 0.1 * Math.sin(timeSeconds * 6 + (n ?? 0)),
             at.y,
           );
-        this.setLifted(`i:${imp.id}`, m.body, !!this.hand && n !== undefined);
+        this.setLifted(m.key, m.body, !!this.hand && n !== undefined);
         m.body.setEnabled(inMyHand);
         m.gold.setEnabled(imp.carry > 0 && inMyHand);
       } else {
@@ -1003,7 +1054,7 @@ export class EntitiesView {
         const pz = prev.y + (imp.y - prev.y) * a;
         // El paso avanza con lo que anda (no patina) y al girar en el sitio da pasitos.
         impStep = this.walks.advance(
-          `i:${imp.id}`,
+          m.key,
           px,
           pz,
           m.heading,
@@ -1014,8 +1065,8 @@ export class EntitiesView {
         );
         const hop = impStep.stepping ? 0.04 * S * Math.abs(Math.cos(impStep.phase)) : 0;
         m.body.position.set(px, 0.1 * S + IMP_HEIGHT / 2 + hop, pz);
-        this.setLifted(`i:${imp.id}`, m.body, false);
-        impFall = this.fallFrom(`i:${imp.id}`, m.body, timeSeconds);
+        this.setLifted(m.key, m.body, false);
+        impFall = this.fallFrom(m.key, m.body, timeSeconds);
         m.gold.setEnabled(imp.carry > 0 && !hiddenByFog(imp.owner, imp.x, imp.y));
         m.body.setEnabled(!hiddenByFog(imp.owner, imp.x, imp.y));
       }
@@ -1212,7 +1263,8 @@ export class EntitiesView {
       f.scaling.set(a, a * (1.15 + 0.15 * Math.sin(timeSeconds * 9 + k * 2.3)), a);
     });
     // Una vez por sala, no por montón.
-    const fills = new Map<number, number>();
+    const fills = this.fills;
+    fills.clear();
     for (const b of this.treasuryBlocks) {
       let fill = fills.get(b.roomId);
       if (fill === undefined) {
@@ -1334,6 +1386,7 @@ export class EntitiesView {
     stars.setEnabled(false);
     return {
       body,
+      key: `c:${id}`,
       mood,
       bar,
       moodMat,
@@ -1358,31 +1411,47 @@ export class EntitiesView {
     handAt: { x: number; y: number } | null,
     hiddenByFog: (owner: number, x: number, y: number) => boolean,
     hoverUnit: { kind: 'creature' | 'imp'; id: number } | null,
-    handIndex: Map<string, number>,
+    handIndex: ReadonlyMap<number, number>,
     localPlayer: number,
     selectedId: number | null,
     hiddenId: number | null,
   ): void {
     const { state } = sandbox;
     const rules = rulesOf(data);
-    const alive = new Set<number>();
+    const alive = this.aliveCreatures;
+    alive.clear();
     const floorAt = this.floorLookup(sandbox, data);
-    const speeds = new Map(data.creatures.map((d) => [d.id, d.base.speed]));
+    if (this.speedsOf !== data) {
+      this.speedsOf = data;
+      this.speeds = new Map(data.creatures.map((d) => [d.id, d.base.speed]));
+    }
+    const speeds = this.speeds;
     const speedOf = (type: string) => speeds.get(type) ?? 1.8;
     // Entrenando: en qué sala está cada una y las parejas del Foso de combate.
-    const roomById = new Map(state.rooms.map((r) => [r.id, r]));
+    const roomById = this.roomById;
+    roomById.clear();
+    for (const r of state.rooms) roomById.set(r.id, r);
     const trainingIn = (c: Creature) =>
       c.goal === 'training' && c.mode === 'acting' && !c.held && c.downedUntil <= 0
         ? roomById.get(c.targetRoom)
         : undefined;
-    const pitIds = new Map<number, number[]>();
+    // Casi siempre vacío: solo se crean listas si hay alguien en un Foso.
+    let pitIds: Map<number, number[]> | null = null;
     for (const c of state.creatures) {
       const r = trainingIn(c);
-      if (r?.type === 'combatPit') pitIds.set(r.id, [...(pitIds.get(r.id) ?? []), c.id]);
+      if (r?.type !== 'combatPit') continue;
+      pitIds ??= new Map();
+      const ids = pitIds.get(r.id);
+      if (ids) ids.push(c.id);
+      else pitIds.set(r.id, [c.id]);
     }
-    const sparring = new Map<number, number>();
-    for (const ids of pitIds.values()) for (const [a, b] of sparPairs(ids)) sparring.set(a, b);
-    const creatureById = new Map(state.creatures.map((c) => [c.id, c]));
+    const sparring = this.sparring;
+    sparring.clear();
+    if (pitIds)
+      for (const ids of pitIds.values()) for (const [a, b] of sparPairs(ids)) sparring.set(a, b);
+    const creatureById = this.creatureById;
+    creatureById.clear();
+    for (const c of state.creatures) creatureById.set(c.id, c);
     for (const c of state.creatures) {
       alive.add(c.id);
       let m = this.creatures.get(c.id);
@@ -1392,27 +1461,27 @@ export class EntitiesView {
       }
       const a = sandbox.alpha;
       const prev = sandbox.previousCreatures.get(c.id) ?? c;
-      let creatureFall = { sx: 1, sy: 1 };
+      let creatureFall = NO_FALL;
       let step: StepResult | null = null;
       if (c.held) {
         // En la mano: cuelga junto al cursor y se balancea. Solo las de la mano del jugador local: las que tiene otro
         // jugador (un bot rival, por ejemplo) no están en el mapa y no se dibujan, ni junto al cursor propio.
         const at = handAt ?? { x: c.x, y: c.y };
-        const slot = handIndex.get(`creature:${c.id}`);
+        const slot = handIndex.get(c.id);
         m.body.setEnabled((handAt !== null || this.hand !== null) && slot !== undefined);
         const held = slot ?? 0;
         if (this.hand && slot !== undefined) {
           // Colgando de la mano de esqueleto por la cabeza, con su balanceo.
           const p = hangPoint(this.hand, held, m.height / 2 + 0.3);
           m.body.position.set(p.x, p.y, p.z);
-          this.lastHeld.set(`c:${c.id}`, p);
+          this.lastHeld.set(m.key, p);
         } else
           m.body.position.set(
             at.x + held * 0.25,
             1.5 + 0.1 * Math.sin(timeSeconds * 6 + held),
             at.y,
           );
-        this.setLifted(`c:${c.id}`, m.body, !!this.hand && slot !== undefined);
+        this.setLifted(m.key, m.body, !!this.hand && slot !== undefined);
       } else {
         m.body.setEnabled(true);
         // Mira hacia donde camina y se balancea un poco al andar.
@@ -1428,7 +1497,7 @@ export class EntitiesView {
         const pz = prev.y + (c.y - prev.y) * a;
         // El paso avanza con lo que anda (no patina) y al girar en el sitio da pasitos (poseída, no: gira la cámara).
         step = this.walks.advance(
-          `c:${c.id}`,
+          m.key,
           px,
           pz,
           c.id === hiddenId ? 0 : m.heading,
@@ -1440,8 +1509,8 @@ export class EntitiesView {
         // El cuerpo sube cuando las piernas pasan juntas y baja al apoyar.
         const bob = step.stepping ? 0.03 * S * Math.abs(Math.cos(step.phase)) : 0;
         m.body.position.set(px, 0.1 * S + m.height / 2 + bob, pz);
-        this.setLifted(`c:${c.id}`, m.body, false);
-        creatureFall = this.fallFrom(`c:${c.id}`, m.body, timeSeconds);
+        this.setLifted(m.key, m.body, false);
+        creatureFall = this.fallFrom(m.key, m.body, timeSeconds);
       }
       if (!c.held && hiddenByFog(c.owner, c.x, c.y)) m.body.setEnabled(false);
       const possessed = c.id === hiddenId;
@@ -1802,7 +1871,8 @@ export class EntitiesView {
    * se dibujan los que se ven.
    */
   private updateCorpses(state: MatchState, localPlayer: number, visible: Uint8Array | null): void {
-    const alive = new Set<number>();
+    const alive = this.aliveScratch[0]!;
+    alive.clear();
     for (const b of state.corpses) {
       const tile = Math.floor(b.y) * state.width + Math.floor(b.x);
       if (visible !== null && visible[tile] !== 1 && b.origin !== localPlayer) continue;
@@ -1889,7 +1959,8 @@ export class EntitiesView {
    * una instancia del mismo modelo (`pigletModel.ts`), con las alas aparte para aletear.
    */
   private updatePiglets(state: MatchState, localPlayer: number, timeSeconds: number): void {
-    const alive = new Set<number>();
+    const alive = this.aliveScratch[1]!;
+    alive.clear();
     for (const room of state.rooms) {
       if (room.type !== 'hatchery' || room.owner !== localPlayer || room.piglets <= 0) continue;
       alive.add(room.id);
@@ -1959,7 +2030,8 @@ export class EntitiesView {
     localPlayer: number,
     visible: Uint8Array | null,
   ): void {
-    const alive = new Set<number>();
+    const alive = this.aliveScratch[2]!;
+    alive.clear();
     const maxHp = data.global.heart.hp;
     for (const room of state.rooms) {
       if (room.type !== 'heart') continue;
@@ -2019,7 +2091,8 @@ export class EntitiesView {
     visible: Uint8Array | null,
   ): void {
     const maxHp = data.global.roomTileHp;
-    const alive = new Set<number>();
+    const alive = this.aliveScratch[3]!;
+    alive.clear();
     for (const room of state.rooms) {
       if (room.type === 'heart') continue;
       for (const t of room.tiles) {
@@ -2071,7 +2144,8 @@ export class EntitiesView {
     localPlayer: number,
     visible: Uint8Array | null,
   ): void {
-    const alive = new Set<number>();
+    const alive = this.aliveScratch[4]!;
+    alive.clear();
     const rules = rulesOf(data);
     for (const t of state.traps) {
       const mine = t.owner === localPlayer;
