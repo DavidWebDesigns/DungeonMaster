@@ -2,29 +2,40 @@
  * La mano de esqueleto en pantalla: sigue al ratón a una altura fija sobre el suelo (con cámara ortográfica, cualquier
  * punto del rayo del ratón se ve justo bajo el puntero), mira hacia donde mira la cámara, se ladea con la velocidad y
  * pone la postura del animador (feel/handAnim.ts). Lo que lleva cuelga de un péndulo (feel/handSway.ts).
+ *
+ * Barata: la postura va a los huesos (la GPU dobla la malla) y la mano se coloca con cuentas directas, sin calcular
+ * matrices de nodos ni crear objetos en cada fotograma.
  */
 import type { Scene } from '@babylonjs/core/scene';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { HandAnimator, swayTilt, type HandAction, type HandMode } from '../feel/handAnim';
+import { HandAnimator, modePose, swayTilt, type HandAction, type HandMode } from '../feel/handAnim';
 import { HangSpring } from '../feel/handSway';
-import { HAND_SIDE, buildHandModel, type HandModel } from './handModel';
+import {
+  GRIP_LOCAL,
+  HAND_SIDE,
+  WRIST_BACK,
+  buildHandModel,
+  indexTipAt,
+  type HandModel,
+} from './handModel';
 import type { RGB } from './palette';
 import { ISO } from './cameraMath';
 
 /** Altura (tiles) a la que va la mano: por encima de los muros más altos, con lo que lleva colgando debajo. */
 export const HAND_HEIGHT = 3.3;
 
-/** Dónde va la muñeca respecto al origen de la mano (en largos de mano). */
-const WRIST_BACK = 0.55;
+/** Tamaño de la mano respecto a la escala que pide el zoom (más pequeña que antes, para no tapar el juego). */
+export const HAND_SIZE = 0.6;
+
 /** Cuánto se levanta la mano para mirar a la cámara (lo que le falta a su inclinación para ir de frente, al 70 %). */
 const FACE_CAMERA = (Math.PI / 2 - (ISO.elevationDeg * Math.PI) / 180) * 0.7;
-/** De lado, como una flecha de puntero: girada en la pantalla con los dedos hacia arriba a la izquierda... */
-export const HAND_SCREEN_TILT = 0.62;
+/**
+ * De lado, como una flecha de puntero que señala de derecha a izquierda: girada en la pantalla (en torno a la normal
+ * del dorso) con la punta del índice arriba a la izquierda y la mano abajo a la derecha...
+ */
+export const HAND_SCREEN_TILT = -0.62;
 /** ...y algo vuelta sobre el eje de los dedos, enseñando el canto del pulgar. */
-export const HAND_EDGE_TURN = 0.5;
-/** Rapidez (1/s) con la que la mano se recoloca para dejar la punta del índice bajo el puntero (rápida pero suave,
- * para que un toque con el dedo se vea bajar y volver). */
-const TIP_FOLLOW = 9;
+export const HAND_EDGE_TURN = -0.5;
 
 export interface HandFrame {
   /** Punto del rayo del ratón a `HAND_HEIGHT`, o null si el ratón no está sobre el juego. */
@@ -42,23 +53,52 @@ export interface HandFrame {
   dt: number;
 }
 
+const UP = Vector3.Up();
+const FORWARD = Vector3.Forward();
+
+/**
+ * Giro de la mano en el mundo: el dorso mira a la cámara, con los dedos hacia arriba de la pantalla y algo de
+ * perspectiva; de lado, girada en la pantalla y vuelta sobre los dedos. `yaw` es el de la postura.
+ */
+export function handOrientation(
+  fx: number,
+  fz: number,
+  yaw: number,
+  out: Quaternion,
+  tmp = new Quaternion(),
+): Quaternion {
+  Quaternion.RotationYawPitchRollToRef(Math.atan2(fx, fz) + yaw * HAND_SIDE, -FACE_CAMERA, 0, out);
+  out.multiplyInPlace(Quaternion.RotationAxisToRef(UP, HAND_SCREEN_TILT * HAND_SIDE, tmp));
+  out.multiplyInPlace(Quaternion.RotationAxisToRef(FORWARD, HAND_EDGE_TURN * HAND_SIDE, tmp));
+  return out;
+}
+
 export class HandView {
   private readonly model: HandModel;
   private readonly anim = new HandAnimator();
   readonly spring = new HangSpring();
-  private last: { x: number; z: number } | null = null;
-  private vel = { x: 0, z: 0 };
-  private acc = { x: 0, z: 0 };
-  /** Desplazamiento de la mano que pone la punta del índice bajo el puntero (suavizado). */
-  private tipOffset: Vector3 | null = null;
+  private hasLast = false;
+  private lastX = 0;
+  private lastZ = 0;
+  private velX = 0;
+  private velZ = 0;
+  private accX = 0;
+  private accZ = 0;
   private readonly orient = new Quaternion();
+  private readonly tmpQ = new Quaternion();
+  private readonly wristQ = new Quaternion();
+  private readonly tmpV = new Vector3();
+  /** Punta del índice al señalar, en el espacio de la mano: lo que se pone justo bajo el puntero. */
+  private readonly tipAnchor: Vector3;
+  private readonly grip = new Vector3();
   private shown = false;
-
   private readonly gem: RGB;
 
   constructor(scene: Scene, ownerColor: RGB) {
     this.gem = ownerColor;
     this.model = buildHandModel(scene, ownerColor);
+    this.model.root.rotationQuaternion = this.orient;
+    this.tipAnchor = indexTipAt(this.model.geometry, modePose('point', 0));
     this.model.root.setEnabled(false);
   }
 
@@ -74,8 +114,7 @@ export class HandView {
   /** Punto del mundo del que cuelga lo que lleva (solo si la mano está a la vista). */
   gripPoint(): { x: number; y: number; z: number } | null {
     if (!this.shown) return null;
-    const p = this.model.grip.getAbsolutePosition();
-    return { x: p.x, y: p.y, z: p.z };
+    return { x: this.grip.x, y: this.grip.y, z: this.grip.z };
   }
 
   update(f: HandFrame): void {
@@ -85,30 +124,29 @@ export class HandView {
       model.root.setEnabled(show);
       this.shown = show;
       if (!show) {
-        this.last = null;
-        this.tipOffset = null;
+        this.hasLast = false;
         this.spring.reset();
       }
     }
     if (!show || !f.at) return;
     const at = f.at;
     // Velocidad y aceleración suavizadas (para ladearse y para el péndulo).
-    if (this.last && f.dt > 0) {
+    if (this.hasLast && f.dt > 0) {
       const k = 1 - Math.exp(-f.dt * 14);
-      const vx = (at.x - this.last.x) / f.dt;
-      const vz = (at.z - this.last.z) / f.dt;
-      const nx = this.vel.x + (vx - this.vel.x) * k;
-      const nz = this.vel.z + (vz - this.vel.z) * k;
+      const nx = this.velX + ((at.x - this.lastX) / f.dt - this.velX) * k;
+      const nz = this.velZ + ((at.z - this.lastZ) / f.dt - this.velZ) * k;
       const ka = 1 - Math.exp(-f.dt * 10);
-      this.acc.x += ((nx - this.vel.x) / f.dt - this.acc.x) * ka;
-      this.acc.z += ((nz - this.vel.z) / f.dt - this.acc.z) * ka;
-      this.vel = { x: nx, z: nz };
+      this.accX += ((nx - this.velX) / f.dt - this.accX) * ka;
+      this.accZ += ((nz - this.velZ) / f.dt - this.accZ) * ka;
+      this.velX = nx;
+      this.velZ = nz;
     } else {
-      this.vel = { x: 0, z: 0 };
-      this.acc = { x: 0, z: 0 };
+      this.velX = this.velZ = this.accX = this.accZ = 0;
     }
-    this.last = { x: at.x, z: at.z };
-    this.spring.step(f.dt, this.acc.x, this.acc.z, f.weight);
+    this.hasLast = true;
+    this.lastX = at.x;
+    this.lastZ = at.z;
+    this.spring.step(f.dt, this.accX, this.accZ, f.weight);
 
     this.anim.setMode(f.mode, f.now);
     const p = this.anim.sample(f.now);
@@ -117,69 +155,50 @@ export class HandView {
     const fx = f.forward.x / flen;
     const fz = f.forward.z / flen;
     // Velocidad vista desde la cámara: a la derecha de la pantalla y hacia arriba de la pantalla.
-    const right = this.vel.x * fz - this.vel.z * fx;
-    const ahead = this.vel.x * fx + this.vel.z * fz;
-    const tilt = swayTilt(right, ahead);
+    const tilt = swayTilt(this.velX * fz - this.velZ * fx, this.velX * fx + this.velZ * fz);
+    const scale = f.scale * HAND_SIZE;
 
-    model.root.position.set(at.x, HAND_HEIGHT + p.lift * f.scale, at.z);
-    // El dorso mira a la cámara, con los dedos hacia arriba de la pantalla y algo de perspectiva; de lado, como una
-    // flecha de puntero: girada en la pantalla (en torno a la normal del dorso) y vuelta sobre los dedos.
-    Quaternion.RotationYawPitchRollToRef(
-      Math.atan2(fx, fz) + p.yaw * HAND_SIDE,
-      -FACE_CAMERA,
-      0,
-      this.orient,
+    handOrientation(fx, fz, p.yaw, this.orient, this.tmpQ);
+    model.root.scaling.setAll(scale);
+    // La punta del índice (en su postura de señalar) cae justo bajo el puntero en este mismo fotograma: con cámara
+    // ortográfica vale cualquier punto del rayo, así que basta con restar dónde queda la punta. Lo que mueve la postura
+    // (un toque, coger, soltar) se ve, porque se mide con la postura fija; `lift` sube o baja toda la mano.
+    this.tipAnchor.scaleToRef(scale, this.tmpV);
+    this.tmpV.rotateByQuaternionToRef(this.orient, this.tmpV);
+    model.root.position.set(
+      at.x - this.tmpV.x,
+      HAND_HEIGHT - this.tmpV.y + p.lift * scale,
+      at.z - this.tmpV.z,
     );
-    this.orient.multiplyInPlace(
-      Quaternion.RotationAxis(Vector3.Up(), HAND_SCREEN_TILT * HAND_SIDE),
-    );
-    this.orient.multiplyInPlace(
-      Quaternion.RotationAxis(Vector3.Forward(), HAND_EDGE_TURN * HAND_SIDE),
-    );
-    model.root.rotationQuaternion = this.orient;
-    model.root.scaling.setAll(f.scale);
-    model.wrist.position.set(0, 0, -WRIST_BACK);
-    model.wrist.rotation.set(p.pitch + tilt.pitch, 0, (p.roll + tilt.roll) * HAND_SIDE);
-    model.fingers.forEach((rig, i) => {
+
+    // La postura, a los huesos.
+    const b = model.bones;
+    const g = model.geometry;
+    const wristPitch = p.pitch + tilt.pitch;
+    const wristRoll = (p.roll + tilt.roll) * HAND_SIDE;
+    b[g.wrist]!.setYawPitchRoll(0, wristPitch, wristRoll);
+    for (let i = 0; i < 4; i++) {
       const fp = p.fingers[i]!;
-      rig.knuckle.rotation.set(fp.curl[0], fp.spread * HAND_SIDE, 0);
-      rig.middle.rotation.set(fp.curl[1], 0, 0);
-      rig.tip.rotation.set(fp.curl[2], 0, 0);
-    });
-    model.thumb.meta.rotation.set(p.thumb.curl[0] * 0.9, -p.thumb.spread * HAND_SIDE, 0);
-    model.thumb.proximal.rotation.set(p.thumb.curl[1], 0, 0);
-    model.thumb.tip.rotation.set(p.thumb.curl[2], 0, 0);
-    // La gema del brazalete late despacio.
-    const g = 1.15 + 0.35 * Math.sin(f.now * 2.6);
-    model.gemMat.emissiveColor.set(this.gem[0] * g, this.gem[1] * g, this.gem[2] * g);
-    // La punta del índice, justo bajo el puntero: se mide dónde queda y se mueve la mano entera para ponerla ahí
-    // (con cámara ortográfica, cualquier punto del rayo del ratón cae bajo el puntero, así que vale la altura de la
-    // mano). Se sigue suave para que los dedos que se mueven no la hagan temblar.
-    const base = model.root.position.clone();
-    this.computeAll();
-    const want = new Vector3(at.x, HAND_HEIGHT, at.z).subtract(
-      model.indexTip.getAbsolutePosition(),
-    );
-    if (!this.tipOffset) this.tipOffset = want;
-    else
-      this.tipOffset.addInPlace(
-        want.subtract(this.tipOffset).scale(1 - Math.exp(-f.dt * TIP_FOLLOW)),
-      );
-    model.root.position.copyFrom(base.add(this.tipOffset));
-    this.computeAll();
-  }
-
-  private computeAll(): void {
-    const { model } = this;
-    model.root.computeWorldMatrix(true);
-    model.wrist.computeWorldMatrix(true);
-    for (const rig of model.fingers) {
-      rig.base.computeWorldMatrix(true);
-      rig.knuckle.computeWorldMatrix(true);
-      rig.middle.computeWorldMatrix(true);
-      rig.tip.computeWorldMatrix(true);
+      const fb = g.fingers[i]!;
+      b[fb[0]]!.setYawPitchRoll(fp.spread * HAND_SIDE, fp.curl[0], 0);
+      b[fb[1]]!.setYawPitchRoll(0, fp.curl[1], 0);
+      b[fb[2]]!.setYawPitchRoll(0, fp.curl[2], 0);
     }
-    model.indexTip.computeWorldMatrix(true);
-    model.grip.computeWorldMatrix(true);
+    b[g.thumb[0]]!.setYawPitchRoll(-p.thumb.spread * HAND_SIDE, p.thumb.curl[0] * 0.9, 0);
+    b[g.thumb[1]]!.setYawPitchRoll(0, p.thumb.curl[1], 0);
+    b[g.thumb[2]]!.setYawPitchRoll(0, p.thumb.curl[2], 0);
+
+    // El punto de agarre: bajo la palma, en la muñeca girada, llevado al mundo.
+    Quaternion.RotationYawPitchRollToRef(0, wristPitch, wristRoll, this.wristQ);
+    this.grip.set(GRIP_LOCAL[0], GRIP_LOCAL[1], GRIP_LOCAL[2]);
+    this.grip.rotateByQuaternionToRef(this.wristQ, this.grip);
+    this.grip.z -= WRIST_BACK;
+    this.grip.scaleInPlace(scale);
+    this.grip.rotateByQuaternionToRef(this.orient, this.grip);
+    this.grip.addInPlace(model.root.position);
+
+    // La gema del anillo late despacio.
+    const pulse = 1.15 + 0.35 * Math.sin(f.now * 2.6);
+    model.gemMat.emissiveColor.set(this.gem[0] * pulse, this.gem[1] * pulse, this.gem[2] * pulse);
   }
 }

@@ -1,18 +1,27 @@
 /**
- * Modelo de la mano de esqueleto, hecho en código: cada hueso es un perfil torneado (cabezas anchas, caña estrecha,
- * algo aplastado de arriba abajo, como los huesos de verdad) con colores por vértice (marfil, más oscuro en las
- * articulaciones y con manchas de edad). Los huesos van colgados de nodos articulados para poder doblar cada falange.
+ * Modelo de la mano de esqueleto, hecho en código: solo la mano (carpo, metacarpianos, dedos y pulgar), sin antebrazo.
+ * Cada hueso es un perfil torneado (cabezas anchas, caña estrecha, algo aplastado de arriba abajo) con colores por
+ * vértice (marfil, más oscuro en las articulaciones y con manchas de edad). Un anillo de hierro con una gema del color
+ * del jugador va en el dedo corazón.
  *
- * Espacio de la mano: la muñeca en el origen, los dedos hacia +z, la palma hacia −y y el pulgar en −x. Un largo de
- * mano (de la muñeca a la punta del dedo corazón) es ~1.
+ * Todo es UNA malla con esqueleto en la GPU (cada vértice pegado a un hueso, sin mezclas) y otra pequeña para la gema:
+ * dos llamadas de dibujo en vez de una por falange. La geometría y los huesos salen de una función pura
+ * (`buildHandGeometry`), sin escena, que se puede probar.
+ *
+ * Espacio de la mano: la muñeca en (0, 0, −`WRIST_BACK`), los dedos hacia +z, la palma hacia −y. Un largo de mano (de
+ * la muñeca a la punta del dedo corazón) es ~1.
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters';
+import { Bone } from '@babylonjs/core/Bones/bone';
+import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
+import type { HandPose } from '../feel/handAnim';
 import type { RGB } from './palette';
 
 type V3 = readonly [number, number, number];
@@ -27,10 +36,19 @@ const X = (v: V3): V3 => [v[0] * HAND_SIDE, v[1], v[2]];
 /** Grupo de dibujo de la mano: encima de todo, como un cursor (lo que cuelga de ella va en el mismo). */
 export const HAND_RENDER_GROUP = 2;
 
+/** Dónde va la muñeca respecto al origen de la mano (en largos de mano). */
+export const WRIST_BACK = 0.55;
+
+/** Punto bajo la palma del que cuelga lo que se lleva (en el espacio de la muñeca). */
+export const GRIP_LOCAL: V3 = [0, -0.2, 0.5];
+
 const IVORY: RGB = [0.83, 0.78, 0.66];
 const JOINT: RGB = [0.56, 0.5, 0.4];
 const IRON: RGB = [0.3, 0.27, 0.26];
-const RIVET: RGB = [0.62, 0.55, 0.42];
+
+/** Lados de cada hueso torneado y anillos a lo largo (pocos: la mano es pequeña en pantalla). */
+const SIDES = 7;
+const RINGS = 8;
 
 /** Ruido barato y fijo (sin aleatoriedad): manchas de edad en el hueso. */
 function stain(x: number, y: number, z: number): number {
@@ -40,29 +58,33 @@ function stain(x: number, y: number, z: number): number {
   return 0.5 + 0.5 * Math.max(-1, Math.min(1, s));
 }
 
-interface Geo {
+/** Geometría con el hueso de cada vértice. */
+export interface Geo {
   positions: number[];
   normals: number[];
   colors: number[];
   indices: number[];
+  /** Hueso de cada vértice. */
+  bones: number[];
 }
 
-const newGeo = (): Geo => ({ positions: [], normals: [], colors: [], indices: [] });
+const newGeo = (): Geo => ({ positions: [], normals: [], colors: [], indices: [], bones: [] });
 
 /**
- * Un hueso torneado de `from` a `to` (en el espacio del nodo): `radius(s)` da el radio a lo largo (s de 0 a 1) y
- * `color(s)` su color. Sección algo aplastada (más ancha que alta) y extremos cerrados y redondeados.
+ * Un hueso torneado de `from` a `to` (en el espacio del hueso `bone`): `radius(s)` da el radio a lo largo (s de 0 a 1)
+ * y `color(s)` su color. Sección algo aplastada (más ancha que alta) y extremos cerrados y redondeados.
  */
 function lathe(
   g: Geo,
+  bone: number,
   from: V3,
   to: V3,
   radius: (s: number) => number,
   color: (s: number, x: number, y: number, z: number) => RGB,
   opts: { sides?: number; rings?: number; flat?: number } = {},
 ): void {
-  const sides = opts.sides ?? 9;
-  const rings = opts.rings ?? 12;
+  const sides = opts.sides ?? SIDES;
+  const rings = opts.rings ?? RINGS;
   const flat = opts.flat ?? 0.8;
   const d: V3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   const len = Math.hypot(d[0], d[1], d[2]);
@@ -77,7 +99,6 @@ function lathe(
     ax[0] * side[1] - ax[1] * side[0],
   ];
   const base = g.positions.length / 3;
-  // Anillos: el primero y el último, de radio 0 (tapas redondeadas un poco más allá de cada punta).
   const ring: Array<{ s: number; r: number; along: number }> = [];
   for (let i = 0; i <= rings; i++) {
     const s = i / rings;
@@ -85,6 +106,7 @@ function lathe(
   }
   const capR0 = ring[0]!.r;
   const capR1 = ring[rings]!.r;
+  // Tapas redondeadas un poco más allá de cada punta.
   const all = [
     { s: 0, r: 0, along: -capR0 * 0.7 },
     { s: 0, r: capR0 * 0.75, along: -capR0 * 0.45 },
@@ -94,12 +116,9 @@ function lathe(
   ];
   for (let i = 0; i < all.length; i++) {
     const { s, r, along } = all[i]!;
-    // Pendiente del radio para las normales (aprox.).
     const prev = all[Math.max(0, i - 1)]!;
     const next = all[Math.min(all.length - 1, i + 1)]!;
-    const dr = next.r - prev.r;
-    const da = next.along - prev.along || 1e-6;
-    const slope = -dr / da;
+    const slope = -(next.r - prev.r) / (next.along - prev.along || 1e-6);
     for (let k = 0; k <= sides; k++) {
       const a = (k / sides) * Math.PI * 2;
       const cx = Math.cos(a);
@@ -121,6 +140,7 @@ function lathe(
       g.normals.push(nx / nl, ny / nl, nz / nl);
       const c = color(s, px, py, pz);
       g.colors.push(c[0], c[1], c[2], 1);
+      g.bones.push(bone);
     }
   }
   const stride = sides + 1;
@@ -132,13 +152,14 @@ function lathe(
     }
 }
 
-/** Una bola algo aplastada (huesecillos del carpo, remaches, la gema). */
+/** Una bola algo aplastada (huesecillos del carpo, la gema). */
 function blob(
   g: Geo,
+  bone: number,
   c: V3,
   r: V3,
   color: (x: number, y: number, z: number) => RGB,
-  seg = 7,
+  seg = 5,
 ): void {
   const base = g.positions.length / 3;
   for (let i = 0; i <= seg; i++) {
@@ -156,6 +177,7 @@ function blob(
       g.normals.push(nx / r[0] / ln, ny / r[1] / ln, nz / r[2] / ln);
       const col = color(px, py, pz);
       g.colors.push(col[0], col[1], col[2], 1);
+      g.bones.push(bone);
     }
   }
   const stride = seg * 2 + 1;
@@ -200,42 +222,7 @@ function tipProfile(r0: number): (s: number) => number {
   };
 }
 
-/** Nodos articulados de un dedo: base (metacarpiano), nudillo, falange media y punta. */
-export interface FingerRig {
-  base: TransformNode;
-  knuckle: TransformNode;
-  middle: TransformNode;
-  tip: TransformNode;
-  /** Giro de reposo del dedo hacia el meñique (+x), para sumar la separación de la postura. */
-  restYaw: number;
-}
-
-export interface ThumbRig {
-  /** Orientación de reposo del pulgar (fija). */
-  root: TransformNode;
-  /** Oposición (gira bajo la palma) y separación. */
-  meta: TransformNode;
-  proximal: TransformNode;
-  tip: TransformNode;
-}
-
-export interface HandModel {
-  /** Nodo de arriba: posición en el mundo, giro hacia donde mira la cámara y escala. */
-  root: TransformNode;
-  /** La muñeca: inclinación y ladeo de la postura. */
-  wrist: TransformNode;
-  fingers: readonly [FingerRig, FingerRig, FingerRig, FingerRig];
-  thumb: ThumbRig;
-  /** Punto bajo la palma del que cuelga lo que se lleva. */
-  grip: TransformNode;
-  /** Punta del índice (para señalar). */
-  indexTip: TransformNode;
-  meshes: Mesh[];
-  mat: StandardMaterial;
-  gemMat: StandardMaterial;
-}
-
-/** Medidas de los cuatro dedos (índice a meñique). */
+/** Medidas de los cuatro dedos (índice a meñique), en el espacio de una mano izquierda (se reflejan con `X`). */
 const FINGERS: ReadonlyArray<{
   base: V3;
   knuckle: V3;
@@ -268,70 +255,87 @@ const FINGERS: ReadonlyArray<{
   },
 ];
 
-function meshOf(
-  scene: Scene,
-  name: string,
-  g: Geo,
-  mat: StandardMaterial,
-  parent: TransformNode,
-): Mesh {
-  const m = new Mesh(name, scene);
-  const vd = new VertexData();
-  vd.positions = g.positions;
-  vd.normals = g.normals;
-  vd.colors = g.colors;
-  vd.indices = g.indices;
-  vd.applyToMesh(m);
-  m.material = mat;
-  m.parent = parent;
-  m.isPickable = false;
-  m.renderingGroupId = HAND_RENDER_GROUP;
-  m.alwaysSelectAsActiveMesh = true;
-  return m;
+const THUMB_LENGTHS = [0.19, 0.14, 0.105] as const;
+
+/** Un hueso del esqueleto de la mano en reposo: posición y giro (Euler, como `TransformNode.rotation`) en su padre. */
+export interface HandBoneDef {
+  name: string;
+  /** Índice del padre en la lista, o −1. */
+  parent: number;
+  pos: V3;
+  rot: V3;
 }
 
-export function buildHandModel(scene: Scene, ownerColor: RGB): HandModel {
-  const mat = new StandardMaterial('handBoneMat', scene);
-  mat.diffuseColor = new Color3(1, 1, 1);
-  mat.specularColor = new Color3(0.28, 0.26, 0.22);
-  mat.specularPower = 26;
-  // Un poco de brillo propio (que no se pierda en la penumbra) y un borde de luz fría que recorta la silueta.
-  mat.emissiveColor = new Color3(0.2, 0.19, 0.17);
-  mat.emissiveFresnelParameters = new FresnelParameters();
-  mat.emissiveFresnelParameters.leftColor = new Color3(0.95, 0.9, 1.05);
-  mat.emissiveFresnelParameters.rightColor = new Color3(0.18, 0.17, 0.16);
-  mat.emissiveFresnelParameters.power = 2.4;
-  mat.emissiveFresnelParameters.bias = 0.05;
+/** Índices de los huesos que se mueven: nudillo, falange media y punta de cada dedo. */
+export type FingerBones = readonly [number, number, number];
 
-  const gemMat = new StandardMaterial('handGemMat', scene);
-  gemMat.diffuseColor = new Color3(0, 0, 0);
-  gemMat.specularColor = new Color3(1, 1, 1);
-  gemMat.specularPower = 64;
-  gemMat.emissiveColor = new Color3(ownerColor[0] * 1.4, ownerColor[1] * 1.4, ownerColor[2] * 1.4);
+export interface HandGeometry {
+  bones: HandBoneDef[];
+  /** El hueso de la muñeca (raíz del esqueleto). */
+  wrist: number;
+  fingers: readonly [FingerBones, FingerBones, FingerBones, FingerBones];
+  /** Metacarpiano, falange y punta del pulgar. */
+  thumb: FingerBones;
+  /** Punta del índice en el espacio de su hueso de la punta. */
+  indexTipLocal: V3;
+  /** Malla de hueso (en postura de reposo, en el espacio de la mano). */
+  bone: Geo;
+  /** La gema del anillo. */
+  gem: Geo;
+}
 
-  const meshes: Mesh[] = [];
-  const root = new TransformNode('hand', scene);
-  const wrist = new TransformNode('handWrist', scene);
-  wrist.parent = root;
+/** Matriz local de un hueso. */
+function localMatrix(pos: V3, rot: V3, out: Matrix): Matrix {
+  const q = Quaternion.RotationYawPitchRoll(rot[1], rot[0], rot[2]);
+  return Matrix.ComposeToRef(Vector3.One(), q, new Vector3(pos[0], pos[1], pos[2]), out);
+}
 
-  // Antebrazo (radio y cúbito), carpo y brazalete: todo cuelga de la muñeca.
-  const arm = newGeo();
-  lathe(
-    arm,
-    X([-0.055, 0.02, 0.02]),
-    X([-0.032, 0.06, -0.62]),
-    shaftProfile(0.05, 0.034),
-    boneColor,
-    {
-      sides: 10,
-    },
-  );
-  lathe(arm, X([0.05, 0.0, 0.0]), X([0.038, 0.05, -0.62]), shaftProfile(0.042, 0.03), boneColor, {
-    sides: 10,
+/** Matrices absolutas (en el espacio de la mano) de todos los huesos, con giros de más por hueso si se dan. */
+export function boneMatrices(
+  bones: readonly HandBoneDef[],
+  extraRot: ReadonlyMap<number, V3> = new Map(),
+): Matrix[] {
+  const abs: Matrix[] = [];
+  bones.forEach((b, i) => {
+    const e = extraRot.get(i);
+    const rot: V3 = e ? [b.rot[0] + e[0], b.rot[1] + e[1], b.rot[2] + e[2]] : b.rot;
+    const local = localMatrix(b.pos, rot, new Matrix());
+    abs.push(b.parent < 0 ? local : local.multiply(abs[b.parent]!));
   });
-  // Apófisis estiloides: los bultos de la muñeca a cada lado.
-  blob(arm, X([-0.075, 0.015, 0.02]), [0.03, 0.026, 0.03], (x, y, z) => boneColor(0, x, y, z));
-  blob(arm, X([0.07, 0.0, 0.0]), [0.026, 0.024, 0.026], (x, y, z) => boneColor(0, x, y, z));
+  return abs;
+}
+
+/** Pasa la geometría de cada parte (hecha en el espacio de su hueso) al espacio de la mano en reposo. */
+function toBind(g: Geo, abs: readonly Matrix[]): void {
+  const p = new Vector3();
+  const n = new Vector3();
+  for (let v = 0; v < g.bones.length; v++) {
+    const m = abs[g.bones[v]!]!;
+    p.set(g.positions[v * 3]!, g.positions[v * 3 + 1]!, g.positions[v * 3 + 2]!);
+    Vector3.TransformCoordinatesToRef(p, m, p);
+    g.positions[v * 3] = p.x;
+    g.positions[v * 3 + 1] = p.y;
+    g.positions[v * 3 + 2] = p.z;
+    n.set(g.normals[v * 3]!, g.normals[v * 3 + 1]!, g.normals[v * 3 + 2]!);
+    Vector3.TransformNormalToRef(n, m, n);
+    n.normalize();
+    g.normals[v * 3] = n.x;
+    g.normals[v * 3 + 1] = n.y;
+    g.normals[v * 3 + 2] = n.z;
+  }
+}
+
+/** Huesos y geometría de la mano (puro: sin escena). */
+export function buildHandGeometry(): HandGeometry {
+  const bones: HandBoneDef[] = [];
+  const add = (name: string, parent: number, pos: V3, rot: V3 = [0, 0, 0]): number => {
+    bones.push({ name, parent, pos, rot });
+    return bones.length - 1;
+  };
+  const geo = newGeo();
+  const gem = newGeo();
+  const wrist = add('wrist', -1, [0, 0, -WRIST_BACK]);
+
   // Carpo: dos filas de huesecillos redondeados.
   const carpals: Array<[V3, V3]> = [
     [
@@ -367,147 +371,192 @@ export function buildHandModel(scene: Scene, ownerColor: RGB): HandModel {
       [0.026, 0.024, 0.03],
     ],
   ];
-  for (const [c, r] of carpals) blob(arm, X(c), r, (x, y, z) => boneColor(0.5, x, y, z), 6);
-  meshes.push(meshOf(scene, 'handArm', arm, mat, wrist));
+  for (const [c, r] of carpals) blob(geo, wrist, X(c), r, (x, y, z) => boneColor(0.5, x, y, z));
 
-  // Brazalete de hierro con remaches y una gema del color del jugador.
-  const cuff = newGeo();
-  const iron = (_s: number, x: number, y: number, z: number): RGB => {
-    const k = 0.85 + 0.3 * stain(x * 2, y * 2, z * 2);
-    return [IRON[0] * k, IRON[1] * k, IRON[2] * k];
-  };
-  lathe(
-    cuff,
-    [0, 0.03, -0.26],
-    [0, 0.045, -0.42],
-    (s) => 0.088 + 0.01 * Math.exp(-((s / 0.12) ** 2)) + 0.01 * Math.exp(-(((1 - s) / 0.12) ** 2)),
-    iron,
-    { sides: 14, rings: 6, flat: 0.78 },
-  );
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.3;
-    for (const t of [0.12, 0.88]) {
-      const cx = Math.cos(a) * 0.094;
-      const cy = Math.sin(a) * 0.094 * 0.78;
-      blob(
-        cuff,
-        [cx, 0.03 + 0.015 * t + cy, -0.26 - 0.16 * t],
-        [0.011, 0.011, 0.011],
-        () => RIVET,
-        4,
-      );
-    }
-  }
-  meshes.push(meshOf(scene, 'handCuff', cuff, mat, wrist));
-  const gem = newGeo();
-  blob(gem, [0, 0.108, -0.34], [0.026, 0.02, 0.034], () => [1, 1, 1], 6);
-  meshes.push(meshOf(scene, 'handGem', gem, gemMat, wrist));
-
-  // Dedos: el metacarpiano cuelga de la base; cada falange, de su articulación.
-  const fingerRigs = FINGERS.map((f, i) => {
-    const base = new TransformNode(`handF${i}`, scene);
-    base.parent = wrist;
-    base.position.set(f.base[0], f.base[1], f.base[2]);
-    const dx = f.knuckle[0] - f.base[0];
-    const dy = f.knuckle[1] - f.base[1];
-    const dz = f.knuckle[2] - f.base[2];
+  // Dedos: el metacarpiano en la base; cada falange, en su articulación.
+  const fingers = FINGERS.map((f, i): FingerBones => {
+    const b = X(f.base);
+    const k = X(f.knuckle);
+    const dx = k[0] - b[0];
+    const dy = k[1] - b[1];
+    const dz = k[2] - b[2];
     const metaLen = Math.hypot(dx, dy, dz);
-    const restYaw = Math.atan2(dx, dz);
     // El metacarpiano sube un poco hacia el nudillo (el dorso de la mano está arqueado).
-    base.rotation.set(-Math.asin(dy / metaLen), restYaw, 0);
-    const meta = newGeo();
+    const base = add(`f${i}base`, wrist, b, [-Math.asin(dy / metaLen), Math.atan2(dx, dz), 0]);
     lathe(
-      meta,
+      geo,
+      base,
       [0, 0, 0],
       [0, 0, metaLen],
       shaftProfile(f.radius * 0.95, f.radius * 0.88),
       boneColor,
     );
-    meshes.push(meshOf(scene, `handF${i}m`, meta, mat, base));
-
-    const knuckle = new TransformNode(`handF${i}k`, scene);
-    knuckle.parent = base;
-    knuckle.position.set(0, 0, metaLen);
-    const prox = newGeo();
+    const knuckle = add(`f${i}knuckle`, base, [0, 0, metaLen]);
     lathe(
-      prox,
+      geo,
+      knuckle,
       [0, 0, 0.012],
       [0, 0, f.lengths[0]],
       shaftProfile(f.radius * 0.9, f.radius * 0.72),
       boneColor,
     );
-    meshes.push(meshOf(scene, `handF${i}p`, prox, mat, knuckle));
-
-    const middle = new TransformNode(`handF${i}n`, scene);
-    middle.parent = knuckle;
-    middle.position.set(0, 0, f.lengths[0]);
-    const mid = newGeo();
+    const middle = add(`f${i}middle`, knuckle, [0, 0, f.lengths[0]]);
     lathe(
-      mid,
+      geo,
+      middle,
       [0, 0, 0.01],
       [0, 0, f.lengths[1]],
       shaftProfile(f.radius * 0.72, f.radius * 0.6),
       boneColor,
     );
-    meshes.push(meshOf(scene, `handF${i}n`, mid, mat, middle));
+    const tip = add(`f${i}tip`, middle, [0, 0, f.lengths[1]]);
+    lathe(geo, tip, [0, 0, 0.008], [0, 0, f.lengths[2]], tipProfile(f.radius * 0.6), boneColor);
+    return [knuckle, middle, tip];
+  }) as unknown as readonly [FingerBones, FingerBones, FingerBones, FingerBones];
 
-    const tip = new TransformNode(`handF${i}t`, scene);
-    tip.parent = middle;
-    tip.position.set(0, 0, f.lengths[1]);
-    const dist = newGeo();
-    lathe(dist, [0, 0, 0.008], [0, 0, f.lengths[2]], tipProfile(f.radius * 0.6), boneColor, {
-      rings: 10,
-    });
-    meshes.push(meshOf(scene, `handF${i}t`, dist, mat, tip));
-    return { base, knuckle, middle, tip, restYaw, tipLen: f.lengths[2] };
+  // Anillo de hierro en la primera falange del dedo corazón, con la gema encima (en el dorso).
+  const ringBone = fingers[1][0];
+  const ringR = FINGERS[1]!.radius;
+  const iron = (_s: number, x: number, y: number, z: number): RGB => {
+    const k = 0.85 + 0.3 * stain(x * 2, y * 2, z * 2);
+    return [IRON[0] * k, IRON[1] * k, IRON[2] * k];
+  };
+  lathe(geo, ringBone, [0, 0, 0.045], [0, 0, 0.075], () => ringR * 0.92, iron, {
+    sides: 10,
+    rings: 2,
+    flat: 0.85,
   });
+  blob(gem, ringBone, [0, ringR * 0.95, 0.06], [0.024, 0.016, 0.026], () => [1, 1, 1], 5);
 
   // Pulgar: sale del carpo hacia fuera y algo hacia abajo, girado para doblarse hacia la palma.
-  const thumbRoot = new TransformNode('handThumb', scene);
-  thumbRoot.parent = wrist;
-  thumbRoot.position.set(-0.075 * HAND_SIDE, -0.01, 0.075);
-  thumbRoot.rotation.set(0.25, -0.55 * HAND_SIDE, 0.95 * HAND_SIDE);
-  const meta = new TransformNode('handThumbM', scene);
-  meta.parent = thumbRoot;
-  const tm = newGeo();
-  lathe(tm, [0, 0, 0], [0, 0, 0.19], shaftProfile(0.038, 0.034), boneColor);
-  meshes.push(meshOf(scene, 'handThumbM', tm, mat, meta));
-  const proximal = new TransformNode('handThumbP', scene);
-  proximal.parent = meta;
-  proximal.position.set(0, 0, 0.19);
-  const tp = newGeo();
-  lathe(tp, [0, 0, 0.012], [0, 0, 0.14], shaftProfile(0.034, 0.028), boneColor);
-  meshes.push(meshOf(scene, 'handThumbP', tp, mat, proximal));
-  const ttip = new TransformNode('handThumbT', scene);
-  ttip.parent = proximal;
-  ttip.position.set(0, 0, 0.14);
-  const tt = newGeo();
-  lathe(tt, [0, 0, 0.008], [0, 0, 0.105], tipProfile(0.026), boneColor, { rings: 10 });
-  meshes.push(meshOf(scene, 'handThumbT', tt, mat, ttip));
+  const thumbRoot = add('thumbRoot', wrist, X([-0.075, -0.01, 0.075]), [
+    0.25,
+    -0.55 * HAND_SIDE,
+    0.95 * HAND_SIDE,
+  ]);
+  const tMeta = add('thumbMeta', thumbRoot, [0, 0, 0]);
+  lathe(geo, tMeta, [0, 0, 0], [0, 0, THUMB_LENGTHS[0]], shaftProfile(0.038, 0.034), boneColor);
+  const tProx = add('thumbProximal', tMeta, [0, 0, THUMB_LENGTHS[0]]);
+  lathe(geo, tProx, [0, 0, 0.012], [0, 0, THUMB_LENGTHS[1]], shaftProfile(0.034, 0.028), boneColor);
+  const tTip = add('thumbTip', tProx, [0, 0, THUMB_LENGTHS[1]]);
+  lathe(geo, tTip, [0, 0, 0.008], [0, 0, THUMB_LENGTHS[2]], tipProfile(0.026), boneColor);
 
-  const grip = new TransformNode('handGrip', scene);
-  grip.parent = wrist;
-  grip.position.set(0, -0.2, 0.5);
-  const indexTip = new TransformNode('handIndexTip', scene);
-  indexTip.parent = fingerRigs[0]!.tip;
-  indexTip.position.set(0, 0, fingerRigs[0]!.tipLen);
-
-  const fingers = fingerRigs.map(({ base, knuckle, middle, tip, restYaw }) => ({
-    base,
-    knuckle,
-    middle,
-    tip,
-    restYaw,
-  })) as unknown as readonly [FingerRig, FingerRig, FingerRig, FingerRig];
+  const abs = boneMatrices(bones);
+  toBind(geo, abs);
+  toBind(gem, abs);
   return {
-    root,
+    bones,
     wrist,
     fingers,
-    thumb: { root: thumbRoot, meta, proximal, tip: ttip },
-    grip,
-    indexTip,
-    meshes,
-    mat,
-    gemMat,
+    thumb: [tMeta, tProx, tTip],
+    indexTipLocal: [0, 0, FINGERS[0]!.lengths[2]],
+    bone: geo,
+    gem,
   };
+}
+
+/** Giros de la postura por hueso (lo que se suma al reposo), igual que los aplica `HandView`. */
+export function poseRotations(
+  g: HandGeometry,
+  p: HandPose,
+  wristTilt = { pitch: 0, roll: 0 },
+): Map<number, V3> {
+  const out = new Map<number, V3>();
+  out.set(g.wrist, [p.pitch + wristTilt.pitch, 0, (p.roll + wristTilt.roll) * HAND_SIDE]);
+  g.fingers.forEach((f, i) => {
+    const fp = p.fingers[i]!;
+    out.set(f[0], [fp.curl[0], fp.spread * HAND_SIDE, 0]);
+    out.set(f[1], [fp.curl[1], 0, 0]);
+    out.set(f[2], [fp.curl[2], 0, 0]);
+  });
+  out.set(g.thumb[0], [p.thumb.curl[0] * 0.9, -p.thumb.spread * HAND_SIDE, 0]);
+  out.set(g.thumb[1], [p.thumb.curl[1], 0, 0]);
+  out.set(g.thumb[2], [p.thumb.curl[2], 0, 0]);
+  return out;
+}
+
+/** Dónde queda la punta del índice (en el espacio de la mano) con una postura dada. */
+export function indexTipAt(g: HandGeometry, p: HandPose): Vector3 {
+  const abs = boneMatrices(g.bones, poseRotations(g, p));
+  const t = g.indexTipLocal;
+  return Vector3.TransformCoordinates(new Vector3(t[0], t[1], t[2]), abs[g.fingers[0][2]]!);
+}
+
+export interface HandModel {
+  /** Nodo de arriba: posición en el mundo, giro hacia donde mira la cámara y escala. */
+  root: TransformNode;
+  geometry: HandGeometry;
+  /** Los huesos de Babylon, en el mismo orden que `geometry.bones`. */
+  bones: Bone[];
+  meshes: Mesh[];
+  mat: StandardMaterial;
+  gemMat: StandardMaterial;
+}
+
+function skinnedMesh(
+  scene: Scene,
+  name: string,
+  g: Geo,
+  mat: StandardMaterial,
+  parent: TransformNode,
+  skeleton: Skeleton,
+): Mesh {
+  const m = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = g.positions;
+  vd.normals = g.normals;
+  vd.colors = g.colors;
+  vd.indices = g.indices;
+  const idx: number[] = [];
+  const w: number[] = [];
+  for (const b of g.bones) {
+    idx.push(b, 0, 0, 0);
+    w.push(1, 0, 0, 0);
+  }
+  vd.matricesIndices = idx;
+  vd.matricesWeights = w;
+  vd.applyToMesh(m);
+  m.skeleton = skeleton;
+  m.numBoneInfluencers = 1;
+  m.material = mat;
+  m.parent = parent;
+  m.isPickable = false;
+  m.renderingGroupId = HAND_RENDER_GROUP;
+  m.alwaysSelectAsActiveMesh = true;
+  return m;
+}
+
+export function buildHandModel(scene: Scene, ownerColor: RGB): HandModel {
+  const geometry = buildHandGeometry();
+  const mat = new StandardMaterial('handBoneMat', scene);
+  mat.diffuseColor = new Color3(1, 1, 1);
+  mat.specularColor = new Color3(0.28, 0.26, 0.22);
+  mat.specularPower = 26;
+  // Un poco de brillo propio (que no se pierda en la penumbra) y un borde de luz fría que recorta la silueta.
+  mat.emissiveColor = new Color3(0.2, 0.19, 0.17);
+  mat.emissiveFresnelParameters = new FresnelParameters();
+  mat.emissiveFresnelParameters.leftColor = new Color3(0.95, 0.9, 1.05);
+  mat.emissiveFresnelParameters.rightColor = new Color3(0.18, 0.17, 0.16);
+  mat.emissiveFresnelParameters.power = 2.4;
+  mat.emissiveFresnelParameters.bias = 0.05;
+
+  const gemMat = new StandardMaterial('handGemMat', scene);
+  gemMat.diffuseColor = new Color3(0, 0, 0);
+  gemMat.specularColor = new Color3(1, 1, 1);
+  gemMat.specularPower = 64;
+  gemMat.emissiveColor = new Color3(ownerColor[0] * 1.4, ownerColor[1] * 1.4, ownerColor[2] * 1.4);
+
+  const root = new TransformNode('hand', scene);
+  const skeleton = new Skeleton('handSkel', 'handSkel', scene);
+  const bones: Bone[] = [];
+  const tmp = new Matrix();
+  for (const b of geometry.bones) {
+    const parent = b.parent < 0 ? null : bones[b.parent]!;
+    bones.push(new Bone(b.name, skeleton, parent, localMatrix(b.pos, b.rot, tmp).clone()));
+  }
+  const meshes = [
+    skinnedMesh(scene, 'handBones', geometry.bone, mat, root, skeleton),
+    skinnedMesh(scene, 'handGem', geometry.gem, gemMat, root, skeleton),
+  ];
+  return { root, geometry, bones, meshes, mat, gemMat };
 }
