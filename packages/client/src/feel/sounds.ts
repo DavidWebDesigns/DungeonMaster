@@ -144,6 +144,8 @@ export class AudioEngine {
   private noise: AudioBuffer | null = null;
   private readonly lastPlayed = new Map<SoundName, number>();
   muted = false;
+  /** Volumen de los efectos (Ajustes), de 0 a 1. */
+  masterVolume = 1;
 
   /** Debe llamarse desde un gesto del usuario (clic o tecla): los navegadores no dejan sonar antes. */
   unlock(): void {
@@ -163,7 +165,7 @@ export class AudioEngine {
 
   play(sound: SoundName, volume = 1): void {
     const ctx = this.ctx;
-    if (!ctx || this.muted) return;
+    if (!ctx || this.muted || this.masterVolume <= 0) return;
     if (ctx.state === 'suspended') void ctx.resume();
     const now = ctx.currentTime;
     const last = this.lastPlayed.get(sound) ?? -1;
@@ -173,7 +175,7 @@ export class AudioEngine {
     for (const layer of SOUND_RECIPES[sound]) {
       const start = now + (layer.delay ?? 0);
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(layer.gain * volume, start);
+      gain.gain.setValueAtTime(layer.gain * volume * this.masterVolume, start);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + layer.dur);
       gain.connect(ctx.destination);
       if (layer.kind === 'tone' && layer.freq) {

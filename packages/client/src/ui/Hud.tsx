@@ -1,10 +1,13 @@
-import { cloneElement, type VNode } from 'preact';
+import { cloneElement, type ComponentChildren, type VNode } from 'preact';
+import { useState } from 'preact/hooks';
 import type { Tool } from '../input/inputModel';
 import { CATEGORY_KEYS, parentMenu, type Menu } from '../input/keymap';
 import type { EndStatsRow } from './endStats';
 import type { HudModel } from './hudModel';
+import type { RoomCardSections } from './roomCard';
 import type { UnitPanelModel } from './unitPanel';
 import type { PossessionModel } from './possessionModel';
+import { SHORTCUTS } from './controls';
 import { DEFAULT_DOCKS, DOCK_KEYS, type DockId, type DockState } from './docks';
 
 export interface HudProps {
@@ -24,14 +27,10 @@ export interface HudProps {
   onLocateImp?(id: number): void;
   /** Pulsó "Cancelar llamada": las criaturas dejan de acudir y siguen con lo que hacían. */
   onCancelRally?(): void;
-  /** Pulsó el botón de rendirse (el juego pide confirmación). */
-  onSurrender?(): void;
   /** Pulsó "Jugar de nuevo" en la pantalla final. */
   onRestart?(): void;
   /** Estadísticas de fin de partida (en red). */
   endStats?: EndStatsRow[];
-  /** El botón de rendirse espera confirmación. */
-  surrenderArmed?: boolean;
   /** Indicador de pausa o velocidad (solo en partidas locales). */
   speedLabel?: string;
   /** Línea de información de salas: lo que se va a construir o la sala bajo el cursor. */
@@ -115,20 +114,58 @@ export function Dock(props: {
   );
 }
 
-/** Tarjeta que sale encima de un botón al pasar el cursor: nombre, coste, lo que falta y lo que hace. */
-function HoverCard(props: { title: string; cost: string; lock?: string; items: string[] }) {
+/**
+ * Tarjeta que sale encima de un botón al pasar el cursor: nombre, coste y lo que falta; luego, por secciones, qué hace,
+ * qué gana con nivel, a quién atrae (etiquetas) y cómo sube de nivel.
+ */
+function HoverCard(props: {
+  title: string;
+  cost: string;
+  lock?: string;
+  items?: string[];
+  card?: RoomCardSections;
+}) {
+  const c = props.card;
+  const list = (items: readonly string[]) => (
+    <span class="room-card-list">
+      {items.map((b) => (
+        <span key={b} class="room-card-item">
+          {b}
+        </span>
+      ))}
+    </span>
+  );
   return (
     <span class="room-card">
       <span class="room-card-title">{props.title}</span>
       <span class="room-card-cost">{props.cost}</span>
       {props.lock && <span class="room-card-lock">🔒 Requiere: {props.lock}</span>}
-      <span class="room-card-list">
-        {props.items.map((b) => (
-          <span key={b} class="room-card-item">
-            {b}
+      {props.items && list(props.items)}
+      {c && c.does.length > 0 && (
+        <>
+          <span class="room-card-head">Qué hace</span>
+          {list(c.does)}
+        </>
+      )}
+      {c && c.levelUp.length > 0 && (
+        <>
+          <span class="room-card-head">Con más nivel</span>
+          {list(c.levelUp)}
+        </>
+      )}
+      {c && c.attracts.length > 0 && (
+        <>
+          <span class="room-card-head">Atrae</span>
+          <span class="room-card-tags">
+            {c.attracts.map((n) => (
+              <span key={n} class="room-card-tag">
+                {n}
+              </span>
+            ))}
           </span>
-        ))}
-      </span>
+        </>
+      )}
+      {c?.note && <span class="room-card-note">{c.note}</span>}
     </span>
   );
 }
@@ -195,8 +232,10 @@ function UnitPanel(props: {
   possessing?: boolean;
 }) {
   const u = props.unit;
+  // En el teléfono las estadísticas van plegadas tras «Detalles» (en el escritorio, siempre a la vista: ver CSS).
+  const [more, setMore] = useState(false);
   return (
-    <div class="unit-panel panel">
+    <div class={`unit-panel panel${more ? ' more' : ''}`}>
       <div class="unit-head">
         <canvas class="unit-portrait" width={128} height={128} ref={props.portraitRef} />
         <div class="unit-title">
@@ -250,6 +289,9 @@ function UnitPanel(props: {
           <span class="name">Poseer</span>
         </button>
       )}
+      <button class="unit-more-btn" onClick={() => setMore(!more)}>
+        {more ? 'Menos detalles ▴' : 'Detalles ▾'}
+      </button>
       <table class="unit-stats">
         <tbody>
           {u.stats.map(([k, v]) => (
@@ -290,28 +332,6 @@ const CATEGORIES: ReadonlyArray<readonly [Category, string, string]> = [
   ['build', 'Construir', 'Salas, trampas, muros y puertas'],
   ['spells', 'Hechizos', 'Crear Imps, Llamada a las armas, curar...'],
   ['orders', 'Órdenes', 'Excavar, reclamar, quitar marcas y vender'],
-];
-
-/** Atajos de teclado del panel de abajo a la derecha (tecla, qué hace). */
-const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
-  ['Q', 'Construir'],
-  ['E', 'Hechizos'],
-  ['R', 'Órdenes'],
-  ['1–0', 'Elegir opción'],
-  ['Esc', 'Volver a excavar'],
-  ['WASD', 'Mover la cámara'],
-  ['Rueda', 'Zoom'],
-  ['Z X', 'Girar la cámara'],
-  ['Espacio', 'Ir al Corazón'],
-  ['Tab', 'Siguiente criatura'],
-  ['B', 'Bofetada'],
-  ['Clic dcho.', 'Seleccionar o soltar'],
-  ['Mayús+1…5', 'Guardar grupo'],
-  ['N', 'Minimapa'],
-  ['L', 'Lista'],
-  ['H', 'Atajos'],
-  ['P', 'Pausa'],
-  ['M', 'Sonido'],
 ];
 
 /** Pestañas de la lista de la derecha. */
@@ -397,12 +417,12 @@ function Bar(props: {
   value: number;
   max: number;
   kind: 'gold' | 'mana' | 'heart';
-  label: string;
-  title?: string;
+  label: ComponentChildren;
+  title: string;
 }) {
   const pct = props.max > 0 ? Math.max(0, Math.min(100, (props.value / props.max) * 100)) : 0;
   return (
-    <div class={`bar ${props.kind}`} title={props.title ?? props.label}>
+    <div class={`bar ${props.kind}`} title={props.title}>
       <div class="bar-fill" style={{ width: `${pct}%` }} />
       <span class="bar-text">{props.label}</span>
     </div>
@@ -419,9 +439,7 @@ export function Hud({
   onPickImp,
   onLocateImp,
   onCancelRally,
-  onSurrender,
   onRestart,
-  surrenderArmed,
   endStats,
   speedLabel,
   infoLine,
@@ -455,56 +473,75 @@ export function Hud({
           kind="gold"
           value={model.gold}
           max={model.goldCapacity}
-          label={`Oro ${fmt(model.gold)} / ${fmt(model.goldCapacity)}${model.goldFull ? ' · LLENA' : ''}`}
+          label={
+            <>
+              <span class="lbl">Oro </span>
+              {fmt(model.gold)}/{fmt(model.goldCapacity)}
+              {model.goldFull && <span class="full-tag"> LLENA</span>}
+            </>
+          }
+          title={`Oro: ${fmt(model.gold)} / ${fmt(model.goldCapacity)}${model.goldFull ? '. La Tesorería está llena: amplíala para guardar más.' : ''}`}
         />
         <Bar
           kind="mana"
           value={model.mana}
           max={model.manaMax}
-          label={`Maná ${fmt(model.mana)} / ${fmt(model.manaMax)} (+${model.manaRegen.toFixed(1)}/s)`}
-          title={model.manaHint}
+          label={
+            <>
+              <span class="lbl">Maná </span>
+              {fmt(model.mana)}/{fmt(model.manaMax)}
+              <span class="rate"> +{model.manaRegen.toFixed(1)}/s</span>
+            </>
+          }
+          title={`Maná: ${fmt(model.mana)} / ${fmt(model.manaMax)}. ${model.manaHint}`}
         />
         <div
           class="chip"
           title={
             model.impsLoafing > 0
-              ? 'Imps. Los que holgazanean no cogen trabajo: abofetéalos (B) para despertarlos.'
-              : 'Imps'
+              ? `Imps: ${model.imps} de ${model.impsMax}. ${model.impsLoafing} holgazanean y no cogen trabajo: abofetéalos (B) para despertarlos.`
+              : `Imps: ${model.imps} de ${model.impsMax}`
           }
         >
-          Imps {model.imps}/{model.impsMax}
-          {model.impsLoafing > 0 && <span class="speed"> · {model.impsLoafing} holgazanean</span>}
+          <span class="ico">⛏</span>
+          {model.imps}/{model.impsMax}
+          {model.impsLoafing > 0 && <span class="loaf-dot">{model.impsLoafing}</span>}
         </div>
         <div class={model.population.full ? 'chip full' : 'chip'} title={model.population.hint}>
-          Criaturas {model.population.count}/{model.population.max}
+          <span class="ico">👹</span>
+          {model.population.count}/{model.population.max}
         </div>
         {model.piglets && (
-          <div class="chip" title={model.piglets.hint}>
-            Cerditos {model.piglets.count}/{model.piglets.cap}
+          <div
+            class="chip"
+            title={`Comida: ${model.piglets.count} de ${model.piglets.cap}. ${model.piglets.hint}`}
+          >
+            <span class="ico">🐷</span>
+            {model.piglets.count}/{model.piglets.cap}
           </div>
         )}
-        <div class="chip clock">
+        <div class="chip clock" title="Tiempo de partida">
+          <span class="ico">⏱</span>
           {model.clock}
           {speedLabel && <span class="speed"> {speedLabel}</span>}
         </div>
-        <div class="chip" title="Tiempo hasta que tus criaturas cobren">
-          Pago {Math.ceil(model.payday)} s
+        <div
+          class="chip"
+          title={`Día de pago: tus criaturas cobran dentro de ${Math.ceil(model.payday)} s`}
+        >
+          <span class="ico">🪙</span>
+          {Math.ceil(model.payday)} s
         </div>
         {model.hand.count > 0 && (
-          <div class="chip hand" title="Criaturas en tu mano: clic derecho para soltarlas">
-            Mano {model.hand.count}/{model.hand.capacity}
+          <div
+            class="chip hand"
+            title={`Criaturas en tu mano: ${model.hand.count} de ${model.hand.capacity}. Clic derecho para soltarlas.`}
+          >
+            <span class="ico">✋</span>
+            {model.hand.count}/{model.hand.capacity}
           </div>
         )}
       </div>
-
-      {model.canSurrender && (
-        <button
-          class={`surrender${surrenderArmed ? ' armed' : ''}`}
-          onClick={() => onSurrender?.()}
-        >
-          {surrenderArmed ? '¿Seguro? Pulsa otra vez' : 'Rendirse'}
-        </button>
-      )}
 
       {model.gameOver && (
         <div class={`gameover ${model.gameOver.outcome}`}>
@@ -582,15 +619,20 @@ export function Hud({
                 class={`list-tab${listTab === 'creatures' ? ' active' : ''}`}
                 onClick={() => onListTab?.('creatures')}
               >
-                Criaturas ({model.creatures.length})
+                <span class="tab-ico">👹 </span>
+                <span class="tab-word">Criaturas </span>({model.creatures.length})
               </button>
               <button
                 class={`list-tab${listTab === 'imps' ? ' active' : ''}`}
                 onClick={() => onListTab?.('imps')}
               >
-                Imps ({model.impList.length})
+                <span class="tab-ico">⛏ </span>
+                <span class="tab-word">Imps </span>({model.impList.length})
               </button>
             </div>
+            {listTab === 'creatures' && model.creaturesEmptyHint && (
+              <div class="list-empty">{model.creaturesEmptyHint}</div>
+            )}
             {listTab === 'imps' &&
               model.impList.map((i) => (
                 <div class="creature-row imp-row" key={`imp${i.id}`}>
@@ -645,7 +687,12 @@ export function Hud({
                   >
                     <span class="glyph">{c.glyph}</span>
                     <span class="cname">
-                      {c.name} <small>nv {c.level}</small>
+                      <span class="cname-text">{c.name}</span> <small>nv {c.level}</small>
+                      {c.needs.length > 0 && (
+                        <span class="cneeds" title={c.needs.map((n) => n.label).join(' · ')}>
+                          {c.needs.map((n) => n.icon).join('')}
+                        </span>
+                      )}
                     </span>
                     <span class="cact">
                       {c.activity}
@@ -735,7 +782,7 @@ export function Hud({
                       title={r.name}
                       cost={`${fmt(r.costPerTile)} de oro el primer tile, +${r.growthPercent} % cada tile más`}
                       lock={r.available ? undefined : r.requires}
-                      items={r.benefits}
+                      card={r.card}
                     />
                     <span class="name">{r.name}</span>
                     {r.available && liveCost?.room === r.id ? (

@@ -20,7 +20,7 @@
 }
 .bar {
   position: relative;
-  width: 240px;
+  width: 210px;
   height: 26px;
   background: #17121c;
   border: 1px solid #54405f;
@@ -374,25 +374,6 @@
   border-color: #f0c84a;
 }
 
-.surrender {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  pointer-events: auto;
-  padding: 4px 10px;
-  background: #2b2234;
-  color: #d9c9c9;
-  border: 1px solid #54405f;
-  border-radius: 6px;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.surrender.armed {
-  background: #6a1f1f;
-  border-color: #ff6a6a;
-  color: #fff;
-}
 .gameover {
   position: absolute;
   inset: 0;

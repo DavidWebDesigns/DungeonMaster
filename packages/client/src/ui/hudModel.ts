@@ -35,7 +35,7 @@ import {
   type ImpTaskKind,
 } from '../render/creatureStyle';
 import type { Notice } from './notices';
-import { roomBenefits } from './roomCard';
+import { roomCardSections, type RoomCardSections } from './roomCard';
 import { spellHint, trapBenefits } from './catalog';
 
 export interface ToolButton {
@@ -72,8 +72,8 @@ export interface RoomButton {
   /** Ya se cumplen sus requisitos de salas. */
   available: boolean;
   active: boolean;
-  /** Lo que hace la sala, para su tarjeta al pasar el cursor. */
-  benefits: string[];
+  /** Su tarjeta al pasar el cursor: qué hace, qué gana con nivel y a quién atrae. */
+  card: RoomCardSections;
 }
 
 export interface TrapButton {
@@ -123,6 +123,10 @@ export interface CreatureRow {
   inCombat: boolean;
   /** Derrotada y aturdida: segundos que le quedan antes de morir (`null` si no lo está). */
   downedSeconds: number | null;
+  /** Lo que le pasa, como iconos (hambrienta, sin cobrar, enfadada, herida, envenenada), con su texto. */
+  needs: ReadonlyArray<{ icon: string; label: string }>;
+  /** Cuánto necesita que la atiendas (más, antes en la lista): derrotada 4, muy herida 3, en combate o enfadada 2... */
+  urgency: number;
 }
 
 /** Un Imp propio en la lista del HUD (pestaña Imps). */
@@ -177,6 +181,8 @@ export interface HudModel {
   doors: TrapButton[];
   spells: SpellButton[];
   creatures: CreatureRow[];
+  /** Si no hay criaturas, por qué y qué hacer (null si las hay). */
+  creaturesEmptyHint: string | null;
   /** Imps propios con su estado y su tarea (pestaña Imps de la lista). */
   impList: ImpRow[];
   /** Resultado de la partida si ya terminó, desde el punto de vista del jugador local. */
@@ -407,7 +413,7 @@ export function buildHudModel(
       requires: joinNames(missing.map((id) => data.rooms.find((x) => x.id === id)?.name ?? id)),
       available: missing.length === 0,
       active: tool.kind === 'build' && tool.room === r.id,
-      benefits: roomBenefits(data, r.id),
+      card: roomCardSections(data, r.id),
     };
   });
 
@@ -463,29 +469,77 @@ export function buildHudModel(
     };
   });
 
+  const economy = data.economy;
   const rows: CreatureRow[] = state.creatures
     .filter((c) => c.owner === playerId)
     .map((c) => {
       const band = rules.bands.find((b) => b.id === c.band);
+      const def = rules.creatureDefs[c.type];
+      const frac = hpFraction(c, creatureMaxHp(rules, c));
+      const downed = c.downedUntil > 0;
+      const inCombat = isInCombat(state, rules, c);
+      const needs: Array<{ icon: string; label: string }> = [];
+      // En combate también va arriba: es lo que hay que vigilar.
+      let urgency = inCombat ? 2 : 0;
+      if (!downed) {
+        if (frac < 0.35) {
+          needs.push({ icon: '✚', label: 'Muy herida' });
+          urgency = Math.max(urgency, 3);
+        } else if (frac < 0.7) needs.push({ icon: '✚', label: 'Herida' });
+        if (c.band === 'angry' || c.band === 'furious') {
+          needs.push({ icon: '💢', label: c.band === 'furious' ? 'Furiosa' : 'Enfadada' });
+          urgency = Math.max(urgency, 2);
+        }
+        if (def?.needs.eats && c.hunger >= economy.hunger.max) {
+          needs.push({ icon: '🍖', label: 'Hambrienta: necesita un Criadero con comida' });
+          urgency = Math.max(urgency, 2);
+        }
+        if (c.poisonedSince >= 0) {
+          needs.push({ icon: '☠', label: 'Envenenada: se cura durmiendo en su cama' });
+          urgency = Math.max(urgency, 2);
+        }
+        if (c.payPending) {
+          needs.push({ icon: '💰', label: 'Sin cobrar: falta oro en la Tesorería' });
+          urgency = Math.max(urgency, 1);
+        }
+      } else urgency = 4;
       return {
         id: c.id,
-        name: rules.creatureDefs[c.type]?.name ?? c.type,
+        name: def?.name ?? c.type,
         level: c.level,
         band: c.band,
         bandName: band?.name ?? '',
         glyph: moodIconOf(c.band).glyph,
         mood: Math.round(c.mood),
         hp: Math.round(c.hp),
-        hpFraction: hpFraction(c, creatureMaxHp(rules, c)),
+        hpFraction: frac,
         activity: activityLabel(c),
         held: c.held,
-        inCombat: isInCombat(state, rules, c),
-        downedSeconds:
-          c.downedUntil > 0
-            ? Math.max(0, (c.downedUntil - state.tick) / data.global.tickRate)
-            : null,
+        inCombat,
+        downedSeconds: downed
+          ? Math.max(0, (c.downedUntil - state.tick) / data.global.tickRate)
+          : null,
+        needs,
+        urgency,
       };
-    });
+    })
+    // Primero las que necesitan algo; luego por tipo y, dentro del tipo, las de más nivel.
+    .sort(
+      (a, b) =>
+        b.urgency - a.urgency ||
+        a.name.localeCompare(b.name, 'es') ||
+        b.level - a.level ||
+        a.id - b.id,
+    );
+  const population = populationModel(state, rules, playerId);
+  const creaturesEmptyHint =
+    rows.length > 0
+      ? null
+      : population.max === 0
+        ? 'Construye una Guarida: el Portal solo trae criaturas si tienen cama.'
+        : population.full
+          ? 'Amplía la Guarida: no quedan camas libres.'
+          : 'El Portal traerá criaturas a tus camas libres. Construye salas para atraer a otras.';
 
   return {
     gold: Math.floor(player.gold),
@@ -501,7 +555,7 @@ export function buildHudModel(
     imps: impCount(state, playerId),
     impsMax: data.global.imps.max,
     impsLoafing: state.imps.filter((i) => i.owner === playerId && i.loafUntil > state.tick).length,
-    population: populationModel(state, rules, playerId),
+    population,
     piglets: pigletsModel(state, rules, playerId),
     clock: formatClock(state.tick, data.global.tickRate),
     tools: toolDefs
@@ -515,6 +569,7 @@ export function buildHudModel(
     doors,
     spells,
     creatures: rows,
+    creaturesEmptyHint,
     impList: impRows(state, rules, playerId),
     gameOver: gameOverInfo(state, playerId, data.global.tickRate),
     canSurrender: state.players.length > 1 && state.status === 'playing' && !player.eliminated,

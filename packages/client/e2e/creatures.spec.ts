@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pick } from './menu';
+import { openMenu, pick } from './menu';
 
 /** Lo que estas pruebas necesitan del juego (gancho de depuración en window.__dm). */
 interface Hook {
@@ -93,7 +93,7 @@ test('con una Guarida llega un Goblin por el Portal y sale en la lista y con avi
   const types = await page.evaluate(() => dm().sandbox.state.creatures.map((c) => c.type));
   expect(types).toContain('goblin');
   await expect(page.locator('.creatures')).toContainText('Goblin');
-  await expect(page.locator('.chip', { hasText: 'Pago' })).toBeVisible();
+  await expect(page.locator('.chip[title^="Día de pago"]')).toBeVisible();
   await page.screenshot({ path: 'test-results/creature.png' });
 });
 
@@ -123,7 +123,7 @@ test('se recoge una criatura con el ratón, aparece en la mano y se suelta con c
   await page.mouse.click(at!.x, at!.y);
   // La orden sale en el siguiente fotograma: se espera a que llegue a la mano.
   await expect.poll(() => page.evaluate(() => dm().sandbox.state.players[0]!.hand.length)).toBe(1);
-  await expect(page.locator('.chip.hand')).toContainText('Mano 1/10');
+  await expect(page.locator('.chip.hand')).toContainText('✋1/10');
 
   const target = await page.evaluate(() => dm().tileToScreen(3, 6));
   await page.mouse.move(target.x, target.y);
@@ -196,7 +196,7 @@ test('un clic en la lista recoge la criatura y el clic derecho la suelta solo en
   await page.locator('.creature').first().click();
   await advance(page, 1);
   expect(await page.evaluate(() => dm().sandbox.state.players[0]!.hand.length)).toBe(1);
-  await expect(page.locator('.chip.hand')).toContainText('Mano 1/10');
+  await expect(page.locator('.chip.hand')).toContainText('✋1/10');
   await expect(page.locator('.creature').first()).toBeDisabled(); // ya va en la mano
   // En la tapa de un muro (no es suelo reclamado): no se suelta y avisa. Un muro delantero del borde del suelo, que se
   // ve entero y queda por encima del menú de construir.
@@ -248,7 +248,7 @@ test('hover resalta la criatura, muestra su tarjeta y se recoge aunque esté act
   await page.mouse.click(at!.x, at!.y);
   await advance(page, 1);
   expect(await page.evaluate(() => dm().sandbox.state.players[0]!.hand.length)).toBe(1);
-  await expect(page.locator('.chip.hand')).toContainText('Mano 1/10');
+  await expect(page.locator('.chip.hand')).toContainText('✋1/10');
 });
 
 test('se llevan varias criaturas y el clic derecho las suelta todas en el tile del cursor', async ({
@@ -273,7 +273,7 @@ test('se llevan varias criaturas y el clic derecho las suelta todas en el tile d
     await advance(page, 1);
   }
   expect(await page.evaluate(() => dm().sandbox.state.players[0]!.hand.length)).toBe(3);
-  await expect(page.locator('.chip.hand')).toContainText('Mano 3/10');
+  await expect(page.locator('.chip.hand')).toContainText('✋3/10');
   const target = await page.evaluate(() => dm().tileToScreen(3, 6));
   await page.mouse.move(target.x, target.y);
   await page.mouse.click(target.x, target.y, { button: 'right' });
@@ -343,7 +343,7 @@ test('el Criadero muestra sus cerditos: chip en el HUD y bolitas en el mapa', as
     const room = dm().sandbox.state.rooms.find((r) => r.type === 'hatchery')!;
     (room as unknown as { piglets: number }).piglets = 4;
   });
-  await expect(page.locator('.chip', { hasText: 'Cerditos 4/' })).toBeVisible();
+  await expect(page.locator('.chip[title^="Comida: 4 de"]')).toBeVisible();
   const hasPig = await page.evaluate(() => {
     const room = dm().sandbox.state.rooms.find((r) => r.type === 'hatchery')!;
     return (
@@ -611,4 +611,28 @@ test('la pestaña Imps lista los Imps con su tarea; un clic recoge uno y el clic
   // Volver a la pestaña de criaturas.
   await page.locator('.list-tab', { hasText: 'Criaturas (' }).click();
   await expect(page.locator('.creature.imp')).toHaveCount(0);
+});
+
+test('la ficha de una criatura cabe en 960×600 y no pisa la barra de abajo, ni con un menú abierto', async ({
+  page,
+}) => {
+  await buildLair(page);
+  await advance(page, 61);
+  await page.setViewportSize({ width: 960, height: 600 });
+  await page.locator('.creature-row .locate').first().click();
+  const panel = page.locator('.hud .unit-panel');
+  await expect(panel).toBeVisible();
+  for (const menu of [null, 'rooms'] as const) {
+    if (menu) await openMenu(page, menu);
+    await page.waitForTimeout(500);
+    const p = (await panel.boundingBox())!;
+    const bottom = (await page.locator('.hud .bottom').boundingBox())!;
+    expect(p.y + p.height, 'la ficha se sale por abajo').toBeLessThanOrEqual(600);
+    const overlap =
+      p.x < bottom.x + bottom.width &&
+      p.x + p.width > bottom.x &&
+      p.y < bottom.y + bottom.height &&
+      p.y + p.height > bottom.y;
+    expect(overlap, `la ficha pisa la barra de abajo (menú ${menu ?? 'cerrado'})`).toBe(false);
+  }
 });

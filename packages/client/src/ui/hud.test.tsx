@@ -12,6 +12,9 @@ const imp = (m: ReturnType<typeof buildHudModel>) => m.spells.find((x) => x.id =
 const fresh = () => new Sandbox(data, 1);
 const dig = { kind: 'dig' } as const;
 
+/** El texto que se ve, sin etiquetas. */
+const textOf = (html: string) => html.replace(/<[^>]+>/g, '');
+
 describe('buildHudModel', () => {
   it('muestra el oro, la capacidad, el maná y los Imps del inicio', () => {
     const sb = fresh();
@@ -123,7 +126,8 @@ describe('buildHudModel', () => {
     expect(piglets.hint).toContain('30 %');
     expect(piglets.hint).toContain('70 %');
     const out = render(<Hud model={buildHudModel(sb.state, data, 1, dig, [])} onTool={() => {}} />);
-    expect(out).toContain('Cerditos 5/0');
+    expect(out).toContain('title="Comida: 5 de 0.');
+    expect(textOf(out)).toContain('🐷5/0');
   });
 
   it('el botón de la sala que se coloca enseña el coste en vivo en vez del precio base', () => {
@@ -357,11 +361,12 @@ describe('Hud', () => {
 
   it('pinta oro, maná, Imps y, con su menú abierto, las salas y los hechizos', () => {
     const out = html();
-    expect(out).toContain('Oro 5000 / 9000');
-    expect(out).toContain('Maná 1000');
-    // El maná sobre su máximo y, entre paréntesis, lo que sube por segundo.
-    expect(out).toMatch(/Maná 1000 \/ [\d.]+ \(\+[\d.]+\/s\)/);
-    expect(out).toContain('Imps 4/15');
+    const text = textOf(out);
+    expect(text).toContain('Oro 5000/9000');
+    // El maná sobre su máximo y lo que sube por segundo.
+    expect(text).toMatch(/Maná 1000\/[\d.]+ \+[\d.]+\/s/);
+    expect(text).toContain('⛏4/15');
+    expect(out).toContain('title="Imps: 4 de 15"');
     const rooms = html(undefined, 'rooms');
     for (const name of ['Guarida', 'Criadero', 'Tesorería', 'Sala de entrenamiento', 'Biblioteca'])
       expect(rooms).toContain(name);
@@ -445,23 +450,52 @@ describe('Hud', () => {
     expect(poor.match(/btn has-card poor/g)?.length).toBe(7);
   });
 
+  it('cada criatura de la lista dice con iconos lo que le pasa, y las que necesitan algo van primero', () => {
+    const sb = fresh();
+    const rules = rulesOf(data);
+    const ok = newCreature(sb.state, rules, 1, 'troll', 9 * 64 + 9);
+    const sad = newCreature(sb.state, rules, 1, 'goblin', 9 * 64 + 10);
+    sb.state.creatures.push(ok, sad);
+    sad.band = 'angry';
+    sad.payPending = true;
+    sad.poisonedSince = 0;
+    sad.hunger = data.economy.hunger.max;
+    sad.hp = 1;
+    const rows = buildHudModel(sb.state, data, 1, dig, []).creatures;
+    expect(rows[0]!.id).toBe(sad.id);
+    expect(rows[0]!.needs.map((n) => n.icon)).toEqual(['✚', '💢', '🍖', '☠', '💰']);
+    expect(rows[1]!.needs).toEqual([]);
+    const out = render(<Hud model={buildHudModel(sb.state, data, 1, dig, [])} onTool={() => {}} />);
+    expect(out).toContain('class="cneeds"');
+    expect(out).toContain('Sin cobrar');
+  });
+
+  it('sin criaturas, la lista dice por qué', () => {
+    const sb = fresh();
+    const m = buildHudModel(sb.state, data, 1, dig, []);
+    expect(m.creatures).toEqual([]);
+    expect(m.creaturesEmptyHint).toContain('Guarida');
+    expect(render(<Hud model={m} onTool={() => {}} />)).toContain('class="list-empty"');
+  });
+
   it('pinta la lista de criaturas con su actividad y el contador de pago y de la mano', () => {
     const sb = fresh();
     const c = newCreature(sb.state, rulesOf(data), 1, 'troll', 9 * 64 + 9);
     sb.state.creatures.push(c);
     sb.state.players[0]!.hand = [{ kind: 'creature', id: c.id }];
     const out = render(<Hud model={buildHudModel(sb.state, data, 1, dig, [])} onTool={() => {}} />);
-    expect(out).toContain('Criaturas (1)');
+    expect(textOf(out)).toContain('Criaturas (1)');
     expect(out).toContain('Troll');
     expect(out).toContain('Descansando');
-    expect(out).toContain('Pago 300 s');
-    expect(out).toContain('Mano 1/10');
+    expect(out).toContain('cobran dentro de 300 s');
+    expect(textOf(out)).toContain('✋1/10');
+    expect(out).toContain('Criaturas en tu mano: 1 de 10');
   });
 
   it('sin criaturas la lista sale igual (con los Imps), pero sin contador de mano', () => {
     const out = html();
-    expect(out).toContain('Criaturas (0)');
-    expect(out).toContain('Imps (4)');
+    expect(textOf(out)).toContain('Criaturas (0)');
+    expect(textOf(out)).toContain('Imps (4)');
     expect(out).not.toContain('Mano ');
   });
 
@@ -473,11 +507,11 @@ describe('Hud', () => {
     ownImp.loafUntil = sb.state.tick + 50;
     const model = buildHudModel(sb.state, data, 1, dig, []);
     const creaturesTab = render(<Hud model={model} onTool={() => {}} />);
-    expect(creaturesTab).toContain('Criaturas (1)');
+    expect(textOf(creaturesTab)).toContain('Criaturas (1)');
     expect(creaturesTab).toContain('Troll');
     expect(creaturesTab).not.toContain('Holgazaneando');
     const impsTab = render(<Hud model={model} onTool={() => {}} listTab="imps" />);
-    expect(impsTab).toContain('Imps (4)');
+    expect(textOf(impsTab)).toContain('Imps (4)');
     expect(impsTab).not.toContain('Troll');
     expect(impsTab).toContain('Holgazaneando');
     expect(impsTab.match(/class="creature imp/g)?.length).toBe(4);
@@ -583,16 +617,18 @@ describe('hechizos y fin de partida en el HUD', () => {
     expect(buildHudModel(sb.state, data, 1, dig, []).gameOver!.detail).toContain('desempate');
   });
 
-  it('el HUD pinta los cinco hechizos, el botón de rendirse con su confirmación y la pantalla final', () => {
+  it('el HUD pinta los cinco hechizos, las fichas cortas de arriba (sin rendirse) y la pantalla final', () => {
     const sb = new Sandbox(data, 1, { opponent: true });
     const model = buildHudModel(sb.state, data, 1, dig, []);
     const out = render(<Hud model={model} onTool={() => {}} menu="spells" />);
     for (const n of ['Crear Imp', 'Llamada a las armas', 'Acelerar', 'Curar', 'Rayo'])
       expect(out).toContain(n);
-    expect(out).toContain('Rendirse');
-    expect(render(<Hud model={model} onTool={() => {}} surrenderArmed />)).toContain(
-      '¿Seguro? Pulsa otra vez',
-    );
+    // Rendirse ya no está en la barra (se pulsaba sin querer junto a los ajustes): va en Ajustes.
+    expect(out).not.toContain('Rendirse');
+    // Las fichas de arriba son cortas, con el texto completo en la ayuda.
+    expect(out).toContain('title="Imps: ');
+    expect(out).toContain('title="Día de pago: tus criaturas cobran dentro de');
+    expect(out).toContain('title="Corazón de la mazmorra:');
     sb.state.status = 'ended';
     sb.state.result = { winners: [2], reason: 'lastStanding', tick: 3000 };
     const over = render(

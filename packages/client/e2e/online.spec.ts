@@ -170,9 +170,10 @@ test('dos navegadores: crear sala con código, unirse, lobby, partida, órdenes 
   expect(t2 - t1).toBeGreaterThan(8);
   expect(t2 - t1).toBeLessThan(25);
 
-  // Beto se rinde (dos pulsaciones) y ambos ven el resultado.
-  await beto.locator('.surrender').click();
-  await beto.locator('.surrender').click();
+  // Beto se rinde (Ajustes › Rendirse › Sí) y ambos ven el resultado.
+  await beto.locator('.settingsbtn').click();
+  await beto.locator('.settingsmenu .surrender').click();
+  await beto.locator('.settingsmenu .confirm').click();
   await expect(ana.locator('.gameover')).toContainText('¡Victoria!', { timeout: 15_000 });
   await expect(beto.locator('.gameover')).toContainText('Derrota', { timeout: 15_000 });
   expect(await ana.evaluate(() => dm().sandbox.state.result)).toEqual(
@@ -244,7 +245,8 @@ test('reconexión: un jugador recarga la página en plena partida y vuelve a su 
   expect(await ana.evaluate(() => dm().sandbox.state.status)).toBe('playing');
 
   // Tras reconectar, Beto puede dar órdenes otra vez (se rinde y Ana gana).
-  await beto.locator('.surrender').click();
-  await beto.locator('.surrender').click();
+  await beto.locator('.settingsbtn').click();
+  await beto.locator('.settingsmenu .surrender').click();
+  await beto.locator('.settingsmenu .confirm').click();
   await expect(ana.locator('.gameover')).toContainText('¡Victoria!', { timeout: 15_000 });
 });

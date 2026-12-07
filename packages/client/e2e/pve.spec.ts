@@ -207,7 +207,7 @@ test('el minimapa no tapa ningún otro panel de la interfaz', async ({ page }) =
     b.x + b.width > mini.x &&
     b.y < mini.y + mini.height &&
     b.y + b.height > mini.y;
-  for (const sel of ['.surrender', '.creatures', '.top', '.bottom', '.notices']) {
+  for (const sel of ['.creatures', '.top', '.bottom', '.notices']) {
     for (const el of await page.locator(sel).all()) {
       const b = await el.boundingBox();
       if (b && b.width > 0 && b.height > 0)
@@ -323,3 +323,36 @@ test('ajustes: pantalla completa se activa y, al desactivarla, sale', async ({ p
   await expect(toggle).toHaveText('Pantalla completa: Desactivada');
   expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true);
 });
+
+for (const size of [
+  { width: 960, height: 600, mobile: false },
+  { width: 740, height: 360, mobile: true },
+]) {
+  test(`barra de arriba a ${size.width}×${size.height}: entra entera y no pisa la rueda de ajustes`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.goto('/?rivals=1');
+    await page.evaluate(
+      (on) => localStorage.setItem('dm.mobileMode', on ? 'on' : 'off'),
+      size.mobile,
+    );
+    await page.reload();
+    await page.waitForFunction(() => (window as unknown as { __dm?: unknown }).__dm !== undefined);
+    const gear = (await page.locator('.settingsbtn').boundingBox())!;
+    for (const el of await page.locator('.hud .top > *').all()) {
+      const b = (await el.boundingBox())!;
+      const what = (await el.textContent()) ?? '';
+      expect(b.x, `${what} se sale por la izquierda`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `${what} se sale por la derecha`).toBeLessThanOrEqual(size.width);
+      expect(
+        b.x + b.width <= gear.x || b.y >= gear.y + gear.height,
+        `${what} pisa los ajustes`,
+      ).toBe(true);
+      // El texto no se corta dentro de su ficha.
+      expect(await el.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), what).toBe(true);
+    }
+    // Rendirse ya no está en la barra: va en Ajustes.
+    await expect(page.locator('.hud .surrender')).toHaveCount(0);
+  });
+}

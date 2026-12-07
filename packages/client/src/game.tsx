@@ -50,7 +50,15 @@ import { roomCostTag, roomHoverText, roomPreviewText } from './input/roomInfo';
 import { impActivityLabel } from './render/creatureStyle';
 import { minimapPixels, possessMarkerColor } from './ui/minimap';
 import { MinimapView } from './ui/minimapView';
-import { loadDocks, saveDocks, toggleDock, type DockId, type DockState } from './ui/docks';
+import {
+  loadDocks,
+  saveDocks,
+  toggleDock,
+  visibleDocks,
+  type DockId,
+  type DockState,
+} from './ui/docks';
+import { cardShift } from './ui/roomCard';
 import { errorMessage } from './input/messages';
 import {
   applyPinch,
@@ -98,6 +106,14 @@ import { UNIT_SCALE } from './render/scale';
 import { PortraitView } from './render/portraitView';
 import { noteReload, watchContextLoss } from './render/contextLoss';
 import { SettingsMenu } from './ui/SettingsMenu';
+import {
+  nextGraphics,
+  readGraphics,
+  readVolume,
+  writeGraphics,
+  writeVolume,
+  type GraphicsQuality,
+} from './ui/settings';
 import { buildHudModel, NOTICE_SECONDS, NOTICES_VISIBLE } from './ui/hudModel';
 import { NoticeLog } from './ui/notices';
 
@@ -146,6 +162,8 @@ export class Game {
   private readonly dom: DomInput;
   private feelSnapshot: FeelSnapshot;
   private readonly hudHost: HTMLElement;
+  /** Últimas medidas de las barras de arriba y abajo (`measureHud`). */
+  private hudInsets = '';
   private readonly hoverCard: HTMLElement;
   /** Etiqueta con el coste en vivo de lo que se va a construir (sigue al cursor). */
   private readonly buildTag: HTMLElement;
@@ -202,13 +220,14 @@ export class Game {
   settingsOpen = false;
   /** Modo teléfono (ajustes): automático, activado o desactivado. */
   private mobileSetting: MobileSetting = readMobileSetting(safeStorage());
+  /** Calidad gráfica de Ajustes (guardada en el navegador). */
+  private graphics: GraphicsQuality = readGraphics(safeStorage());
   private readonly mobilePad: MobilePad;
-  private settingsConfirm: 'newGame' | 'menu' | null = null;
+  private settingsConfirm: 'newGame' | 'menu' | 'surrender' | null = null;
   private saveMessage: string | null = null;
   /** Si la partida ya estaba en pausa al abrir el menú (al cerrarlo se deja como estaba). */
   private pausedBeforeMenu = false;
   private readonly settingsHost: HTMLElement;
-  private surrenderArmedUntil = -1;
 
   constructor(
     host: HTMLElement,
@@ -231,6 +250,7 @@ export class Game {
     this.floaterLayer = document.createElement('div');
     this.floaterLayer.className = 'floaters';
     host.appendChild(this.floaterLayer);
+    this.audio.masterVolume = readVolume(safeStorage());
     try {
       this.audio.muted = localStorage.getItem(MUTE_KEY) === '1';
     } catch {
@@ -251,7 +271,7 @@ export class Game {
     this.combatLayer = document.createElement('div');
     this.combatLayer.className = 'combat-flashes';
     host.appendChild(this.combatLayer);
-    this.renderer = new Renderer(canvas, data, this.me);
+    this.renderer = new Renderer(canvas, data, this.me, this.graphics);
     this.watchGraphics(host);
 
     const base = data.map.bases.find(
@@ -401,6 +421,15 @@ export class Game {
 
     this.hudHost = document.createElement('div');
     host.appendChild(this.hudHost);
+    // Las tarjetas de los botones (salas, trampas, puertas) no se salen de la pantalla: se corren a un lado.
+    this.hudHost.addEventListener('pointerover', (e) => {
+      const btn = (e.target as Element | null)?.closest?.('.btn.has-card');
+      const card = btn?.querySelector<HTMLElement>('.room-card');
+      if (!btn || !card) return;
+      const r = btn.getBoundingClientRect();
+      const dx = cardShift(r.left + r.width / 2, card.offsetWidth, window.innerWidth);
+      card.style.setProperty('--card-dx', `${Math.round(dx)}px`);
+    });
     this.settingsHost = document.createElement('div');
     host.appendChild(this.settingsHost);
     this.renderSettings();
@@ -432,6 +461,7 @@ export class Game {
     window.addEventListener('resize', () => {
       applyMobileMode();
       this.renderer.resize();
+      this.measureHud();
     });
     // Entrar o salir de pantalla completa (con el botón de los ajustes, Esc o el gesto del sistema): el botón dice
     // cómo quedó.
@@ -802,7 +832,6 @@ export class Game {
   private updateHud(): void {
     const { state } = this.sandbox;
     this.checkTreasury();
-    const armed = state.tick < this.surrenderArmedUntil;
     const speed = speedLabel(this.sandbox.paused, this.sandbox.speed);
     const info = this.roomInfoLine();
     const live = this.liveBuild();
@@ -813,7 +842,7 @@ export class Game {
     // Al elegir otra herramienta (con tecla o clic), la franja vuelve a la página de la elegida.
     if (this.menuPage !== null && JSON.stringify(this.input.tool) !== this.menuPageTool)
       this.menuPage = null;
-    const key = `${speed}|${info}|${liveCost?.cost ?? ''}|${liveCost?.tone ?? ''}|${state.tick}|${JSON.stringify(this.input.tool)}|${this.notices.latest()?.tick ?? ''}|${this.notices.version}|${armed}|${this.barMenu ?? ''}|${this.menuPage ?? ''}`;
+    const key = `${speed}|${info}|${liveCost?.cost ?? ''}|${liveCost?.tone ?? ''}|${state.tick}|${JSON.stringify(this.input.tool)}|${this.notices.latest()?.tick ?? ''}|${this.notices.version}|${this.barMenu ?? ''}|${this.menuPage ?? ''}`;
     if (key === this.hudKey) return;
     this.hudKey = key;
     const model = buildHudModel(
@@ -830,7 +859,6 @@ export class Game {
         model,
         onTool: (tool) => this.pickTool(tool),
         endStats: this.endStatsRows(),
-        surrenderArmed: armed,
         speedLabel: speed,
         infoLine: info,
         liveCost,
@@ -843,7 +871,6 @@ export class Game {
           this.hudKey = '';
         },
         onReset: () => this.resetBar(),
-        onSurrender: () => this.surrender(),
         onRestart: () => window.location.reload(),
         // Clic en la lista: la recoge (solo las propias; la simulación también lo exige).
         onPickCreature: (id) => this.input.pickUpCreature(id),
@@ -856,7 +883,10 @@ export class Game {
           this.hudKey = '';
         },
         onPickImp: (id) => this.input.pickUpImp(id),
-        docks: this.docks,
+        docks: visibleDocks(this.docks, {
+          mobile: document.documentElement.classList.contains('mobile'),
+          unitOpen: unit !== null,
+        }),
         onToggleDock: (id) => this.toggleDock(id),
         onLocateImp: (id) => this.selectUnit({ kind: 'imp', id }),
         unit: possession ? null : unit,
@@ -872,8 +902,27 @@ export class Game {
       }),
       this.hudHost,
     );
+    this.measureHud();
     const shown = possession?.unit ?? unit;
     if (shown) this.portrait?.show(shown.kind, shown.type, shown.owner, shown.id);
+  }
+
+  /**
+   * Zonas seguras para los paneles: lo que ocupan la barra de arriba (`--hud-top`, de arriba a su borde inferior) y la
+   * de abajo con su menú abierto (`--hud-bottom`, del borde de abajo a su borde superior). La ficha, la lista y los
+   * avisos se quedan entre las dos (CSS). Solo escribe si cambian.
+   */
+  private measureHud(): void {
+    const top = this.hudHost.querySelector('.hud .top')?.getBoundingClientRect();
+    const bottom = this.hudHost.querySelector('.hud .bottom')?.getBoundingClientRect();
+    const t = Math.ceil(top ? top.bottom : 0);
+    const b = Math.ceil(bottom && bottom.height > 0 ? window.innerHeight - bottom.top : 0);
+    const key = `${t}|${b}`;
+    if (key === this.hudInsets) return;
+    this.hudInsets = key;
+    const style = document.documentElement.style;
+    style.setProperty('--hud-top', `${t}px`);
+    style.setProperty('--hud-bottom', `${b}px`);
   }
 
   /** Lo que se dibuja bajo el cursor; si no hay nada, los fantasmas de las órdenes en red que aún no se reflejan. */
@@ -927,16 +976,11 @@ export class Game {
     this.hoverCard.style.top = `${r.top + mouse.y * r.height + 14}px`;
   }
 
-  /** Rendirse pide confirmación: hay que pulsar dos veces en menos de 4 segundos de juego. */
-  surrender(): void {
+  /** ¿Puede rendirse? (con rivales, en juego y sin eliminar; lo mismo que pide la simulación). */
+  private get canSurrender(): boolean {
     const { state } = this.sandbox;
-    if (state.tick < this.surrenderArmedUntil) {
-      this.sandbox.send({ type: 'surrender' });
-      this.surrenderArmedUntil = -1;
-    } else {
-      this.surrenderArmedUntil = state.tick + 4 * this.data.global.tickRate;
-    }
-    this.hudKey = '';
+    const me = state.players.find((p) => p.id === this.me);
+    return state.players.length > 1 && state.status === 'playing' && !!me && !me.eliminated;
   }
 
   /** Aviso del consejero cuando la Tesorería se llena. */
@@ -1535,6 +1579,8 @@ export class Game {
           writeMobileSetting(safeStorage(), this.mobileSetting);
           applyMobileMode();
           this.renderer.resize();
+          // En el teléfono, con calidad automática, va sin posproceso: se vuelve a decidir.
+          this.renderer.setGraphicsQuality(this.graphics);
           this.renderSettings();
         }}
         fullscreen={fullscreenSupported(document) ? isFullscreen(document) : undefined}
@@ -1542,6 +1588,20 @@ export class Game {
           // El texto se rehace con el evento `fullscreenchange` (también si se sale con Esc o el gesto del sistema).
           void toggleFullscreen(document);
         }}
+        volume={this.audio.masterVolume}
+        onVolume={(v) => {
+          this.audio.masterVolume = v;
+          writeVolume(safeStorage(), v);
+          this.renderSettings();
+        }}
+        graphics={this.graphics}
+        onCycleGraphics={() => {
+          this.graphics = nextGraphics(this.graphics);
+          writeGraphics(safeStorage(), this.graphics);
+          this.renderer.setGraphicsQuality(this.graphics);
+          this.renderSettings();
+        }}
+        phone={document.documentElement.classList.contains('mobile')}
         onResume={() => this.closeSettings()}
         onSave={() => {
           this.saveMessage = this.menu.save?.() ?? null;
@@ -1552,6 +1612,16 @@ export class Game {
         onCancelConfirm={() => {
           this.settingsConfirm = null;
           this.renderSettings();
+        }}
+        canSurrender={this.canSurrender}
+        onSurrender={() => {
+          // Rendirse pide confirmación en su propia pantalla (en local el juego está en pausa: no vale un reloj).
+          if (this.settingsConfirm !== 'surrender') {
+            this.settingsConfirm = 'surrender';
+            return this.renderSettings();
+          }
+          this.sandbox.send({ type: 'surrender' });
+          this.closeSettings();
         }}
       />,
       this.settingsHost,

@@ -49,3 +49,14 @@ export function dockOfKey(key: string): DockId | null {
   const k = key.toLowerCase();
   return DOCK_IDS.find((id) => DOCK_KEYS[id] === k) ?? null;
 }
+
+/**
+ * Lo que se ve, que puede no ser lo guardado: en el teléfono, con la ficha de una unidad abierta, la lista de la
+ * derecha se pliega para dejar sitio (no se guarda: al cerrar la ficha vuelve como estaba).
+ */
+export function visibleDocks(
+  docks: DockState,
+  ctx: { mobile: boolean; unitOpen: boolean },
+): DockState {
+  return ctx.mobile && ctx.unitOpen && !docks.list ? { ...docks, list: true } : docks;
+}

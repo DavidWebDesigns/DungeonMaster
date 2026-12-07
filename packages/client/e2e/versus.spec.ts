@@ -72,12 +72,15 @@ test('rendirse pide confirmación y termina la partida con la pantalla de derrot
   page,
 }) => {
   await open(page);
-  const btn = page.locator('.surrender');
+  // En la barra de arriba ya no está (se pulsaba sin querer): va en Ajustes, con su pantalla de confirmación.
+  await expect(page.locator('.hud .surrender')).toHaveCount(0);
+  await page.locator('.settingsbtn').click();
+  const btn = page.locator('.settingsmenu .surrender');
   await expect(btn).toHaveText('Rendirse');
   await btn.click();
-  await expect(btn).toContainText('¿Seguro?');
+  await expect(page.locator('.settingsmenu')).toContainText('¿Rendirte?');
   expect(await page.evaluate(() => dm().sandbox.state.players[0]!.eliminated)).toBe(false);
-  await btn.click();
+  await page.locator('.settingsmenu .confirm').click();
   await page.evaluate(() => dm().fastForward(2));
   await expect(page.locator('.gameover')).toContainText('Derrota');
   expect(await page.evaluate(() => dm().sandbox.state.result)).toMatchObject({

@@ -151,7 +151,7 @@ test('se recoge un Imp con el ratón y al soltarlo va a la tarea marcada más ce
   expect(await page.evaluate(() => dm().sandbox.state.players[0]!.hand)).toMatchObject([
     { kind: 'imp' },
   ]);
-  await expect(page.locator('.chip.hand')).toContainText('Mano 1/10');
+  await expect(page.locator('.chip.hand')).toContainText('✋1/10');
   // Un tile de suelo que no quede tapado por ningún muro desde la cámara.
   const drop = await page.evaluate(() => dm().tileToScreen(8, 7));
   await page.mouse.move(drop.x, drop.y);

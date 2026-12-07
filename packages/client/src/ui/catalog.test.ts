@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../data/loadGameData';
 import { spellHint, trapBenefits } from './catalog';
-import { roomBenefits } from './roomCard';
+import { cardShift, roomBenefits, roomCardSections } from './roomCard';
 
 const data = loadGameData();
 
@@ -42,12 +42,34 @@ describe('fichas de la interfaz, sacadas de los datos', () => {
 
   it('el Criadero cría cerditos (no pollos) y dice cuándo comen y quién no come', () => {
     const t = roomBenefits(data, 'hatchery').join(' ');
-    expect(t).toContain('cerdito');
+    expect(t).toMatch(/cerdito/i);
     expect(t).not.toMatch(/pollo/i);
     expect(t).toContain('4 min');
     expect(t).toContain('3 s');
-    expect(t).toContain('cerditos alados');
+    expect(t).toContain('Cerditos alados');
     expect(t).toContain('Esqueleto');
+    // La comida y los cerditos alados son cosas distintas: cada una en su frase.
+    const lines = roomBenefits(data, 'hatchery');
+    expect(lines.filter((l) => l.startsWith('Comida:'))).toHaveLength(1);
+    expect(lines.find((l) => l.startsWith('Comida:'))).not.toMatch(/cerdito/i);
+  });
+
+  it('cada sala tiene «Qué hace», secciones cortas y lo de nivel alto en su sección', () => {
+    for (const r of data.rooms.filter((x) => x.buildable)) {
+      const c = roomCardSections(data, r.id);
+      expect(c.does.length, r.id).toBeGreaterThan(0);
+      expect(c.does.length, r.id).toBeLessThanOrEqual(4);
+      expect(c.levelUp.length, r.id).toBeLessThanOrEqual(4);
+      for (const l of c.does) expect(l, r.id).not.toMatch(/^Con nivel/);
+    }
+    expect(roomCardSections(data, 'lair').levelUp.join(' ')).toContain('camas más');
+    expect(roomCardSections(data, 'casino').does.join(' ')).not.toContain('la casa se queda');
+  });
+
+  it('la tarjeta se corre a un lado solo si se saldría de la pantalla', () => {
+    expect(cardShift(500, 280, 1000)).toBe(0);
+    expect(cardShift(60, 280, 1000)).toBe(8 - (60 - 140));
+    expect(cardShift(980, 280, 1000)).toBe(1000 - 8 - 280 - (980 - 140));
   });
 
   it('ninguna sala tiene huecos en su ficha ni habla de pollos', () => {

@@ -28,6 +28,7 @@ import type { ParticleSim } from '../feel/particleSim';
 import type { Preview } from '../input/inputModel';
 import { TerrainView } from './terrainView';
 import { Atmosphere } from './atmosphere';
+import type { GraphicsQuality } from '../ui/settings';
 import { torchGlow, torchSpots, warmed } from './torches';
 import { TorchView } from './torchView';
 import { TerrainStyles } from './terrainStyles';
@@ -78,6 +79,7 @@ export class Renderer {
     readonly canvas: HTMLCanvasElement,
     private readonly data: DataSet,
     private readonly localPlayer: number,
+    quality: GraphicsQuality = 'auto',
   ) {
     this.engine = createEngine(canvas);
     this.scene = new Scene(this.engine);
@@ -90,7 +92,7 @@ export class Renderer {
     this.camera.minZ = 0.1;
     this.camera.maxZ = 400;
     // Penumbra, farol, Corazón y acabado de imagen.
-    this.atmosphere = new Atmosphere(this.scene, this.camera);
+    this.atmosphere = new Atmosphere(this.scene, this.camera, quality);
     this.torches = new TorchView(this.scene);
 
     this.terrain = new TerrainView(this.scene, data.map.width, data.map.height);
@@ -190,6 +192,11 @@ export class Renderer {
   /** Criaturas seleccionadas en grupo: brillan en blanco como la de la ficha. */
   setGroup(ids: readonly number[]): void {
     this.entities.group = new Set(ids);
+  }
+
+  /** Calidad gráfica de Ajustes: quita o pone el posproceso al momento. */
+  setGraphicsQuality(q: GraphicsQuality): void {
+    this.atmosphere.setQuality(q);
   }
 
   resize(): void {

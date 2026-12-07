@@ -151,6 +151,7 @@
 .creature,
 .locate,
 .unit-close,
+.unit-more-btn,
 .ordersbar button {
   background: var(--dm-button);
   color: var(--dm-parchment);
@@ -176,6 +177,7 @@
 .list-tab:hover,
 .creature:hover,
 .locate:hover,
+.unit-more-btn:hover,
 .ordersbar button:hover {
   background: var(--dm-button-hover);
   border-color: var(--dm-gold);
@@ -238,7 +240,12 @@
   color: var(--dm-gold);
   opacity: 0.75;
 }
-.surrender.armed {
+/* Rendirse (en Ajustes) y su confirmación: rojo apagado, que no se confunda con seguir jugando. */
+.settings-card button.surrender {
+  border-color: #7a2a20;
+  color: #f0b8ae;
+}
+.settings-card button.danger {
   background: linear-gradient(180deg, #7a1c14, #3e0c08);
   border-color: #e0645a;
   color: #fff;
@@ -379,4 +386,63 @@
 /* La mano de esqueleto hace de puntero sobre el juego (no en modo teléfono): se esconde el del sistema. */
 canvas.skeleton-hand {
   cursor: none !important;
+}
+
+/* Ajustes: con más opciones, la tarjeta se desplaza si no cabe en la altura. */
+.settings-card {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.settings-card .volume-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.settings-card input.volume {
+  width: 100%;
+  accent-color: var(--dm-gold);
+  cursor: pointer;
+}
+/* Controles: teclas y gestos en dos columnas. */
+.controls-card {
+  width: min(520px, 94vw);
+}
+.controls-group h3 {
+  margin: 4px 0 6px;
+  font-size: 14px;
+  color: var(--dm-gold);
+  letter-spacing: 0.04em;
+}
+.controls-group dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 14px;
+}
+.controls-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.controls-row dt {
+  flex: 0 0 auto;
+}
+.controls-row dd {
+  margin: 0;
+  opacity: 0.85;
+}
+.controls-row kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--dm-bronze);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+  text-align: center;
 }

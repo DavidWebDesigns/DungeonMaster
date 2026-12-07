@@ -143,8 +143,48 @@ describe('menú de ajustes en partida', () => {
     expect(confirm).toContain('rendirse');
   });
 
+  it('rendirse está en Ajustes (solo si se puede) y pide confirmación en su propia pantalla', () => {
+    expect(render(<SettingsMenu {...props} local={true} />)).not.toContain('Rendirse');
+    expect(
+      render(<SettingsMenu {...props} local={true} canSurrender onSurrender={noop} />),
+    ).toContain('Rendirse');
+    const confirm = render(
+      <SettingsMenu
+        {...props}
+        local={true}
+        canSurrender
+        onSurrender={noop}
+        confirming="surrender"
+      />,
+    );
+    expect(confirm).toContain('¿Rendirte?');
+    expect(confirm).toContain('Sí, rendirme');
+    expect(confirm).toContain('No, seguir jugando');
+  });
+
   it('muestra el resultado de guardar', () => {
     const html = render(<SettingsMenu {...props} local={true} saveMessage="Partida guardada." />);
     expect(html).toContain('Partida guardada.');
+  });
+
+  it('volumen, calidad gráfica y Controles', () => {
+    const html = render(
+      <SettingsMenu
+        {...props}
+        local={true}
+        volume={0.4}
+        onVolume={noop}
+        graphics="low"
+        onCycleGraphics={noop}
+      />,
+    );
+    expect(html).toContain('Volumen: 40 %');
+    expect(html).toContain('type="range"');
+    expect(html).toContain('Calidad gráfica: Baja');
+    expect(html).toContain('Controles');
+    // Sin sus callbacks no salen.
+    const bare = render(<SettingsMenu {...props} local={true} />);
+    expect(bare).not.toContain('Volumen');
+    expect(bare).not.toContain('Calidad gráfica');
   });
 });

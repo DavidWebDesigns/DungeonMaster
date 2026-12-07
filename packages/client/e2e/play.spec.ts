@@ -238,9 +238,9 @@ test('sin errores en consola', async ({ page }) => {
 });
 
 test('el HUD muestra oro, maná y salas, y sus botones eligen la herramienta', async ({ page }) => {
-  await expect(page.locator('.bar.gold')).toContainText('Oro 5000 / 9000');
+  await expect(page.locator('.bar.gold')).toContainText('Oro 5000/9000');
   await expect(page.locator('.bar.mana')).toContainText('Maná');
-  await expect(page.locator('.chip').first()).toContainText('Imps 4/15');
+  await expect(page.locator('.chip').first()).toContainText('⛏4/15');
   await openMenu(page, 'rooms');
   await expect(page.locator('.panel.rooms .btn')).toHaveCount(12);
 
@@ -369,7 +369,7 @@ test('un Imp que holgazanea se anuncia en el HUD y B lo despierta', async ({ pag
     };
     for (const i of s.imps.filter((k) => k.owner === 1).slice(0, 2)) i.loafUntil = s.tick + 600;
   });
-  await expect(page.locator('.chip').first()).toContainText('2 holgazanean');
+  await expect(page.locator('.chip .loaf-dot')).toHaveText('2');
   const woke = await page.evaluate(() => {
     const g = (window as unknown as { __dm: DmHook }).__dm;
     const s = g.sandbox.state as unknown as {
@@ -386,7 +386,7 @@ test('un Imp que holgazanea se anuncia en el HUD y B lo despierta', async ({ pag
     return imp.loafUntil;
   });
   expect(woke).toBe(0);
-  await expect(page.locator('.chip').first()).toContainText('1 holgazanean');
+  await expect(page.locator('.chip .loaf-dot')).toHaveText('1');
 });
 
 test('Construir › Estructuras › 3 coloca una puerta básica: los Imps la construyen y cierra el paso a los enemigos', async ({

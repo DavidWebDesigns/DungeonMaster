@@ -38,16 +38,22 @@ html.mobile .hud .bar-text {
   line-height: 24px;
   font-size: 12px;
 }
+html.mobile .hud .bar .lbl,
+html.mobile .hud .bar .rate {
+  display: none;
+}
+html.mobile .hud .top .ico {
+  margin-right: 2px;
+}
 html.mobile .hud .chip {
   height: 24px;
   line-height: 24px;
   padding: 0 6px;
   font-size: 12px;
 }
-/* El reloj de cobro y la línea de atajos no caben; rendirse queda en Ajustes (volver al menú). */
+/* La línea de atajos y las tarjetas flotantes no caben (rendirse está en Ajustes). */
 html.mobile .help,
 html.mobile .dock-bottom,
-html.mobile .hud .surrender,
 html.mobile .hovercard {
   display: none !important;
 }
@@ -83,10 +89,19 @@ html.mobile .dock-tab {
 html.mobile .hud .unit-panel {
   left: 4px;
   top: 128px;
-  width: 200px;
-  max-height: calc(100vh - 134px);
+  width: 220px;
+  max-height: calc(100dvh - 128px - var(--hud-bottom, 0px) - 6px);
   overflow-y: auto;
   font-size: 12px;
+}
+/* Las estadísticas, plegadas tras «Detalles» (la ficha cabe entre el minimapa y la barra de abajo). */
+html.mobile .hud .unit-more-btn {
+  display: block;
+  min-height: 28px;
+  font-size: 12px;
+}
+html.mobile .hud .unit-panel:not(.more) .unit-stats {
+  display: none;
 }
 
 /* ---------- Avisos: pequeños, bajo el minimapa, como mucho dos ---------- */
@@ -116,13 +131,21 @@ html.mobile .dock-right {
   top: 38px;
 }
 html.mobile .dock-right .creatures {
-  width: 150px;
+  width: 168px;
   max-height: calc(100vh - 140px);
   font-size: 12px;
 }
 html.mobile .list-tab {
   min-height: 26px;
   font-size: 12px;
+  white-space: nowrap;
+}
+/* Pestañas cortas: «👹 (5)» y «⛏ (9)». */
+html.mobile .list-tab .tab-word {
+  display: none;
+}
+html.mobile .list-tab .tab-ico {
+  display: inline;
 }
 html.mobile .creature {
   min-height: 30px;

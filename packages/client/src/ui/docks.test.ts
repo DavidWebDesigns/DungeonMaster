@@ -3,6 +3,7 @@ import {
   DEFAULT_DOCKS,
   DOCKS_STORAGE_KEY,
   dockOfKey,
+  visibleDocks,
   loadDocks,
   saveDocks,
   toggleDock,
@@ -60,5 +61,16 @@ describe('paneles plegables de los bordes', () => {
     expect(dockOfKey('L')).toBe('list');
     expect(dockOfKey('h')).toBe('help');
     expect(dockOfKey('q')).toBeNull();
+  });
+});
+
+describe('paneles que se ven', () => {
+  it('en el teléfono, con la ficha abierta, la lista se pliega; al cerrarla vuelve como estaba', () => {
+    const open = { ...DEFAULT_DOCKS, list: false };
+    expect(visibleDocks(open, { mobile: true, unitOpen: true }).list).toBe(true);
+    expect(visibleDocks(open, { mobile: true, unitOpen: false })).toBe(open);
+    expect(visibleDocks(open, { mobile: false, unitOpen: true })).toBe(open);
+    const folded = { ...DEFAULT_DOCKS, list: true };
+    expect(visibleDocks(folded, { mobile: true, unitOpen: false }).list).toBe(true);
   });
 });

@@ -7,11 +7,35 @@ import type { DataSet } from '@dm/shared';
 const fmt = (n: number) => n.toLocaleString('es', { maximumFractionDigits: 1 });
 const pct = (f: number) => `${fmt(Math.round(f * 1000) / 10)} %`;
 
-/** Beneficios de la sala, en frases cortas. */
+/** La tarjeta de una sala por secciones. */
+export interface RoomCardSections {
+  /** Qué hace, en frases cortas. */
+  does: string[];
+  /** Lo que gana con nivel alto. */
+  levelUp: string[];
+  /** Criaturas que atrae (nombres, como etiquetas). */
+  attracts: string[];
+  /** Cómo sube de nivel (null si no tiene niveles). */
+  note: string | null;
+}
+
+/** Beneficios de la sala, en frases cortas (todas las secciones seguidas). */
 export function roomBenefits(data: DataSet, roomId: string): string[] {
+  const c = roomCardSections(data, roomId);
+  return [
+    ...c.does,
+    ...c.levelUp,
+    ...(c.attracts.length > 0 ? [`Atrae: ${c.attracts.join(', ')}.`] : []),
+    ...(c.note ? [c.note] : []),
+  ];
+}
+
+/** La tarjeta de la sala: qué hace, qué gana con nivel, a quién atrae y cómo sube de nivel. */
+export function roomCardSections(data: DataSet, roomId: string): RoomCardSections {
   const r = data.rooms.find((x) => x.id === roomId);
-  if (!r) return [];
+  if (!r) return { does: [], levelUp: [], attracts: [], note: null };
   const out: string[] = [];
+  const levelUp: string[] = [];
   const { economy, global } = data;
   switch (r.id) {
     case 'lair': {
@@ -34,14 +58,14 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
       const starving = Math.round(h.max / h.risePerSecond / 60);
       if (r.chickenIntervalSeconds)
         out.push(
-          `Cría un cerdito cada ${fmt(r.chickenIntervalSeconds)} s por cada ${r.tilesPerProducer ?? 1} tiles (hasta ${r.maxChickensPerTile ?? 1} por tile).`,
+          `Comida: una cada ${fmt(r.chickenIntervalSeconds)} s por cada ${r.tilesPerProducer ?? 1} tiles (hasta ${r.maxChickensPerTile ?? 1} por tile).`,
         );
       out.push(
-        `Tus criaturas vienen a comer a los ${want} min y se lo comen en ${fmt(economy.eatSeconds)} s; sin comer, a los ${starving} min están hambrientas y pierden ánimo.`,
+        `Tus criaturas vienen a comer a los ${want} min y tardan ${fmt(economy.eatSeconds)} s; sin comer, a los ${starving} min están hambrientas y pierden ánimo.`,
       );
       if (r.pigletIntervalSeconds)
         out.push(
-          `Además cría cerditos alados (uno cada ${fmt(r.pigletIntervalSeconds)} s por tile, hasta ${fmt(r.pigletCapPerMaxCreature ?? 0)} por criatura que te cabe): una criatura con menos del ${pct(r.pigletEatBelowHpFraction ?? 0)} de vida se come uno y recupera el ${pct(r.pigletHealFraction ?? 0)}.`,
+          `Cerditos alados: uno cada ${fmt(r.pigletIntervalSeconds)} s por tile (hasta ${fmt(r.pigletCapPerMaxCreature ?? 0)} por criatura que te cabe). Quien baje del ${pct(r.pigletEatBelowHpFraction ?? 0)} de vida se come uno y recupera el ${pct(r.pigletHealFraction ?? 0)}.`,
         );
       const fasting = data.creatures.filter((c) => !c.needs.eats).map((c) => c.name);
       if (fasting.length > 0) out.push(`No comen: ${fasting.join(', ')}.`);
@@ -132,7 +156,9 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
     }
     case 'casino':
       out.push(
-        `Tus criaturas gastan aquí parte de su sueldo; la casa se queda el ${pct(r.casinoHouseShare ?? 0)} para tu Tesorería.`,
+        (r.casinoHouseShare ?? 0) >= 1
+          ? 'Tus criaturas juegan aquí parte de su sueldo y todo lo que pierden vuelve a tu Tesorería.'
+          : `Tus criaturas juegan aquí parte de su sueldo y el ${pct(r.casinoHouseShare ?? 0)} de lo que pierden vuelve a tu Tesorería.`,
       );
       out.push(
         `Al salir entrenan ${fmt(r.casinoBonusSeconds ?? 0)} s con un ${pct(r.casinoTrainingBonus ?? 0)} más de experiencia.`,
@@ -157,12 +183,30 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
     );
     if (next) out.push(`Con nivel ${lv}, en vez de ${c.name} llegan ${next.name}.`);
   }
+  // Lo que se gana con nivel, en su sección.
+  const does = out.filter((l) => !l.startsWith('Con nivel'));
+  levelUp.push(...out.filter((l) => l.startsWith('Con nivel')));
   // Criaturas que atrae (las que la piden para llegar por el Portal).
-  const attracts = data.creatures.filter((c) =>
-    c.attraction?.requires.some((q) => q.room === r.id),
-  );
-  if (attracts.length > 0) out.push(`Atrae: ${attracts.map((c) => c.name).join(', ')}.`);
-  if (r.maxTiles)
-    out.push(`Nivel = tiles conectados (hasta ${r.maxTiles}); a más nivel, más efecto.`);
-  return out;
+  const attracts = data.creatures
+    .filter((c) => c.attraction?.requires.some((q) => q.room === r.id))
+    .map((c) => c.name);
+  return {
+    does,
+    levelUp,
+    attracts,
+    note: r.maxTiles
+      ? `Nivel = tiles conectados (hasta ${r.maxTiles}); a más nivel, más efecto.`
+      : null,
+  };
+}
+
+/**
+ * Cuánto correr a un lado una tarjeta de `width` px centrada en `center` para que no se salga de una pantalla de
+ * `viewport` px (con `margin` libre en cada borde). 0 si cabe.
+ */
+export function cardShift(center: number, width: number, viewport: number, margin = 8): number {
+  const left = center - width / 2;
+  const min = margin;
+  const max = Math.max(min, viewport - margin - width);
+  return Math.min(max, Math.max(min, left)) - left;
 }

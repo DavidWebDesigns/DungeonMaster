@@ -21,6 +21,9 @@
 .hud .top {
   top: 0;
   gap: 6px;
+  /* Nunca bajo la rueda de ajustes (esquina de arriba a la derecha): 58 px libres a cada lado. */
+  max-width: calc(100vw - 116px);
+  box-sizing: border-box;
   padding: 6px 14px 8px;
   background: var(--dm-plate);
   border: 1px solid var(--dm-bronze);
@@ -90,21 +93,32 @@
     0 0 6px rgba(0, 0, 0, 0.9);
 }
 
-/* Rendirse, junto a los ajustes (la esquina de arriba a la izquierda es del minimapa). */
-.hud .surrender {
-  left: auto;
-  right: 58px;
-  top: 8px;
-  background: var(--dm-button);
-  border: 1px solid var(--dm-bronze);
-  border-radius: 4px;
-  box-shadow: var(--dm-edge);
-  transition:
-    background 0.15s,
-    box-shadow 0.15s;
+/* Fichas cortas: icono y cifra (el texto completo, en la ayuda). */
+.hud .top .ico {
+  margin-right: 4px;
+  font-size: 12px;
+  filter: saturate(0.7);
 }
-.hud .surrender:hover {
-  background: var(--dm-button-hover);
+.hud .top .loaf-dot {
+  display: inline-block;
+  margin-left: 4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: #b0281c;
+  color: #fff;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  vertical-align: 1px;
+}
+.hud .bar .rate {
+  opacity: 0.8;
+  font-size: 0.9em;
+}
+.hud .bar .full-tag {
+  color: #ffe08a;
 }
 
 /* ---------- Paneles plegables de los bordes ---------- */
@@ -393,7 +407,8 @@
   display: flex;
   visibility: hidden;
   opacity: 0;
-  transform: translateX(-50%) translateY(6px);
+  /* `--card-dx` (game.tsx) la corre a un lado si se saldría de la pantalla. */
+  transform: translateX(calc(-50% + var(--card-dx, 0px))) translateY(6px);
   width: 280px;
   padding: 10px 12px 11px;
   background: var(--dm-plate);
@@ -413,7 +428,7 @@
 .hud .btn.has-card:hover .room-card {
   visibility: visible;
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateX(calc(-50% + var(--card-dx, 0px))) translateY(0);
   transition:
     opacity 0.16s ease 0.12s,
     transform 0.22s var(--dm-ease-out) 0.12s,
@@ -428,6 +443,33 @@
 }
 .hud .room-card-item {
   color: var(--dm-parchment);
+}
+/* Secciones de la tarjeta: «Qué hace», «Con más nivel», «Atrae» (etiquetas) y la nota de nivel. */
+.hud .room-card-head {
+  margin-top: 4px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dm-gold);
+  opacity: 0.85;
+}
+.hud .room-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.hud .room-card-tag {
+  padding: 1px 6px;
+  font-size: 11px;
+  border: 1px solid rgba(110, 85, 50, 0.8);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.hud .room-card-note {
+  margin-top: 4px;
+  font-size: 11px;
+  font-style: italic;
+  opacity: 0.7;
 }
 .hud .room-card-item::before {
   content: '◆ ';
@@ -491,6 +533,24 @@
 }
 
 /* ---------- Avisos y ficha ---------- */
+/* Avisos: en una columna bajo la barra de arriba (y bajo la línea de la sala), sin tapar el centro ni los paneles
+   de los lados; como mucho tres a la vez. */
+.hud .notices {
+  top: calc(var(--hud-top, 44px) + 34px);
+  bottom: auto;
+  width: max-content;
+  max-width: clamp(220px, calc(100vw - 560px), 460px);
+  min-width: 0;
+}
+.hud .notice {
+  padding: 5px 12px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+}
+.hud .notice:not(:nth-last-child(-n + 3)) {
+  display: none;
+}
 .hud .notice {
   border-radius: 4px;
   box-shadow: var(--dm-edge);
@@ -509,9 +569,87 @@
 .hud .unit-panel {
   left: 12px;
   top: 270px;
+  width: 300px;
   border-radius: 8px;
   box-shadow: var(--dm-edge);
   animation: dm-slide-left 0.38s var(--dm-ease-unfold);
+  /* Entre el minimapa y la barra de abajo (con su menú abierto): nunca la pisa; si no cabe, se desplaza. */
+  max-height: calc(100dvh - 270px - var(--hud-bottom, 0px) - 8px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+/* Estadísticas en dos columnas: la ficha es la mitad de alta. */
+.hud .unit-stats tbody {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+}
+.hud .unit-stats tr {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.hud .unit-stats td:last-child {
+  white-space: nowrap;
+}
+.hud .unit-stats td:first-child {
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Lista de la derecha: cada criatura en su fila, con el nombre recortado y lo que le pasa en iconos. */
+.hud .creature {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+.hud .creature .cname {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.hud .creature .cname-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud .creature .cname small {
+  flex: none;
+}
+.hud .creature .cneeds {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+.hud .creature .cact {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud .list-tab .tab-ico {
+  display: none;
+}
+.hud .list-empty {
+  padding: 6px 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+/* «Detalles» solo en el teléfono (ver mobile.css). */
+.hud .unit-more-btn {
+  display: none;
+}
+/* Pantallas bajas: retrato más pequeño. */
+@media (max-height: 760px) {
+  .hud .unit-panel .unit-portrait {
+    width: 72px;
+    height: 72px;
+  }
 }
 @keyframes dm-slide-left {
   from {
@@ -544,7 +682,14 @@
 /* Pantallas estrechas de escritorio: la placa de arriba se encoge para caber entera. */
 @media (max-width: 1180px) {
   .hud .bar {
-    width: 170px;
+    width: 150px;
+  }
+  .hud .bar.heart {
+    width: 80px;
+    min-width: 80px;
+  }
+  .hud .bar .lbl {
+    display: none;
   }
 }
 @media (max-width: 940px) {
@@ -565,5 +710,11 @@
   }
   .hud .top .chip {
     padding: 0 6px;
+  }
+  .hud .top .ico {
+    margin-right: 2px;
+  }
+  .hud .bar .rate {
+    display: none;
   }
 }

@@ -13,6 +13,7 @@ import type { Engine } from '@babylonjs/core/Engines/engine';
 import { ColorCurves } from '@babylonjs/core/Materials/colorCurves';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
+import { postprocessMode, type GraphicsQuality } from '../ui/settings';
 import { Scene } from '@babylonjs/core/scene';
 
 /** Fondo: casi negro, con un punto de azul. */
@@ -33,7 +34,12 @@ export class Atmosphere {
   private level = 0;
   private readonly scene: Scene;
 
-  constructor(scene: Scene, camera: Camera) {
+  private readonly camera: Camera;
+  private readonly softwareGpu: boolean;
+  /** Con calidad automática: se aligera sola si bajan los fps. */
+  private adaptive = true;
+
+  constructor(scene: Scene, camera: Camera, quality: GraphicsQuality = 'auto') {
     this.scene = scene;
     scene.clearColor = VOID_COLOR;
     // Penumbra fría: el cielo de la luz ambiente es gris piedra y el suelo, violeta muy oscuro.
@@ -61,22 +67,47 @@ export class Atmosphere {
     this.heart.intensity = 0;
 
     // Sin tarjeta gráfica (pintado por software, como en las pruebas de navegador), el posproceso cuesta segundos
-    // por frame: solo el retoque de color barato que va dentro de los materiales.
+    // por frame: solo el retoque de color barato que va dentro de los materiales. En modo teléfono, con calidad
+    // automática, tampoco: las texturas de coma flotante a pantalla completa del posproceso se comen la poca memoria
+    // gráfica y el navegador acaba quitando el contexto (lienzo en blanco a mitad de partida).
     const gpu = (scene.getEngine() as Engine).getGlInfo?.().renderer ?? '';
-    // En modo teléfono tampoco: las texturas de coma flotante a pantalla completa del posproceso se comen la poca
-    // memoria gráfica y el navegador acaba quitando el contexto (lienzo en blanco a mitad de partida).
+    this.softwareGpu = /swiftshader|llvmpipe|software|basic render/i.test(gpu);
+    this.camera = camera;
+    this.setQuality(quality);
+  }
+
+  /** Cambia la calidad gráfica (Ajustes): quita o pone el posproceso al momento. */
+  setQuality(quality: GraphicsQuality): void {
     const phone =
-      scene
+      this.scene
         .getEngine()
         .getRenderingCanvas()
         ?.ownerDocument?.documentElement.classList.contains('mobile') ?? false;
-    if (phone || /swiftshader|llvmpipe|software|basic render/i.test(gpu)) {
+    const mode = postprocessMode(quality, { phone, softwareGpu: this.softwareGpu });
+    this.adaptive = mode === 'adaptive';
+    this.slowFor = 0;
+    if (mode === 'none') {
+      this.pipeline?.dispose();
+      this.pipeline = null;
       this.cheapGrade();
       this.level = 2;
       return;
     }
+    if (this.pipeline) {
+      // Ya estaba: vuelve al acabado completo (por si se había aligerado).
+      this.pipeline.samples = 4;
+      this.pipeline.bloomEnabled = true;
+      this.pipeline.grainEnabled = true;
+      this.level = 0;
+      return;
+    }
+    this.buildPipeline();
+  }
+
+  private buildPipeline(): void {
+    const scene = this.scene;
     try {
-      const p = new DefaultRenderingPipeline('gothic', true, scene, [camera]);
+      const p = new DefaultRenderingPipeline('gothic', true, scene, [this.camera]);
       p.samples = 4;
       p.fxaaEnabled = true;
       p.bloomEnabled = true;
@@ -110,6 +141,7 @@ export class Atmosphere {
       ip.colorCurvesEnabled = true;
       ip.colorCurves = curves;
       this.pipeline = p;
+      this.level = 0;
     } catch {
       // Sin posproceso (p. ej. un navegador sin texturas de coma flotante): solo el retoque barato.
       this.cheapGrade();
@@ -136,7 +168,7 @@ export class Atmosphere {
   private adapt(t: number): void {
     const dt = this.lastT < 0 ? 0 : Math.max(0, Math.min(1, t - this.lastT));
     this.lastT = t;
-    if (this.level >= 2 || !this.pipeline) return;
+    if (!this.adaptive || this.level >= 2 || !this.pipeline) return;
     const fps = this.scene.getEngine().getFps();
     this.slowFor = fps < SLOW_FPS ? this.slowFor + dt : 0;
     if (this.slowFor < SLOW_SECONDS) return;
