@@ -19,3 +19,15 @@ export function animatedPropMeshes<M>(lists: AnimatedPropLists<M>): M[] {
     ]),
   ];
 }
+
+/**
+ * Lo que hay que mirar de una sala para saber si cambiaron sus muebles: tipo, tamaño y forma (primer y último tile).
+ * Si no cambia, sus muebles se quedan como están.
+ */
+export function roomPropKey(room: {
+  readonly type: string;
+  readonly tiles: readonly number[];
+}): string {
+  const { tiles } = room;
+  return `${room.type}:${tiles.length}:${tiles[0] ?? -1}:${tiles[tiles.length - 1] ?? -1}`;
+}

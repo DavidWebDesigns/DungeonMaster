@@ -136,7 +136,7 @@ const IMP_LOOK: CreatureLook = { color: [0, 0, 0], radius: IMP_RADIUS, height: I
 const IMP_MODEL_ID = 'creature_imp';
 const IMP_MODEL_HEIGHT = CREATURE_MODEL_HEIGHT[IMP_MODEL_ID] ?? 1;
 import { makeHpBar, type HpBar } from './hpBar';
-import { animatedPropMeshes } from './propLists';
+import { animatedPropMeshes, roomPropKey } from './propLists';
 
 function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
   const m = new StandardMaterial(`m${color.join('')}${emissive}`, scene);
@@ -373,6 +373,45 @@ const DOWNED_POSE: Omit<AttackPose, 'limbs'> = {
 /** De los Imps solo se mezclan las extremidades: el cuerpo lo mueven su paso y su trabajo. */
 const IMP_REST_POSE: Omit<AttackPose, 'limbs'> = { ...DOWNED_POSE, sx: 1, sy: 1 };
 
+/** Los muebles de una sala: fijos, animados, muñecos, camas y modelos .glb puestos. */
+interface RoomProps {
+  key: string;
+  props: AbstractMesh[];
+  dummies: Array<{
+    mesh: Mesh;
+    yaw: number;
+    x: number;
+    z: number;
+    hitAt: number;
+    from: { x: number; y: number };
+  }>;
+  bedSpots: Map<number, BedSpot>;
+  modelRoots: TransformNode[];
+  spinningNodes: TransformNode[];
+  pulsing: Mesh[];
+  spinning: Mesh[];
+  flickering: Mesh[];
+  treasuryBlocks: Array<{
+    mesh: Mesh;
+    tile: number;
+    roomId: number;
+    girth?: number;
+    base?: boolean;
+  }>;
+}
+
+/**
+ * Desecha los muebles de una sala. Las piezas animadas de los kits (llamas, gema, ruletas, oro) no van en `props`:
+ * también se desechan, o cada obra dejaba copias vivas (miles de mallas en una partida larga; el teléfono se quedaba
+ * sin memoria gráfica y perdía el contexto WebGL). Desechar dos veces la misma malla no hace nada.
+ */
+function disposeRoomProps(set: RoomProps): void {
+  for (const p of set.props) p.dispose();
+  for (const m of animatedPropMeshes(set)) m.dispose();
+  for (const d of set.dummies) d.mesh.dispose();
+  for (const r of set.modelRoots) r.dispose(false, false);
+}
+
 export class EntitiesView {
   /** Criaturas seleccionadas en grupo (brillan y llevan la barra con marco, como la de la ficha). */
   group: ReadonlySet<number> = new Set();
@@ -435,6 +474,12 @@ export class EntitiesView {
   }
   private readonly dying: Array<{ mesh: CreatureMesh; born: number }> = [];
   private propSignature = '';
+  /** Muebles de cada sala (se rehacen solo las que cambian; ver `syncProps`). */
+  private readonly roomProps = new Map<number, RoomProps>();
+  /** Hay que rehacer todas las salas (llegó un modelo .glb). */
+  private propsDirty = false;
+  /** Giro de la cámara con el que se hicieron los muebles. */
+  private propRotation = -1;
   /** Giro de la cámara (0 a 3): los muebles de pared de las salas van en los lados lejos de ella (`kitLayout`). */
   viewRotation = 0;
   private props: AbstractMesh[] = [];
@@ -465,6 +510,7 @@ export class EntitiesView {
     this.goldMat = material(scene, [0.95, 0.8, 0.2], 0.4);
     this.roomModels = new RoomModels(scene, () => {
       this.propSignature = '';
+      this.propsDirty = true;
     });
     // Al llegar un modelo de criatura, los Imps y las criaturas se rehacen con él en el siguiente cuadro.
     this.creatureModels = new CreatureModels(scene, () => {
@@ -498,7 +544,8 @@ export class EntitiesView {
     for (const z of m.zs ?? []) z.dispose();
     disposeModel(m.body);
     m.rig.skeleton.dispose();
-    m.stars.dispose();
+    // Las estrellas de aturdida llevan su propio material: se va con ellas (antes quedaba uno por criatura que se iba).
+    m.stars.dispose(false, true);
   }
 
   private workCues: WorkCue[] = [];
@@ -2150,34 +2197,94 @@ export class EntitiesView {
     this.rally.scaling.setAll(1 + 0.1 * Math.sin(timeSeconds * 5));
   }
 
+  /**
+   * Muebles de las salas. Solo se rehacen las salas que cambiaron (otra forma o tamaño, nueva o vendida): antes, cada
+   * tile que construía cualquier jugador (también los bots, bajo la niebla) rehacía todas las salas del mapa, unos
+   * 35 ms en un ordenador con 23 salas (en un teléfono, tirones de más de 150 ms que crecían con la partida). Al girar
+   * la cámara o al llegar un modelo .glb, se rehacen todas.
+   */
   private syncProps(state: MatchState, data: DataSet): void {
     const signature =
-      `${this.viewRotation}#` + state.rooms.map((r) => `${r.id}:${r.tiles.length}`).join('|');
+      `${this.viewRotation}#` + state.rooms.map((r) => `${r.id}:${roomPropKey(r)}`).join('|');
     if (signature === this.propSignature) return;
     this.propSignature = signature;
-    for (const p of this.props) p.dispose();
-    this.props = [];
-    // Las piezas animadas de los kits (llamas, gema, ruletas, oro) no van en `props`: también se desechan, o cada
-    // obra dejaba copias vivas de las de todas las salas (miles de mallas en una partida larga; el teléfono se quedaba
-    // sin memoria gráfica y perdía el contexto WebGL). Desechar dos veces la misma malla no hace nada.
-    for (const m of animatedPropMeshes({
+    const all = this.propsDirty || this.viewRotation !== this.propRotation;
+    this.propsDirty = false;
+    this.propRotation = this.viewRotation;
+    const seen = new Set<number>();
+    for (const room of state.rooms) {
+      seen.add(room.id);
+      const key = roomPropKey(room);
+      const have = this.roomProps.get(room.id);
+      if (have && have.key === key && !all) continue;
+      if (have) disposeRoomProps(have);
+      this.roomProps.set(room.id, this.captureRoomProps(state, data, room, key));
+    }
+    for (const [id, set] of this.roomProps)
+      if (!seen.has(id)) {
+        disposeRoomProps(set);
+        this.roomProps.delete(id);
+      }
+    // Las listas de todo el mapa (para animar y buscar camas y muñecos), juntando las de cada sala.
+    const sets = [...this.roomProps.values()];
+    this.props = sets.flatMap((r) => r.props);
+    this.dummies = sets.flatMap((r) => r.dummies);
+    this.modelRoots = sets.flatMap((r) => r.modelRoots);
+    this.spinningNodes = sets.flatMap((r) => r.spinningNodes);
+    this.pulsing = sets.flatMap((r) => r.pulsing);
+    this.spinning = sets.flatMap((r) => r.spinning);
+    this.flickering = sets.flatMap((r) => r.flickering);
+    this.treasuryBlocks = sets.flatMap((r) => r.treasuryBlocks);
+    this.bedSpots = new Map(sets.flatMap((r) => [...r.bedSpots]));
+  }
+
+  /** Los muebles de una sala, hechos aparte (las listas de todo el mapa no se tocan). */
+  private captureRoomProps(state: MatchState, data: DataSet, room: Room, key: string): RoomProps {
+    const saved = {
+      props: this.props,
+      dummies: this.dummies,
+      bedSpots: this.bedSpots,
+      modelRoots: this.modelRoots,
+      spinningNodes: this.spinningNodes,
       pulsing: this.pulsing,
       spinning: this.spinning,
       flickering: this.flickering,
       treasuryBlocks: this.treasuryBlocks,
-    }))
-      m.dispose();
-    for (const d of this.dummies) d.mesh.dispose();
+    };
+    this.props = [];
     this.dummies = [];
-    this.bedSpots.clear();
-    for (const r of this.modelRoots) r.dispose(false, false);
+    this.bedSpots = new Map();
     this.modelRoots = [];
     this.spinningNodes = [];
     this.pulsing = [];
     this.spinning = [];
     this.flickering = [];
     this.treasuryBlocks = [];
-    for (const room of state.rooms) this.buildProps(state, data, room);
+    try {
+      this.buildProps(state, data, room);
+      return {
+        key,
+        props: this.props,
+        dummies: this.dummies,
+        bedSpots: this.bedSpots,
+        modelRoots: this.modelRoots,
+        spinningNodes: this.spinningNodes,
+        pulsing: this.pulsing,
+        spinning: this.spinning,
+        flickering: this.flickering,
+        treasuryBlocks: this.treasuryBlocks,
+      };
+    } finally {
+      this.props = saved.props;
+      this.dummies = saved.dummies;
+      this.bedSpots = saved.bedSpots;
+      this.modelRoots = saved.modelRoots;
+      this.spinningNodes = saved.spinningNodes;
+      this.pulsing = saved.pulsing;
+      this.spinning = saved.spinning;
+      this.flickering = saved.flickering;
+      this.treasuryBlocks = saved.treasuryBlocks;
+    }
   }
 
   private buildProps(state: MatchState, data: DataSet, room: Room): void {
