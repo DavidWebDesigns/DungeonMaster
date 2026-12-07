@@ -56,6 +56,28 @@ export const WEBGL_HELP =
   '4) en Chrome, mira chrome://gpu: «WebGL» debe decir «Hardware accelerated».';
 
 /**
+ * En el teléfono: tras un fallo de la tarjeta gráfica, Chrome bloquea el 3D de la página un rato (recargar no basta).
+ */
+export const WEBGL_PHONE_HELP =
+  'El teléfono reinició su tarjeta gráfica y el navegador bloqueó los gráficos 3D de esta página por un rato. ' +
+  'Cierra el navegador del todo (quítalo también de las apps recientes) y vuelve a abrir el juego. Si sigue igual, ' +
+  'reinicia el teléfono. Mientras tanto, esta pantalla vuelve a probar sola cada pocos segundos.';
+
+/** ¿Deja el navegador crear ahora un contexto WebGL? Lo suelta enseguida. */
+export function webglAvailable(doc: Document): boolean {
+  try {
+    const canvas = doc.createElement('canvas');
+    const gl = (canvas.getContext('webgl2') ??
+      canvas.getContext('webgl')) as WebGLRenderingContext | null;
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Prueba `make` con cada juego de opciones hasta que uno funcione. `make` es el constructor del motor (en las pruebas,
  * uno de mentira). Devuelve el motor y qué intento sirvió.
  */

@@ -13,7 +13,7 @@ import { startAutosave } from './sandbox/autosave';
 import { mainMenuRequested, menusPreviewRequested } from './menus/flag';
 import { startMenus } from './menus/app';
 import { applyMobileMode, lockLandscapeOnFirstTouch, wireRotateHint } from './ui/mobileMode';
-import { WebGLUnavailableError } from './render/createEngine';
+import { WEBGL_PHONE_HELP, WebGLUnavailableError, webglAvailable } from './render/createEngine';
 
 // Modo teléfono (ajuste guardado o automático en pantallas táctiles pequeñas): interfaz grande y en horizontal.
 applyMobileMode();
@@ -112,7 +112,16 @@ try {
   if (e instanceof WebGLUnavailableError) {
     // Sin gráficos 3D: se explica qué hacer, con un botón para reintentar. La partida guardada no se toca.
     console.warn('WebGL no disponible:', e.attempts.join(' · '));
-    showWebGLHelp(app, e.message);
+    const phone =
+      document.documentElement.classList.contains('mobile') ||
+      (window.matchMedia?.('(pointer: coarse)').matches ?? false);
+    let saved: boolean;
+    try {
+      saved = localStorage.getItem(SAVE_KEY) !== null;
+    } catch {
+      saved = false;
+    }
+    showWebGLHelp(app, phone ? WEBGL_PHONE_HELP : e.message, saved);
   } else {
     app.textContent = (e as Error).message;
     throw e;
@@ -120,7 +129,7 @@ try {
 }
 
 /** Pantalla de «sin WebGL»: el texto de ayuda, Reintentar y Volver al menú. */
-function showWebGLHelp(el: HTMLElement, text: string): void {
+function showWebGLHelp(el: HTMLElement, text: string, saved: boolean): void {
   el.replaceChildren();
   const box = document.createElement('div');
   box.className = 'load-error webgl-error';
@@ -134,6 +143,19 @@ function showWebGLHelp(el: HTMLElement, text: string): void {
   const menu = document.createElement('button');
   menu.textContent = 'Volver al menú';
   menu.addEventListener('click', () => location.assign(location.pathname));
-  box.append(title, msg, retry, menu);
+  box.append(title, msg);
+  if (saved) {
+    const note = document.createElement('p');
+    note.className = 'webgl-saved';
+    note.textContent = 'Tu partida está guardada: al volver los gráficos, sigue donde estaba.';
+    box.append(note);
+  }
+  box.append(retry, menu);
   el.append(box);
+  // Cuando el navegador vuelva a dar WebGL (se acaba el bloqueo), se recarga solo.
+  const poll = window.setInterval(() => {
+    if (!webglAvailable(document)) return;
+    window.clearInterval(poll);
+    location.reload();
+  }, 4000);
 }

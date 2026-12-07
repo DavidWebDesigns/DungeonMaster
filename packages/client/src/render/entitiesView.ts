@@ -136,6 +136,7 @@ const IMP_LOOK: CreatureLook = { color: [0, 0, 0], radius: IMP_RADIUS, height: I
 const IMP_MODEL_ID = 'creature_imp';
 const IMP_MODEL_HEIGHT = CREATURE_MODEL_HEIGHT[IMP_MODEL_ID] ?? 1;
 import { makeHpBar, type HpBar } from './hpBar';
+import { animatedPropMeshes } from './propLists';
 
 function material(scene: Scene, color: RGB, emissive = 0): StandardMaterial {
   const m = new StandardMaterial(`m${color.join('')}${emissive}`, scene);
@@ -2156,6 +2157,16 @@ export class EntitiesView {
     this.propSignature = signature;
     for (const p of this.props) p.dispose();
     this.props = [];
+    // Las piezas animadas de los kits (llamas, gema, ruletas, oro) no van en `props`: también se desechan, o cada
+    // obra dejaba copias vivas de las de todas las salas (miles de mallas en una partida larga; el teléfono se quedaba
+    // sin memoria gráfica y perdía el contexto WebGL). Desechar dos veces la misma malla no hace nada.
+    for (const m of animatedPropMeshes({
+      pulsing: this.pulsing,
+      spinning: this.spinning,
+      flickering: this.flickering,
+      treasuryBlocks: this.treasuryBlocks,
+    }))
+      m.dispose();
     for (const d of this.dummies) d.mesh.dispose();
     this.dummies = [];
     this.bedSpots.clear();

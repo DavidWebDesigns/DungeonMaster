@@ -136,8 +136,24 @@
   cursor: pointer;
 }
 
-/* Sin WebGL: la ayuda se lee entera y los dos botones van juntos. */
+/* Sin WebGL: la ayuda se lee entera (se desplaza si no cabe, sin cortar el título) y va centrada. */
 .load-error.webgl-error {
-  max-width: 560px;
+  justify-content: safe center;
+  overflow-y: auto;
+  padding: 20px max(20px, calc((100vw - 600px) / 2));
   line-height: 1.5;
+  background: var(--dm-void, #0c0a0e);
+}
+.load-error.webgl-error h2,
+.load-error.webgl-error p {
+  margin: 0;
+}
+html.mobile .load-error.webgl-error {
+  font-size: 15px;
+  gap: 10px;
+}
+
+.load-error.webgl-error .webgl-saved {
+  color: #c9b27a;
+  font-style: italic;
 }
