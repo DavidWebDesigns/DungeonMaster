@@ -2,7 +2,8 @@
  * Retrato del panel de criatura: un lienzo pequeño con su propio motor y escena, donde la criatura (o el Imp)
  * seleccionada se ve de frente, de cintura para arriba, respirando y mirando de un lado a otro.
  */
-import { Engine } from '@babylonjs/core/Engines/engine';
+import { createEngine } from './createEngine';
+import type { Engine } from '@babylonjs/core/Engines/engine';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
@@ -34,7 +35,7 @@ export class PortraitView {
   private shown: [kind: 'creature' | 'imp', type: string, owner: number, id: number] | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
-    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false });
+    this.engine = createEngine(canvas);
     this.scene = new Scene(this.engine);
     this.scene.useRightHandedSystem = true;
     this.scene.clearColor = new Color4(0.07, 0.05, 0.04, 1);

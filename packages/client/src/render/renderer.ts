@@ -1,7 +1,8 @@
 /**
  * Motor gráfico: crea Babylon (motor, escena, luces, cámara ortográfica) y dibuja un frame del sandbox.
  */
-import { Engine } from '@babylonjs/core/Engines/engine';
+import { createEngine } from './createEngine';
+import type { Engine } from '@babylonjs/core/Engines/engine';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Camera } from '@babylonjs/core/Cameras/camera';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -78,7 +79,7 @@ export class Renderer {
     private readonly data: DataSet,
     private readonly localPlayer: number,
   ) {
-    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false });
+    this.engine = createEngine(canvas);
     this.scene = new Scene(this.engine);
     // El mundo de dibujo es de mano derecha (x = columna, z = fila, y = altura).
     this.scene.useRightHandedSystem = true;

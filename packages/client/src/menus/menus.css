@@ -135,3 +135,9 @@
   font: inherit;
   cursor: pointer;
 }
+
+/* Sin WebGL: la ayuda se lee entera y los dos botones van juntos. */
+.load-error.webgl-error {
+  max-width: 560px;
+  line-height: 1.5;
+}

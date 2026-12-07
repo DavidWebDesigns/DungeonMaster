@@ -13,6 +13,7 @@ import { startAutosave } from './sandbox/autosave';
 import { mainMenuRequested, menusPreviewRequested } from './menus/flag';
 import { startMenus } from './menus/app';
 import { applyMobileMode, lockLandscapeOnFirstTouch, wireRotateHint } from './ui/mobileMode';
+import { WebGLUnavailableError } from './render/createEngine';
 
 // Modo teléfono (ajuste guardado o automático en pantallas táctiles pequeñas): interfaz grande y en horizontal.
 applyMobileMode();
@@ -108,6 +109,31 @@ try {
     }
   }
 } catch (e) {
-  app.textContent = (e as Error).message;
-  throw e;
+  if (e instanceof WebGLUnavailableError) {
+    // Sin gráficos 3D: se explica qué hacer, con un botón para reintentar. La partida guardada no se toca.
+    console.warn('WebGL no disponible:', e.attempts.join(' · '));
+    showWebGLHelp(app, e.message);
+  } else {
+    app.textContent = (e as Error).message;
+    throw e;
+  }
+}
+
+/** Pantalla de «sin WebGL»: el texto de ayuda, Reintentar y Volver al menú. */
+function showWebGLHelp(el: HTMLElement, text: string): void {
+  el.replaceChildren();
+  const box = document.createElement('div');
+  box.className = 'load-error webgl-error';
+  const title = document.createElement('h2');
+  title.textContent = 'No se pueden mostrar los gráficos';
+  const msg = document.createElement('p');
+  msg.textContent = text;
+  const retry = document.createElement('button');
+  retry.textContent = 'Reintentar';
+  retry.addEventListener('click', () => location.reload());
+  const menu = document.createElement('button');
+  menu.textContent = 'Volver al menú';
+  menu.addEventListener('click', () => location.assign(location.pathname));
+  box.append(title, msg, retry, menu);
+  el.append(box);
 }
