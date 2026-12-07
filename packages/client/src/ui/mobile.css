@@ -296,7 +296,7 @@ html.mobile .online .screen {
 }
 html.mobile .menu-card button,
 html.mobile .online button {
-  min-height: 36px;
+  min-height: 44px;
   font-size: 14px;
 }
 

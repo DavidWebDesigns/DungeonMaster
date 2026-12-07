@@ -25,8 +25,10 @@
 .menus-preview .menu-screen {
   border-bottom: 2px dashed #54405f;
 }
-.menu-card button.continue {
+.menu-card button.continue,
+.mainmenu .menu-card > button {
   display: flex;
+  align-items: center;
   flex-direction: column;
   gap: 2px;
 }
@@ -156,4 +158,50 @@ html.mobile .load-error.webgl-error {
 .load-error.webgl-error .webgl-saved {
   color: #c9b27a;
   font-style: italic;
+}
+
+/* Pantallas bajas (un teléfono tumbado): todo cabe sin desplazarse, con botones a la medida del dedo. */
+@media (max-height: 520px) {
+  .menu-screen {
+    padding: 6px 0;
+    box-sizing: border-box;
+  }
+  .menu-card {
+    padding: 12px 18px;
+    gap: 7px;
+    max-height: calc(100dvh - 12px);
+    overflow-y: auto;
+    box-sizing: border-box;
+  }
+  .menu-card h1 {
+    font-size: 24px;
+  }
+  .menu-card h2 {
+    font-size: 19px;
+  }
+  html .menu-card button {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
+  html .mainmenu .menu-card > button {
+    min-height: 52px;
+  }
+  /* Partida contra la IA: los ajustes en dos columnas y los botones abajo, a lo ancho. */
+  .pvesetup .menu-card {
+    width: min(680px, 96vw);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 14px;
+  }
+  .pvesetup .menu-card h2,
+  .pvesetup .menu-card .menu-actions {
+    grid-column: 1 / -1;
+  }
+  .menu-card .field {
+    gap: 3px;
+  }
+  html .menu-card input.seed {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
 }

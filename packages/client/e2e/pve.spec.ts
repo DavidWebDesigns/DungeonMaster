@@ -356,3 +356,29 @@ for (const size of [
     await expect(page.locator('.hud .surrender')).toHaveCount(0);
   });
 }
+
+test('menús de inicio en un teléfono tumbado (740×360): todo a la vista, sin desplazarse, y a la medida del dedo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 740, height: 360 });
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('dm.mobileMode', 'on'));
+  await page.reload();
+  const allInView = async (what: string) => {
+    await expect(page.locator('.menu-card')).toBeVisible();
+    for (const el of await page.locator('.menu-card button, .menu-card input').all()) {
+      const b = (await el.boundingBox())!;
+      const label = `${what}: ${(await el.textContent()) || (await el.inputValue())}`;
+      expect(b.y, `${label} se sale por arriba`).toBeGreaterThanOrEqual(0);
+      expect(b.y + b.height, `${label} se sale por abajo`).toBeLessThanOrEqual(360);
+      expect(b.height, `${label} es pequeño para el dedo`).toBeGreaterThanOrEqual(44);
+    }
+  };
+  await allInView('menú principal');
+  // Cada opción dice para qué es.
+  await expect(page.locator('.mainmenu button.pve .menu-note')).toContainText('rivales');
+  await expect(page.locator('.mainmenu button.multiplayer .menu-note')).toContainText('código');
+  await page.locator('.mainmenu button.pve').click();
+  await allInView('partida contra la IA');
+  await expect(page.locator('.pvesetup button.start')).toBeInViewport();
+});

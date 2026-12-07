@@ -56,7 +56,9 @@ describe('menús de inicio', () => {
     const html = render(<MainMenu onPve={noop} onOnline={noop} onSandbox={noop} />);
     expect(html).toContain('contra la IA');
     expect(html).toContain('Multijugador');
-    expect(html).toContain('sin rival');
+    expect(html).toContain('Sin rivales');
+    // Cada opción lleva una línea que dice para qué es.
+    expect(html.match(/class="menu-note"/g)?.length).toBe(3);
   });
 
   it('los ajustes PvE salen de pve.json: una dificultad y un rival marcados', () => {

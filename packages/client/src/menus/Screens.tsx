@@ -38,12 +38,19 @@ export function MainMenu({
         {saveError && <div class="menu-error">{saveError}</div>}
         <button class={`${onContinue ? '' : 'primary '}pve`} onClick={onPve}>
           Nueva partida contra la IA
+          <small class="menu-note">
+            Tu mazmorra contra 1 a 3 rivales, con dificultad y mapa a elegir
+          </small>
         </button>
         <button class="multiplayer" onClick={onOnline}>
-          Multijugador (hasta 4, con código de sala)
+          Multijugador
+          <small class="menu-note">Hasta 4 jugadores: crea una sala o únete con su código</small>
         </button>
         <button class="sandbox" onClick={onSandbox}>
-          Mazmorra libre (sin rival)
+          Mazmorra libre
+          <small class="menu-note">
+            Sin rivales: para probar salas, trampas y criaturas con calma
+          </small>
         </button>
       </div>
     </div>
