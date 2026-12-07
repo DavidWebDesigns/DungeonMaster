@@ -4,7 +4,7 @@ import { endPossession, possessAct } from './possession';
 import { createImpCost, getPlayer, impCount, spellCooldownReduction } from './economy';
 import { inBounds, neighbors4, tileIndex } from './grid';
 import { makeImp } from './createMatch';
-import { clearOrder, stopCreature } from './behavior';
+import { clearOrder, DROP_ACTION_ROOMS, stopCreature } from './behavior';
 import { attackableTile, findAssaultTarget, findUnit, isInCombat } from './combat';
 import { dropImp, resetImp, wakeImp } from './imps';
 import {
@@ -458,13 +458,19 @@ function execute(
       stopCreature(c);
       clearOrder(c);
       c.blocked = {};
-      // Suelta = asalto: va al enemigo visible más cercano al punto donde cayó (si lo hay).
-      const target = findAssaultTarget(state, rules, player.id, tile);
+      // Soltada en una sala propia: hace lo que da esa sala (comer, dormir, jugar, entrenar, investigar o rezar), sin
+      // asalto: el asalto busca al enemigo visible más cercano en todo el mapa y, en una partida de verdad, casi siempre
+      // hay alguno a la vista, así que antes ganaba siempre a la sala. Un enemigo cerca la hace combatir igual.
+      const room = state.rooms.find(
+        (r) =>
+          r.id === state.roomAt[tile] && r.owner === player.id && DROP_ACTION_ROOMS.has(r.type),
+      );
+      c.dropRoom = room ? room.id : 0;
+      // En otro sitio (también el Corazón o una sala sin nada que hacer), suelta = asalto: va al enemigo visible más
+      // cercano al punto donde cayó (si lo hay).
+      const target = room ? null : findAssaultTarget(state, rules, player.id, tile);
       c.assaultKind = target ? target.kind : 'none';
       c.assaultId = target ? target.id : 0;
-      // Soltada en una sala propia: hace lo que da esa sala (comer, dormir, jugar, entrenar, investigar o rezar).
-      const room = state.rooms.find((r) => r.id === state.roomAt[tile] && r.owner === player.id);
-      c.dropRoom = room ? room.id : 0;
       break;
     }
     case 'buildTrap':

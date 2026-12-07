@@ -90,6 +90,17 @@ function canPayTraining(state: MatchState, rules: Rules, c: Creature, type: stri
   return !!player && player.gold >= (rules.roomDefs[type]?.trainingGoldPerSecond ?? 0);
 }
 
+/** Salas con algo que hacer al soltar una criatura en ellas (ver `droppedDesire`). */
+export const DROP_ACTION_ROOMS: ReadonlySet<string> = new Set([
+  'hatchery',
+  'lair',
+  'casino',
+  'trainingRoom',
+  'combatPit',
+  'library',
+  'temple',
+]);
+
 /**
  * Lo que hace la criatura en la sala donde la soltó la mano (`dropRoom`), o null si ya no toca. `oneShot` elige entre lo
  * que se hace una vez nada más caer (comer, dormir, jugar: antes que sus necesidades) y lo que sigue mientras se pueda

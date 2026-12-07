@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from './applyCommand';
+import { DROP_ACTION_ROOMS } from './behavior';
+import { findAssaultTarget } from './combat';
 import { creatureMaxHp, creatureWage } from './creatureStats';
 import { rulesOf } from './rules';
 import { step } from './step';
@@ -152,6 +154,38 @@ describe('soltar una criatura en una sala la pone a hacer lo de esa sala', () =>
     const idle = run2(false);
     expect(praying.goal).toBe('pray');
     expect(praying.mana).toBeGreaterThan(idle.mana);
+  });
+
+  it('con un enemigo a la vista lejos, soltarla en una sala propia hace lo de la sala, no un asalto', () => {
+    const { state, data } = world();
+    roomOf(state, 'hatchery').stock = 3;
+    // Un enemigo visible en el otro extremo de la base: antes, cualquier enemigo a la vista (aunque estuviera lejos)
+    // convertía la suelta en un asalto y la sala no se hacía nunca en una partida de verdad.
+    const far = spawn(state, data, 2, 'goblin', 3.5, 19.5);
+    far.mode = 'acting';
+    far.actTimer = 100000;
+    expect(findAssaultTarget(state, rulesOf(data), 1, inRoom(state, 'hatchery'))).not.toBeNull();
+    const c = spawn(state, data, 1, 'goblin', 9.5, 9.5);
+    const events = [...dropAt(state, data, c, inRoom(state, 'hatchery')), ...run(state, data, 30)];
+    expect(c.assaultKind).toBe('none');
+    expect(events.some((e) => e.type === 'ate' && e.creatureId === c.id)).toBe(true);
+  });
+
+  it('soltada fuera de sus salas, sigue yendo al asalto del enemigo a la vista', () => {
+    const { state, data } = world();
+    const far = spawn(state, data, 2, 'goblin', 3.5, 19.5);
+    far.mode = 'acting';
+    far.actTimer = 100000;
+    const c = spawn(state, data, 1, 'goblin', 9.5, 9.5);
+    dropAt(state, data, c, at(state, 9, 9)); // en el Corazón, que no tiene nada que hacer al soltar
+    expect(c.assaultKind).toBe('creature');
+    expect(c.assaultId).toBe(far.id);
+  });
+
+  it('las salas con algo que hacer al soltar son las que sabe hacer la criatura', () => {
+    expect([...DROP_ACTION_ROOMS].sort()).toEqual(
+      ['casino', 'combatPit', 'hatchery', 'lair', 'library', 'temple', 'trainingRoom'].sort(),
+    );
   });
 
   it('cogerla con la mano o darle otra orden olvida la sala', () => {
