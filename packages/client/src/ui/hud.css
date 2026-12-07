@@ -967,3 +967,28 @@
   border-color: #ff5a48;
   box-shadow: 0 0 8px rgba(255, 90, 72, 0.8);
 }
+
+/* Contexto WebGL perdido (render/contextLoss.ts): aviso en medio mientras vuelve o se recarga. */
+.gl-lost {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background: rgba(8, 6, 10, 0.88);
+  color: #e8d9b0;
+  font-size: 20px;
+  text-align: center;
+}
+.gl-lost[hidden] {
+  display: none;
+}
+.gl-lost p {
+  max-width: 520px;
+  line-height: 1.5;
+  margin: 0;
+}

@@ -96,6 +96,7 @@ import {
 import { lookOf } from './render/creatureStyle';
 import { UNIT_SCALE } from './render/scale';
 import { PortraitView } from './render/portraitView';
+import { noteReload, watchContextLoss } from './render/contextLoss';
 import { SettingsMenu } from './ui/SettingsMenu';
 import { buildHudModel, NOTICE_SECONDS, NOTICES_VISIBLE } from './ui/hudModel';
 import { NoticeLog } from './ui/notices';
@@ -251,6 +252,7 @@ export class Game {
     this.combatLayer.className = 'combat-flashes';
     host.appendChild(this.combatLayer);
     this.renderer = new Renderer(canvas, data, this.me);
+    this.watchGraphics(host);
 
     const base = data.map.bases.find(
       (b) => b.slot === this.sandbox.state.players.find((p) => p.id === this.me)?.slot,
@@ -538,6 +540,57 @@ export class Game {
 
   stop(): void {
     this.running = false;
+  }
+
+  /**
+   * Si el navegador quita el contexto WebGL (teléfono sin memoria gráfica, GPU que se reinicia), se avisa y se espera a
+   * que vuelva; si no vuelve, se recarga: la partida local sigue desde el guardado y la de red se reconecta. Si ya se
+   * recargó varias veces seguidas, se para y se dice qué hacer (`render/contextLoss.ts`).
+   */
+  private watchGraphics(host: HTMLElement): void {
+    const notice = document.createElement('div');
+    notice.className = 'gl-lost';
+    notice.hidden = true;
+    host.appendChild(notice);
+    const engine = this.renderer.engine;
+    let session: Storage | null = null;
+    try {
+      session = window.sessionStorage;
+    } catch {
+      session = null;
+    }
+    watchContextLoss(
+      {
+        onLost: (fn) => engine.onContextLostObservable.add(fn),
+        onRestored: (fn) => engine.onContextRestoredObservable.add(fn),
+      },
+      { set: (fn, ms) => window.setTimeout(fn, ms), clear: (id) => window.clearTimeout(id) },
+      {
+        lost: () => {
+          notice.textContent = 'Recuperando los gráficos…';
+          notice.hidden = false;
+        },
+        restored: () => {
+          notice.hidden = true;
+        },
+        giveUp: () => {
+          if (noteReload(session, Date.now())) {
+            notice.textContent = 'Recargando la partida…';
+            location.reload();
+            return;
+          }
+          notice.replaceChildren();
+          const msg = document.createElement('p');
+          msg.textContent =
+            'El navegador se quedó sin memoria gráfica varias veces seguidas. Tu partida está guardada: cierra otras ' +
+            'apps o pestañas y pulsa Reintentar.';
+          const retry = document.createElement('button');
+          retry.textContent = 'Reintentar';
+          retry.addEventListener('click', () => location.reload());
+          notice.append(msg, retry);
+        },
+      },
+    );
   }
 
   /** Muestra un aviso al jugador (por ejemplo, un error que devuelve el servidor). */

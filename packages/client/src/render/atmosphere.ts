@@ -63,7 +63,14 @@ export class Atmosphere {
     // Sin tarjeta gráfica (pintado por software, como en las pruebas de navegador), el posproceso cuesta segundos
     // por frame: solo el retoque de color barato que va dentro de los materiales.
     const gpu = (scene.getEngine() as Engine).getGlInfo?.().renderer ?? '';
-    if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) {
+    // En modo teléfono tampoco: las texturas de coma flotante a pantalla completa del posproceso se comen la poca
+    // memoria gráfica y el navegador acaba quitando el contexto (lienzo en blanco a mitad de partida).
+    const phone =
+      scene
+        .getEngine()
+        .getRenderingCanvas()
+        ?.ownerDocument?.documentElement.classList.contains('mobile') ?? false;
+    if (phone || /swiftshader|llvmpipe|software|basic render/i.test(gpu)) {
       this.cheapGrade();
       this.level = 2;
       return;

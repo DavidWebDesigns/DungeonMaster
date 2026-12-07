@@ -41,4 +41,8 @@ describe('arranque del motor 3D', () => {
     expect(err.attempts).toHaveLength(ENGINE_ATTEMPTS.length);
     expect(err.attempts[0]).toContain('WebGL not supported');
   });
+
+  it('todos los intentos sueltan el contexto al desechar el motor (si no, los retratos agotan los contextos)', () => {
+    for (const a of ENGINE_ATTEMPTS) expect(a.options.loseContextOnDispose).toBe(true);
+  });
 });

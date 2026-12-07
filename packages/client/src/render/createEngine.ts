@@ -3,22 +3,35 @@
  * WebGL bloqueado tras varios fallos de la GPU, aceleración por hardware apagada...), se prueba WebGL 1 y, por último,
  * aceptando una GPU lenta o por software. Si nada funciona se lanza `WebGLUnavailableError`, con un texto en español
  * que dice qué hacer (lo enseña main.ts con un botón para reintentar).
+ *
+ * Todos los intentos sueltan el contexto al desechar el motor (`loseContextOnDispose`): si no, cada retrato de la
+ * ficha dejaba un contexto vivo y, al pasar del límite del navegador (bajo en los teléfonos), este mataba el más
+ * viejo, que es el de la partida (lienzo en blanco a mitad de partida).
  */
 import { Engine } from '@babylonjs/core/Engines/engine';
 import type { EngineOptions } from '@babylonjs/core/Engines/thinEngine';
 
 /** Intentos, del mejor al más tolerante. */
 export const ENGINE_ATTEMPTS: ReadonlyArray<{ label: string; options: EngineOptions }> = [
-  { label: 'WebGL 2', options: { preserveDrawingBuffer: false, stencil: false } },
+  {
+    label: 'WebGL 2',
+    options: { preserveDrawingBuffer: false, stencil: false, loseContextOnDispose: true },
+  },
   {
     label: 'WebGL 1',
-    options: { preserveDrawingBuffer: false, stencil: false, disableWebGL2Support: true },
+    options: {
+      preserveDrawingBuffer: false,
+      stencil: false,
+      loseContextOnDispose: true,
+      disableWebGL2Support: true,
+    },
   },
   {
     label: 'WebGL 1 sin exigencias',
     options: {
       preserveDrawingBuffer: false,
       stencil: false,
+      loseContextOnDispose: true,
       disableWebGL2Support: true,
       failIfMajorPerformanceCaveat: false,
       powerPreference: 'low-power',
