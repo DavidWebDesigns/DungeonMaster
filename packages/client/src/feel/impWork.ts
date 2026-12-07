@@ -47,6 +47,10 @@ export interface WorkCue {
   color: RGB;
   /** ¿Suena? Solo los Imps propios, para no llenar el aire de golpes. */
   audible: boolean;
+  /** Fuerza del golpe según el nivel del Imp (feel/impLevel.ts, `impStrikeVigor`): más partículas y más fuerte. */
+  vigor?: number;
+  /** El maestro (nivel máximo) suelta además motas doradas. */
+  golden?: boolean;
 }
 
 /** Altura del golpe en un muro (a media altura del Imp) y en el suelo. */
@@ -84,35 +88,39 @@ export function workHitPoint(
 const SPARK: RGB = [1, 0.78, 0.32];
 const ROCK: RGB = [0.36, 0.31, 0.28];
 const DUST: RGB = [0.62, 0.57, 0.5];
+const MASTER_GOLD: RGB = [1, 0.84, 0.35];
 
 /** Partículas y sonido de un golpe de trabajo. */
 export function workCueEffects(cue: WorkCue): Effect[] {
   const { x, y, z } = cue;
+  const v = Math.max(1, Math.min(2, cue.vigor ?? 1));
   const burst = (color: RGB, count: number, speed: number, up: number, size: number): Effect => ({
     type: 'burst',
     x,
     y,
     z,
     color,
-    count,
-    speed,
+    count: Math.round(count * v),
+    speed: speed * Math.sqrt(v),
     up,
     size,
   });
   const out: Effect[] = [];
+  const volume = 0.3 * Math.min(1.5, Math.sqrt(v));
   switch (cue.kind) {
     case 'dig':
       out.push(burst(SPARK, 7, 2.6, 1.8, 0.06), burst(ROCK, 4, 1.2, 1.4, 0.09));
-      if (cue.audible) out.push({ type: 'sound', sound: 'pick', volume: 0.3 });
+      if (cue.audible) out.push({ type: 'sound', sound: 'pick', volume });
       break;
     case 'hammer':
       out.push(burst(DUST, 7, 1, 0.8, 0.13), burst(ROCK, 3, 1, 1.2, 0.07));
-      if (cue.audible) out.push({ type: 'sound', sound: 'hammer', volume: 0.3 });
+      if (cue.audible) out.push({ type: 'sound', sound: 'hammer', volume });
       break;
     case 'claim':
       out.push(burst(DUST, 4, 0.7, 0.6, 0.09), burst(cue.color, 4, 0.8, 1.5, 0.06));
       break;
   }
+  if (cue.golden) out.push(burst(MASTER_GOLD, 3, 0.6, 2.2, 0.05));
   return out;
 }
 

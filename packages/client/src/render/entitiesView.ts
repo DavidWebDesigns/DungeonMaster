@@ -35,6 +35,7 @@ import { Mesh as BabylonMesh } from '@babylonjs/core/Meshes/mesh';
 import {
   attackReach,
   creatureMaxHp,
+  impLevelFactor,
   rulesOf,
   trapMaxHp,
   type Creature,
@@ -96,14 +97,14 @@ import {
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { creatureParts, eatPoints, impParts, rigOf, trapModelOf, type ModelPart } from './models';
 import { addHitReact, HitBoard, hitReactPose, relativeHitAngle } from '../feel/hitReact';
+import { sackScale, sackSwing, workHitPoint, workKindOf, type WorkCue } from '../feel/impWork';
 import {
-  sackScale,
-  sackSwing,
-  workHitPoint,
-  workKindOf,
-  workStrikesBetween,
-  type WorkCue,
-} from '../feel/impWork';
+  WorkStrokes,
+  goldenStrikes,
+  impLevelScale,
+  impStrikeVigor,
+  veteranRings,
+} from '../feel/impLevel';
 import { withGesture } from '../feel/idleGestures';
 import { SPIN_SECONDS, dropFall, slapHop, slapSpin } from '../feel/handSway';
 import { HAND_RENDER_GROUP } from './handModel';
@@ -228,8 +229,8 @@ interface ImpMesh {
   heading: number;
   /** Saco de oro sobre la cabeza (instancia de `sackTemplate`), que se balancea y crece con lo que lleva. */
   gold: AbstractMesh;
-  /** Último instante dibujado trabajando a golpes, para contar los golpes (null: no trabajaba). */
-  workAt?: number | null;
+  /** Aros dorados de veterano a sus pies (feel/impLevel.ts, `veteranRings`). */
+  rings: AbstractMesh[];
   /** Símbolo de enemigo (solo en los Imps rivales). */
   mark?: Mesh;
   /** «ZzZz…» sobre un Imp propio que holgazanea (letras que suben y se desvanecen). */
@@ -504,6 +505,7 @@ export class EntitiesView {
   private stepCues: StepCue[] = [];
   /** El paso de cada criatura e Imp, que avanza con lo que anda. */
   private readonly walks = new WalkCycles();
+  private readonly strokes = new WorkStrokes();
   /** Segundos desde el fotograma anterior (para el paso). */
   private frameDt = 0;
   private lastFrameAt: number | null = null;
@@ -760,8 +762,41 @@ export class EntitiesView {
    * Quita un Imp con sus materiales (son suyos), salvo los compartidos, que se sueltan antes: el del oro y el de las
    * zetas.
    */
+  /** Aros dorados de veterano (instancias de una plantilla por tamaño), del más pequeño al más grande. */
+  private ringTemplates: Mesh[] | null = null;
+
+  private syncRings(m: ImpMesh, id: number, count: number): void {
+    if (m.rings.length === count) return;
+    for (const r of m.rings) r.dispose();
+    m.rings = [];
+    if (count === 0) return;
+    if (!this.ringTemplates) {
+      const mat = new StandardMaterial('veteranRingMat', this.scene);
+      mat.diffuseColor = new Color3(0.85, 0.66, 0.24);
+      mat.specularColor = new Color3(0.6, 0.5, 0.25);
+      mat.emissiveColor = new Color3(0.2, 0.14, 0.04);
+      this.ringTemplates = [0.25, 0.3, 0.35].map((r, k) => {
+        const t = CreateTorus(
+          `veteranRing${k}`,
+          { diameter: 2 * r * S, thickness: 0.018 * S, tessellation: 28 },
+          this.scene,
+        );
+        t.material = mat;
+        t.isPickable = false;
+        t.isVisible = false;
+        return t;
+      });
+    }
+    for (let k = 0; k < count; k++) {
+      const r = this.ringTemplates[k]!.createInstance(`veteranRing${id}_${k}`);
+      r.isPickable = false;
+      m.rings.push(r);
+    }
+  }
+
   private disposeImp(m: ImpMesh): void {
     for (const z of m.zs) z.dispose();
+    for (const r of m.rings) r.dispose();
     m.gold.dispose();
     disposeModel(m.body);
     m.rig.skeleton.dispose();
@@ -809,6 +844,9 @@ export class EntitiesView {
     this.lastFrameAt = timeSeconds;
     const floorAt = this.floorLookup(sandbox, data);
     const impSpeed = data.creatures.find((d) => d.id === 'imp')?.base.speed ?? 2.5;
+    const rules = rulesOf(data);
+    const slapBonus = data.global.slap.workSpeedBonus;
+    const impMaxLevel = data.global.imps.leveling.maxLevel;
     // Posición de cada cosa en la mano: cuelgan en fila junto al cursor, en el orden en que se recogieron.
     const handIndex = new Map<string, number>();
     const me = state.players.find((p) => p.id === localPlayer);
@@ -882,7 +920,7 @@ export class EntitiesView {
           z.setEnabled(false);
           zs.push(z);
         }
-        m = { body, gold, mark, zs, heading: 0, rig: rig as ModelRig };
+        m = { body, gold, mark, zs, rings: [], heading: 0, rig: rig as ModelRig };
         this.imps.set(imp.id, m);
       }
       const prev = sandbox.previous.get(imp.id) ?? imp;
@@ -963,6 +1001,18 @@ export class EntitiesView {
             : impMoving
               ? 'walk'
               : 'idle';
+      // El pico baja al ritmo de su trabajo de verdad: más rápido con el nivel y tras una bofetada.
+      const stroke =
+        impLimbs === 'work'
+          ? this.strokes.advance(
+              imp.id,
+              impLevelFactor(rules, imp, 'workPerLevel') *
+                (state.tick < imp.slapUntil ? 1 + slapBonus : 1),
+              this.frameDt,
+              imp.id + Math.PI / 2,
+            )
+          : null;
+      if (!stroke) this.strokes.forget(imp.id);
       const impPose = this.impPoses.blend(
         imp.id,
         impLimbs,
@@ -975,6 +1025,7 @@ export class EntitiesView {
             impMoving || !!impStep?.stepping,
             14,
             impStep?.phase,
+            stroke?.phase,
           ),
         },
         timeSeconds,
@@ -1010,17 +1061,23 @@ export class EntitiesView {
           m.body.position.y += slapHop(age) * IMP_HEIGHT;
         }
       }
-      if (task && workKind && m.body.isEnabled()) {
-        const last = m.workAt ?? timeSeconds;
-        if (workStrikesBetween(last, timeSeconds, imp.id + Math.PI / 2) > 0)
-          this.workCues.push({
-            kind: workKind,
-            ...workHitPoint(task.kind, imp.x, imp.y, task.tile, state.width),
-            color: playerColor(imp.owner),
-            audible: imp.owner === localPlayer,
-          });
-        m.workAt = timeSeconds;
-      } else m.workAt = null;
+      if (task && workKind && stroke && stroke.strikes > 0 && m.body.isEnabled())
+        this.workCues.push({
+          kind: workKind,
+          ...workHitPoint(task.kind, imp.x, imp.y, task.tile, state.width),
+          color: playerColor(imp.owner),
+          audible: imp.owner === localPlayer,
+          vigor: impStrikeVigor(imp.level),
+          golden: goldenStrikes(imp.level, impMaxLevel),
+        });
+      // Aros de veterano a sus pies, planos en el suelo (no se ladean con él): uno en el nivel 5, dos en el 10 y tres
+      // en el 15.
+      this.syncRings(m, imp.id, veteranRings(imp.level));
+      const ringsOn = m.body.isEnabled() && !imp.held;
+      for (const r of m.rings) {
+        r.setEnabled(ringsOn);
+        r.position.set(m.body.position.x, 0.1 * S + 0.01, m.body.position.z);
+      }
       // El saco de oro se balancea a cada paso y crece con lo que lleva.
       if (imp.carry > 0) {
         const swing = sackSwing(timeSeconds, imp.id, impMoving, 14);
@@ -1029,7 +1086,10 @@ export class EntitiesView {
       }
       // Bajo el cursor: más grande y brillante (los Imps son pequeños: se agrandan más). Cargado, algo achaparrado.
       const impHovered = hoverUnit?.kind === 'imp' && hoverUnit.id === imp.id && !imp.held;
-      const impScale = impHovered ? 1.7 : 1;
+      const levelScale = impLevelScale(imp.level);
+      const impScale = (impHovered ? 1.7 : 1) * levelScale;
+      // Más grande con el nivel, pero con los pies (y sus aros) en el suelo.
+      if (!imp.held) m.body.position.y += (levelScale - 1) * (IMP_HEIGHT / 2 + 0.07 * S);
       m.body.scaling.set(
         impScale * impFall.sx,
         impScale * (loaded ? 0.93 : impGait.breath) * impFall.sy,
@@ -1053,6 +1113,7 @@ export class EntitiesView {
         this.imps.delete(id);
         this.impPoses.forget(id);
         this.impSpins.delete(id);
+        this.strokes.forget(id);
         this.falls.delete(`i:${id}`);
         this.walks.forget(`i:${id}`);
         this.lastHeld.delete(`i:${id}`);

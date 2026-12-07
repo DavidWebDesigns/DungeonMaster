@@ -351,6 +351,8 @@ export function limbPose(
   stride = 10,
   /** Fase del paso ya calculada (feel/footsteps.ts: avanza con lo andado); si no, `t·stride + phase`. */
   walk?: number,
+  /** Fase del golpe de trabajo ya calculada (feel/impLevel.ts: va con su ritmo de trabajo); si no, `t·ritmo + fase`. */
+  stroke?: number,
 ): LimbPose {
   const p: LimbPose = {
     head: [0, 0, 0],
@@ -424,7 +426,7 @@ export function limbPose(
       break;
     }
     case 'work': {
-      const k = t * WORK_STROKE_SPEED + phase;
+      const k = stroke ?? t * WORK_STROKE_SPEED + phase;
       const s = Math.max(0, Math.sin(k));
       p.armR = [-2.0 + 1.8 * s * s * s, 0, 0.1];
       p.armL = [-0.9, 0, -0.2];
