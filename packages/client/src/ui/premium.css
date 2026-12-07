@@ -1,0 +1,569 @@
+/*
+ * Acabado premium de la interfaz en partida: la barra de recursos y la consola de abajo pegadas a sus bordes, paneles
+ * plegables en los laterales (minimapa a la izquierda, lista a la derecha, atajos abajo) que se esconden y salen con
+ * una animación de despliegue, y botones, pestañas y tarjetas con relieve, brillo y transiciones. Se carga después de
+ * theme.css (y antes de mobile.css, que lo compacta todo en el teléfono). Sin copiar marcos ni imágenes de nadie.
+ */
+:root {
+  --dm-ease-out: cubic-bezier(0.2, 0.9, 0.25, 1);
+  /* Despliegue con un pelín de rebote al llegar. */
+  --dm-ease-unfold: cubic-bezier(0.22, 1.18, 0.36, 1);
+  --dm-edge:
+    inset 0 1px 0 rgba(240, 207, 122, 0.16), inset 0 0 0 1px rgba(240, 207, 122, 0.06),
+    0 0 0 1px #000, 0 6px 18px rgba(0, 0, 0, 0.7);
+  --dm-plate:
+    radial-gradient(120% 140% at 50% 0%, rgba(201, 160, 74, 0.09), transparent 55%),
+    linear-gradient(180deg, #231a13 0%, #16110c 50%, #0e0a07 100%);
+  --dm-glow: 0 0 14px rgba(240, 207, 122, 0.35);
+}
+
+/* ---------- Barra de recursos: una placa colgada del borde de arriba ---------- */
+.hud .top {
+  top: 0;
+  gap: 6px;
+  padding: 6px 14px 8px;
+  background: var(--dm-plate);
+  border: 1px solid var(--dm-bronze);
+  border-top: none;
+  border-radius: 0 0 14px 14px;
+  box-shadow: var(--dm-edge);
+  pointer-events: auto;
+}
+.hud .top::after {
+  /* Filo de oro bajo la placa, que se apaga hacia los extremos. */
+  content: '';
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--dm-gold) 30%,
+    var(--dm-gold) 70%,
+    transparent
+  );
+  opacity: 0.6;
+  pointer-events: none;
+}
+.hud .top .chip {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.25));
+  border-color: rgba(110, 85, 50, 0.7);
+  box-shadow: inset 0 1px 0 rgba(240, 207, 122, 0.08);
+}
+.hud .bar {
+  border: 1px solid #000;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #0b0806, #19130e);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(110, 85, 50, 0.8);
+}
+.hud .bar-fill {
+  transition: width 0.35s var(--dm-ease-out);
+}
+/* Brillo de cristal sobre las barras. */
+.hud .bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 50% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+.hud .bar.gold .bar-fill {
+  background: linear-gradient(180deg, #f5d36a 0%, #c9962a 55%, #8f6514 100%);
+  box-shadow: 0 0 10px rgba(240, 190, 70, 0.45);
+}
+.hud .bar.mana .bar-fill {
+  background: linear-gradient(180deg, #8fa6ff 0%, #4a5fd8 55%, #2a3796 100%);
+  box-shadow: 0 0 10px rgba(110, 140, 255, 0.45);
+}
+.hud .bar.heart .bar-fill {
+  background: linear-gradient(180deg, #ff6a5a 0%, #c42a20 55%, #741008 100%);
+  box-shadow: 0 0 10px rgba(255, 70, 50, 0.45);
+}
+.hud .bar-text {
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 1px 0 #000,
+    0 0 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Rendirse, junto a los ajustes (la esquina de arriba a la izquierda es del minimapa). */
+.hud .surrender {
+  left: auto;
+  right: 58px;
+  top: 8px;
+  background: var(--dm-button);
+  border: 1px solid var(--dm-bronze);
+  border-radius: 4px;
+  box-shadow: var(--dm-edge);
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.hud .surrender:hover {
+  background: var(--dm-button-hover);
+}
+
+/* ---------- Paneles plegables de los bordes ---------- */
+.dock {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  pointer-events: auto;
+  transition: transform 0.5s var(--dm-ease-unfold);
+  will-change: transform;
+}
+.dock-body {
+  transition:
+    opacity 0.3s ease 0.08s,
+    filter 0.3s ease 0.08s;
+}
+.dock.collapsed {
+  transition: transform 0.36s var(--dm-ease-out);
+}
+.dock.collapsed .dock-body {
+  opacity: 0;
+  filter: blur(2px);
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    filter 0.2s ease;
+}
+.dock-left {
+  left: 0;
+  top: 58px;
+}
+.dock-right {
+  right: 0;
+  top: 58px;
+}
+.dock-bottom {
+  right: 18px;
+  bottom: 0;
+}
+.dock-left.collapsed {
+  transform: translateX(-100%);
+}
+.dock-right.collapsed {
+  transform: translateX(100%);
+}
+.dock-bottom.collapsed {
+  transform: translateY(100%);
+}
+
+/* La pestaña: siempre a la vista, asomando del borde. */
+.dock-tab {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 24px;
+  height: 66px;
+  top: 16px;
+  padding: 0;
+  color: var(--dm-gold-hi);
+  background: var(--dm-plate);
+  border: 1px solid var(--dm-bronze);
+  box-shadow: var(--dm-edge);
+  font: 700 13px var(--dm-serif);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    box-shadow 0.2s;
+}
+.dock-tab:hover {
+  background: var(--dm-button-hover);
+  box-shadow: var(--dm-edge), var(--dm-glow);
+}
+.dock-tab .dock-icon {
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.85;
+}
+.dock-tab .dock-chev {
+  font-size: 15px;
+  line-height: 1;
+}
+.dock-left .dock-tab {
+  left: 100%;
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+}
+.dock-right .dock-tab {
+  right: 100%;
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+}
+.dock-bottom .dock-tab {
+  bottom: 100%;
+  top: auto;
+  right: 16px;
+  flex-direction: row;
+  width: 70px;
+  height: 22px;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+}
+/* Plegado, la pestaña late una vez para que se vea dónde quedó. */
+.dock.collapsed .dock-tab {
+  animation: dm-tab-pulse 0.9s ease 0.35s 1;
+}
+@keyframes dm-tab-pulse {
+  0%,
+  100% {
+    box-shadow: var(--dm-edge);
+  }
+  45% {
+    box-shadow:
+      var(--dm-edge),
+      0 0 18px rgba(240, 207, 122, 0.7);
+  }
+}
+
+/* Minimapa en su panel de la izquierda, con marco de hierro. */
+.dock-minimap .dock-body {
+  padding: 8px 8px 8px 6px;
+  background: var(--dm-plate);
+  border: 1px solid var(--dm-bronze);
+  border-left: none;
+  border-radius: 0 10px 10px 0;
+  box-shadow: var(--dm-edge);
+}
+.dock-minimap .minimap {
+  position: static;
+  display: block;
+  border: 1px solid #000;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px var(--dm-bronze),
+    inset 0 0 12px rgba(0, 0, 0, 0.8);
+}
+
+/* Lista de la derecha en su panel. */
+.dock-right .creatures {
+  position: relative;
+  top: auto;
+  right: auto;
+  width: 248px;
+  max-height: 60vh;
+  padding: 6px;
+  border-right: none;
+  border-radius: 10px 0 0 10px;
+  background: var(--dm-plate);
+  box-shadow: var(--dm-edge);
+  scrollbar-width: thin;
+  scrollbar-color: var(--dm-bronze) transparent;
+}
+
+/* Atajos: panel de abajo a la derecha, con las teclas como teclas. */
+.dock-bottom .help {
+  position: static;
+  transform: none;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 3px 14px;
+  padding: 9px 12px 10px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  opacity: 1;
+  color: var(--dm-parchment-dim);
+  background: var(--dm-plate);
+  border: 1px solid var(--dm-bronze);
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  box-shadow: var(--dm-edge);
+}
+.hud kbd {
+  display: inline-block;
+  min-width: 1.2em;
+  padding: 0 4px;
+  border: 1px solid rgba(110, 85, 50, 0.9);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #2c231b, #17110c);
+  color: var(--dm-gold-hi);
+  font-size: 10px;
+  line-height: 1.45;
+  text-align: center;
+}
+.dock-bottom .help-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dock-bottom .help-item kbd {
+  min-width: 34px;
+}
+/* Dentro de los botones la tecla va pequeña en la esquina, sin caja. */
+.hud .btn kbd,
+.hud .possess-bar kbd {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--dm-gold);
+  opacity: 0.75;
+}
+
+/* ---------- Consola de abajo: pegada al borde ---------- */
+.hud .bottom {
+  bottom: 0;
+  gap: 6px;
+}
+.hud .panel.categories {
+  padding: 6px 10px 8px;
+  gap: 6px;
+  background: var(--dm-plate);
+  border-bottom: none;
+  border-radius: 14px 14px 0 0;
+  box-shadow: var(--dm-edge);
+}
+.hud .panel.menu {
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--dm-plate);
+  box-shadow: var(--dm-edge);
+  animation: dm-rise 0.26s var(--dm-ease-out);
+}
+@keyframes dm-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Botones con relieve ---------- */
+.hud .btn,
+.hud .menu-back,
+.hud .menu-arrow,
+.hud .locate,
+.hud .list-tab {
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.18s,
+    transform 0.12s;
+}
+.hud .btn {
+  border-radius: 5px;
+  box-shadow:
+    inset 0 1px 0 rgba(240, 207, 122, 0.1),
+    0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.hud .btn:hover:not(.locked) {
+  transform: translateY(-1px);
+  border-color: var(--dm-gold);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 207, 122, 0.18),
+    0 3px 8px rgba(0, 0, 0, 0.6),
+    var(--dm-glow);
+}
+.hud .btn:active:not(.locked) {
+  transform: translateY(1px);
+}
+.hud .btn.active {
+  border-color: var(--dm-gold-hi);
+  box-shadow:
+    inset 0 0 12px rgba(240, 190, 80, 0.28),
+    0 0 0 1px rgba(240, 207, 122, 0.4),
+    var(--dm-glow);
+}
+.hud .btn.category {
+  min-width: 108px;
+  padding: 5px 14px 6px;
+}
+.hud .btn.category .name {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ---------- Tarjetas al pasar el cursor: suben y aparecen ---------- */
+.hud .btn.has-card .room-card {
+  display: flex;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px);
+  width: 280px;
+  padding: 10px 12px 11px;
+  background: var(--dm-plate);
+  border: 1px solid var(--dm-bronze);
+  border-radius: 6px;
+  box-shadow:
+    var(--dm-edge),
+    0 10px 30px rgba(0, 0, 0, 0.6);
+  text-align: left;
+  transition:
+    opacity 0.16s ease,
+    transform 0.2s var(--dm-ease-out),
+    visibility 0s linear 0.16s;
+  pointer-events: none;
+  z-index: 10;
+}
+.hud .btn.has-card:hover .room-card {
+  visibility: visible;
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  transition:
+    opacity 0.16s ease 0.12s,
+    transform 0.22s var(--dm-ease-out) 0.12s,
+    visibility 0s linear 0.12s;
+}
+.hud .room-card-title {
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  color: var(--dm-gold-hi);
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(110, 85, 50, 0.6);
+}
+.hud .room-card-item {
+  color: var(--dm-parchment);
+}
+.hud .room-card-item::before {
+  content: '◆ ';
+  font-size: 8px;
+  vertical-align: 2px;
+  color: var(--dm-gold);
+}
+
+/* ---------- Lista de criaturas e Imps ---------- */
+.hud .list-tabs {
+  gap: 0;
+  padding: 2px;
+  margin-bottom: 2px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(110, 85, 50, 0.6);
+  border-radius: 6px;
+}
+.hud .list-tab {
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  letter-spacing: 0.04em;
+}
+.hud .list-tab.active {
+  background: var(--dm-button-on);
+  color: var(--dm-gold-hi);
+  box-shadow: inset 0 0 0 1px rgba(240, 207, 122, 0.35);
+}
+.hud .creature {
+  position: relative;
+  border-radius: 5px;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.12s;
+}
+.hud .creature:hover:not(:disabled) {
+  transform: translateX(-2px);
+  border-color: var(--dm-gold);
+}
+.hud .creature:hover:not(:disabled)::before {
+  /* Marca de oro a la izquierda de la fila bajo el cursor. */
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--dm-gold-hi);
+  box-shadow: var(--dm-glow);
+}
+.hud .hpbar {
+  height: 4px;
+  background: #0b0806;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.hud .hpfill {
+  background: linear-gradient(90deg, #3a9a3a, #7ee06a);
+  transition: width 0.3s var(--dm-ease-out);
+}
+
+/* ---------- Avisos y ficha ---------- */
+.hud .notice {
+  border-radius: 4px;
+  box-shadow: var(--dm-edge);
+  animation: dm-notice 0.35s var(--dm-ease-unfold);
+}
+@keyframes dm-notice {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.hud .unit-panel {
+  left: 12px;
+  top: 270px;
+  border-radius: 8px;
+  box-shadow: var(--dm-edge);
+  animation: dm-slide-left 0.38s var(--dm-ease-unfold);
+}
+@keyframes dm-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Quien prefiera menos movimiento: sin animaciones. */
+@media (prefers-reduced-motion: reduce) {
+  .dock,
+  .dock-body,
+  .hud .btn,
+  .hud .creature,
+  .hud .btn.has-card .room-card {
+    transition: none !important;
+  }
+  .hud .panel.menu,
+  .hud .notice,
+  .hud .unit-panel,
+  .dock.collapsed .dock-tab {
+    animation: none !important;
+  }
+}
+
+/* Pantallas estrechas de escritorio: la placa de arriba se encoge para caber entera. */
+@media (max-width: 1180px) {
+  .hud .bar {
+    width: 170px;
+  }
+}
+@media (max-width: 940px) {
+  .hud .top {
+    gap: 4px;
+    padding: 4px 8px 6px;
+  }
+  .hud .bar {
+    width: 120px;
+  }
+  .hud .bar.heart {
+    width: 72px;
+    min-width: 72px;
+  }
+  .hud .bar-text,
+  .hud .top .chip {
+    font-size: 11px;
+  }
+  .hud .top .chip {
+    padding: 0 6px;
+  }
+}

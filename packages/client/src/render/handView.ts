@@ -4,6 +4,7 @@
  * pone la postura del animador (feel/handAnim.ts). Lo que lleva cuelga de un péndulo (feel/handSway.ts).
  */
 import type { Scene } from '@babylonjs/core/scene';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { HandAnimator, swayTilt, type HandAction, type HandMode } from '../feel/handAnim';
 import { HangSpring } from '../feel/handSway';
 import { HAND_SIDE, buildHandModel, type HandModel } from './handModel';
@@ -13,12 +14,17 @@ import { ISO } from './cameraMath';
 /** Altura (tiles) a la que va la mano: por encima de los muros más altos, con lo que lleva colgando debajo. */
 export const HAND_HEIGHT = 3.3;
 
-/** Punto de la mano (en largos de mano desde la muñeca) que queda bajo el puntero: el centro de los dedos o, al
- * señalar, la punta del índice. */
-const ANCHOR_OPEN = 0.55;
+/** Dónde va la muñeca respecto al origen de la mano (en largos de mano). */
+const WRIST_BACK = 0.55;
 /** Cuánto se levanta la mano para mirar a la cámara (lo que le falta a su inclinación para ir de frente, al 70 %). */
 const FACE_CAMERA = (Math.PI / 2 - (ISO.elevationDeg * Math.PI) / 180) * 0.7;
-const ANCHOR_POINT = 0.86;
+/** De lado, como una flecha de puntero: girada en la pantalla con los dedos hacia arriba a la izquierda... */
+export const HAND_SCREEN_TILT = 0.62;
+/** ...y algo vuelta sobre el eje de los dedos, enseñando el canto del pulgar. */
+export const HAND_EDGE_TURN = 0.5;
+/** Rapidez (1/s) con la que la mano se recoloca para dejar la punta del índice bajo el puntero (rápida pero suave,
+ * para que un toque con el dedo se vea bajar y volver). */
+const TIP_FOLLOW = 9;
 
 export interface HandFrame {
   /** Punto del rayo del ratón a `HAND_HEIGHT`, o null si el ratón no está sobre el juego. */
@@ -43,7 +49,9 @@ export class HandView {
   private last: { x: number; z: number } | null = null;
   private vel = { x: 0, z: 0 };
   private acc = { x: 0, z: 0 };
-  private anchor = ANCHOR_OPEN;
+  /** Desplazamiento de la mano que pone la punta del índice bajo el puntero (suavizado). */
+  private tipOffset: Vector3 | null = null;
+  private readonly orient = new Quaternion();
   private shown = false;
 
   private readonly gem: RGB;
@@ -78,6 +86,7 @@ export class HandView {
       this.shown = show;
       if (!show) {
         this.last = null;
+        this.tipOffset = null;
         this.spring.reset();
       }
     }
@@ -103,9 +112,6 @@ export class HandView {
 
     this.anim.setMode(f.mode, f.now);
     const p = this.anim.sample(f.now);
-    const pointing = f.mode === 'point' || f.mode === 'refuse';
-    const target = pointing ? ANCHOR_POINT : ANCHOR_OPEN;
-    this.anchor += (target - this.anchor) * (1 - Math.exp(-f.dt * 12));
 
     const flen = Math.hypot(f.forward.x, f.forward.z) || 1;
     const fx = f.forward.x / flen;
@@ -116,10 +122,23 @@ export class HandView {
     const tilt = swayTilt(right, ahead);
 
     model.root.position.set(at.x, HAND_HEIGHT + p.lift * f.scale, at.z);
-    // El dorso mira a la cámara (como un puntero), con los dedos hacia arriba de la pantalla y algo de perspectiva.
-    model.root.rotation.set(-FACE_CAMERA, Math.atan2(fx, fz) + p.yaw * HAND_SIDE, 0);
+    // El dorso mira a la cámara, con los dedos hacia arriba de la pantalla y algo de perspectiva; de lado, como una
+    // flecha de puntero: girada en la pantalla (en torno a la normal del dorso) y vuelta sobre los dedos.
+    Quaternion.RotationYawPitchRollToRef(
+      Math.atan2(fx, fz) + p.yaw * HAND_SIDE,
+      -FACE_CAMERA,
+      0,
+      this.orient,
+    );
+    this.orient.multiplyInPlace(
+      Quaternion.RotationAxis(Vector3.Up(), HAND_SCREEN_TILT * HAND_SIDE),
+    );
+    this.orient.multiplyInPlace(
+      Quaternion.RotationAxis(Vector3.Forward(), HAND_EDGE_TURN * HAND_SIDE),
+    );
+    model.root.rotationQuaternion = this.orient;
     model.root.scaling.setAll(f.scale);
-    model.wrist.position.set(0, 0, -this.anchor);
+    model.wrist.position.set(0, 0, -WRIST_BACK);
     model.wrist.rotation.set(p.pitch + tilt.pitch, 0, (p.roll + tilt.roll) * HAND_SIDE);
     model.fingers.forEach((rig, i) => {
       const fp = p.fingers[i]!;
@@ -133,8 +152,34 @@ export class HandView {
     // La gema del brazalete late despacio.
     const g = 1.15 + 0.35 * Math.sin(f.now * 2.6);
     model.gemMat.emissiveColor.set(this.gem[0] * g, this.gem[1] * g, this.gem[2] * g);
+    // La punta del índice, justo bajo el puntero: se mide dónde queda y se mueve la mano entera para ponerla ahí
+    // (con cámara ortográfica, cualquier punto del rayo del ratón cae bajo el puntero, así que vale la altura de la
+    // mano). Se sigue suave para que los dedos que se mueven no la hagan temblar.
+    const base = model.root.position.clone();
+    this.computeAll();
+    const want = new Vector3(at.x, HAND_HEIGHT, at.z).subtract(
+      model.indexTip.getAbsolutePosition(),
+    );
+    if (!this.tipOffset) this.tipOffset = want;
+    else
+      this.tipOffset.addInPlace(
+        want.subtract(this.tipOffset).scale(1 - Math.exp(-f.dt * TIP_FOLLOW)),
+      );
+    model.root.position.copyFrom(base.add(this.tipOffset));
+    this.computeAll();
+  }
+
+  private computeAll(): void {
+    const { model } = this;
     model.root.computeWorldMatrix(true);
     model.wrist.computeWorldMatrix(true);
+    for (const rig of model.fingers) {
+      rig.base.computeWorldMatrix(true);
+      rig.knuckle.computeWorldMatrix(true);
+      rig.middle.computeWorldMatrix(true);
+      rig.tip.computeWorldMatrix(true);
+    }
+    model.indexTip.computeWorldMatrix(true);
     model.grip.computeWorldMatrix(true);
   }
 }

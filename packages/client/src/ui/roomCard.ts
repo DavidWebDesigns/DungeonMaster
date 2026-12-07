@@ -16,7 +16,9 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
   switch (r.id) {
     case 'lair': {
       const s = economy.sleep;
-      out.push('Cada criatura necesita su cama aquí para quedarse (y para dormir).');
+      out.push(
+        'Una cama por tile: tus criaturas duermen aquí y el número de camas es tu población máxima (el Portal no trae más).',
+      );
       out.push(
         `Dormir cura un ${pct(s.lairHealFraction)} de la vida cada ${fmt(s.lairHealIntervalSeconds)} s y quita el veneno.`,
       );
@@ -26,16 +28,25 @@ export function roomBenefits(data: DataSet, roomId: string): string[] {
         );
       break;
     }
-    case 'hatchery':
+    case 'hatchery': {
+      const h = economy.hunger;
+      const want = Math.round(h.eatThreshold / h.risePerSecond / 60);
+      const starving = Math.round(h.max / h.risePerSecond / 60);
       if (r.chickenIntervalSeconds)
         out.push(
-          `Cría un pollo cada ${fmt(r.chickenIntervalSeconds)} s por cada ${r.tilesPerProducer ?? 1} tiles: comida para tus criaturas.`,
+          `Cría un cerdito cada ${fmt(r.chickenIntervalSeconds)} s por cada ${r.tilesPerProducer ?? 1} tiles (hasta ${r.maxChickensPerTile ?? 1} por tile).`,
         );
+      out.push(
+        `Tus criaturas vienen a comer a los ${want} min y se lo comen en ${fmt(economy.eatSeconds)} s; sin comer, a los ${starving} min están hambrientas y pierden ánimo.`,
+      );
       if (r.pigletIntervalSeconds)
         out.push(
-          `Cada tile cría una ración de comida cada ${fmt(r.pigletIntervalSeconds)} s: una criatura herida se la come y recupera el ${pct(r.pigletHealFraction ?? 0)} de su vida.`,
+          `Además cría cerditos alados (uno cada ${fmt(r.pigletIntervalSeconds)} s por tile, hasta ${fmt(r.pigletCapPerMaxCreature ?? 0)} por criatura que te cabe): una criatura con menos del ${pct(r.pigletEatBelowHpFraction ?? 0)} de vida se come uno y recupera el ${pct(r.pigletHealFraction ?? 0)}.`,
         );
+      const fasting = data.creatures.filter((c) => !c.needs.eats).map((c) => c.name);
+      if (fasting.length > 0) out.push(`No comen: ${fasting.join(', ')}.`);
       break;
+    }
     case 'treasury':
       out.push(`Guarda ${fmt(r.goldCapacityPerTile ?? 0)} de oro por tile.`);
       break;

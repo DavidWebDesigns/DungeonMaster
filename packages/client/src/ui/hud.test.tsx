@@ -123,7 +123,7 @@ describe('buildHudModel', () => {
     expect(piglets.hint).toContain('30 %');
     expect(piglets.hint).toContain('70 %');
     const out = render(<Hud model={buildHudModel(sb.state, data, 1, dig, [])} onTool={() => {}} />);
-    expect(out).toContain('Comida 5/0');
+    expect(out).toContain('Cerditos 5/0');
   });
 
   it('el botón de la sala que se coloca enseña el coste en vivo en vez del precio base', () => {
@@ -705,7 +705,7 @@ describe('trampas en el HUD', () => {
     );
     expect(out).toContain('Trampa de pinchos');
     expect(out).toContain('Trampa de fuego');
-    expect(out).toContain('btn locked');
+    expect(out).toContain('btn has-card locked');
     expect(out).toContain('Cámara de tortura');
   });
 });

@@ -76,7 +76,7 @@ const pose = (
 export const DRUM_PERIOD = 4.5;
 const DRUM_SECONDS = 0.9;
 
-/** Golpecito de un dedo del tamborileo: 0 fuera, sube y baja una vez (del meñique al índice, uno tras otro). */
+/** Golpecito de un dedo del tamborileo: 0 fuera, sube y baja una vez (del meñique al corazón, uno tras otro). */
 function drum(t: number, finger: number): number {
   const u = (((t % DRUM_PERIOD) + DRUM_PERIOD) % DRUM_PERIOD) / DRUM_SECONDS;
   // El meñique (3) empieza el primero; cada dedo, un cuarto más tarde.
@@ -88,11 +88,13 @@ function drum(t: number, finger: number): number {
 export function modePose(mode: HandMode, t: number): HandPose {
   switch (mode) {
     case 'idle': {
-      // Relajada, con los dedos algo doblados; respira despacio y tamborilea en el aire cada pocos segundos.
+      // Puntero: el índice estirado (su punta es la que hace clic) y los otros tres algo doblados, que tamborilean en
+      // el aire cada pocos segundos; respira despacio.
       const b = 0.06 * Math.sin(t * 1.6);
       const fingers = [0, 1, 2, 3].map((i) => {
+        if (i === 0) return f(0.06 + 0.3 * b, 0.08, 0.1, -0.06);
         const d = drum(t, i);
-        return f(0.32 + b + 0.55 * d, 0.42 + b + 0.35 * d, 0.3 + 0.2 * d, (i - 1.5) * 0.04);
+        return f(0.42 + b + 0.55 * d, 0.5 + b + 0.35 * d, 0.32 + 0.2 * d, (i - 1.5) * 0.04);
       }) as unknown as [Finger, Finger, Finger, Finger];
       return pose(fingers, f(0.25 + b, 0.2, 0.25, 0.1), {
         pitch: 0.18 + 0.03 * Math.sin(t * 1.6),

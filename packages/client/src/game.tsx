@@ -50,6 +50,7 @@ import { roomCostTag, roomHoverText, roomPreviewText } from './input/roomInfo';
 import { impActivityLabel } from './render/creatureStyle';
 import { minimapPixels, possessMarkerColor } from './ui/minimap';
 import { MinimapView } from './ui/minimapView';
+import { loadDocks, saveDocks, toggleDock, type DockId, type DockState } from './ui/docks';
 import { errorMessage } from './input/messages';
 import {
   applyPinch,
@@ -150,6 +151,8 @@ export class Game {
   private hudKey = '';
   /** Pestaña de la lista de la derecha (criaturas o Imps). */
   private listTab: ListTab = 'creatures';
+  /** Paneles plegados contra los bordes (se recuerdan entre partidas). */
+  private docks: DockState = loadDocks(safeStorage());
   /** Menú abierto en la barra de abajo (Q construir, E hechizos, R órdenes), o null. */
   private barMenu: Menu | null = null;
   /** Página de la franja del menú elegida con las flechas (null: la de la opción activa) y con qué herramienta. */
@@ -232,9 +235,15 @@ export class Game {
     } catch {
       // Sin almacenamiento: sonido activado por defecto.
     }
-    this.minimap = new MinimapView(host, data.map, (t) => {
-      this.camera = centerOn(this.camera, t);
-    });
+    this.minimap = new MinimapView(
+      host,
+      data.map,
+      (t) => {
+        this.camera = centerOn(this.camera, t);
+      },
+      () => this.toggleDock('minimap'),
+    );
+    this.minimap.setCollapsed(this.docks.minimap);
     this.alertEl = document.createElement('div');
     this.alertEl.className = 'heart-alert';
     host.appendChild(this.alertEl);
@@ -794,6 +803,8 @@ export class Game {
           this.hudKey = '';
         },
         onPickImp: (id) => this.input.pickUpImp(id),
+        docks: this.docks,
+        onToggleDock: (id) => this.toggleDock(id),
         onLocateImp: (id) => this.selectUnit({ kind: 'imp', id }),
         unit: possession ? null : unit,
         onCloseUnit: () => this.clearSelection(),
@@ -979,6 +990,15 @@ export class Game {
     else if (action.type === 'cycleCreature') this.cycleCreature(action.step);
     else if (action.type === 'debug') this.debugAction(action.what);
     else if (action.type === 'speed') this.changeSpeed(action.step);
+    else if (action.type === 'dock') this.toggleDock(action.dock);
+  }
+
+  /** Pliega o despliega un panel del borde (minimapa, lista o atajos) y lo recuerda. */
+  private toggleDock(id: DockId): void {
+    this.docks = toggleDock(this.docks, id);
+    saveDocks(safeStorage(), this.docks);
+    this.minimap.setCollapsed(this.docks.minimap);
+    this.hudKey = '';
   }
 
   /**

@@ -36,6 +36,7 @@ import {
 } from '../render/creatureStyle';
 import type { Notice } from './notices';
 import { roomBenefits } from './roomCard';
+import { spellHint, trapBenefits } from './catalog';
 
 export interface ToolButton {
   id: string;
@@ -86,6 +87,8 @@ export interface TrapButton {
   available: boolean;
   affordable: boolean;
   active: boolean;
+  /** Lo que hace, para su tarjeta al pasar el cursor. */
+  benefits: string[];
 }
 
 export interface SpellButton {
@@ -267,7 +270,7 @@ function pigletsModel(
   return {
     count: pigletCount(state, playerId),
     cap: pigletCap(state, rules, playerId),
-    hint: `Comida: cada tile de Criadero cría una ración cada ${def.pigletIntervalSeconds} s (hasta ${def.pigletCapPerMaxCreature} por criatura de la población máxima). Una criatura con menos del ${below} % de vida se come una y recupera el ${heal} % de su vida máxima.`,
+    hint: `Cerditos alados del Criadero: cada tile cría uno cada ${def.pigletIntervalSeconds} s (hasta ${def.pigletCapPerMaxCreature} por criatura de la población máxima). Una criatura con menos del ${below} % de vida se come uno y recupera el ${heal} % de su vida máxima.`,
   };
 }
 
@@ -430,6 +433,7 @@ export function buildHudModel(
       available: missing.length === 0,
       affordable: player.gold >= t.goldCost,
       active: tool.kind === 'trap' && tool.trap === t.id,
+      benefits: trapBenefits(data, t.id),
     };
   };
   const armed = data.traps.filter((t) => t.family !== 'door');
@@ -438,22 +442,6 @@ export function buildHudModel(
   // En Estructuras van primero los dos refuerzos de muro (1 y 2) y luego las puertas y los muros.
   const doors: TrapButton[] = doorDefs.map((t, i) => trapButton(t, slotKey(i + 2)));
 
-  const SPELL_HINTS: Record<string, string> = {
-    createImp: `Crea un Imp en suelo propio. Cuesta ${data.spells.find((s) => s.id === 'createImp')?.mana ?? 0} más ${
-      data.spells.find((s) => s.id === 'createImp')?.manaPerImp ?? 0
-    } por cada Imp que ya tienes (hasta ${data.global.imps.max}).`,
-    possess:
-      'Toma el control de una criatura tuya y juégala en primera persona: W S avanzar, A D girar, Q E de lado, 1 golpear, 2 en adelante sus habilidades, X salir.',
-    quake:
-      'Hace temblar la tierra 30 s: las trampas, puertas y muros enemigos de un círculo de 10 tiles pierden hasta la mitad de su vida. No toca salas ni el Corazón.',
-    callToArms:
-      'Todas tus criaturas disponibles acuden al punto marcado durante 20 s. Se puede cancelar (Y, o su tecla otra vez) para que sigan con lo suyo.',
-    retreat:
-      'Tus criaturas en un círculo de 12 tiles dejan de combatir y vuelven al Corazón (hasta 30 s). Cancela la Llamada a las armas.',
-    haste: 'Una criatura propia se mueve y ataca un 50 % más rápido durante 20 s.',
-    heal: 'Cura el 40 % de la vida máxima de una criatura propia en 3 s.',
-    lightning: 'Daña con 600 a los enemigos en 1,5 tiles. No toca salas ni el Corazón.',
-  };
   const spells: SpellButton[] = data.spells.map((sp, i) => {
     const cost = sp.effect.type === 'spawnImp' ? createImpCost(state, rules, playerId) : sp.mana;
     const readyAt = player.cooldowns[sp.id] ?? 0;
@@ -462,7 +450,7 @@ export function buildHudModel(
       name: sp.name,
       hotkey: slotKey(i),
       target: sp.target === 'ownCreature' ? 'creature' : 'tile',
-      hint: SPELL_HINTS[sp.id] ?? sp.name,
+      hint: spellHint(data, sp.id) || sp.name,
       cost,
       affordable: player.mana >= cost,
       cooldownLeft: Math.max(0, (readyAt - state.tick) / data.global.tickRate),

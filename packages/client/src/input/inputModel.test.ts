@@ -426,8 +426,14 @@ describe('atajos de teclado', () => {
   });
 
   it('las letras de antes (trampas, puertas, hechizos) ya no hacen nada', () => {
-    for (const k of ['g', 'h', 'j', 'k', 'l', 'n', 'o', 'i', ',', '.', '-', 't', 'ñ'])
+    for (const k of ['g', 'j', 'k', 'o', 'i', ',', '.', '-', 't', 'ñ'])
       expect(keyAction(k, data), k).toBeNull();
+  });
+
+  it('N, L y H pliegan o despliegan el minimapa, la lista y los atajos', () => {
+    expect(keyAction('n', data)).toEqual({ type: 'dock', dock: 'minimap' });
+    expect(keyAction('L', data)).toEqual({ type: 'dock', dock: 'list' });
+    expect(keyAction('h', data)).toEqual({ type: 'dock', dock: 'help' });
   });
 
   it('menuOfTool dice en qué menú está cada herramienta, y Esc vuelve de un grupo a Construir', () => {

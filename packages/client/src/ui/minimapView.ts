@@ -3,6 +3,7 @@
  * pantalla y clic o arrastre para mover la cámara. Sin lógica de juego.
  */
 import { minimapTileAt } from './minimap';
+import { DOCK_KEYS } from './docks';
 
 /** Lado del minimapa en píxeles de pantalla. */
 const SIZE = 176;
@@ -14,18 +15,38 @@ export class MinimapView {
   private readonly smallCtx: CanvasRenderingContext2D;
   private image: ImageData | null = null;
   private dragging = false;
+  /** Panel plegable del borde izquierdo que lo lleva (mismo marcado que `Dock` en Hud.tsx). */
+  readonly dock: HTMLDivElement;
+  private readonly tab: HTMLButtonElement;
 
   constructor(
     host: HTMLElement,
     private readonly map: { width: number; height: number },
     /** Se llama con el tile del minimapa al que apunta el jugador (clic o arrastre). */
     private readonly onTile: (tile: { x: number; y: number }) => void,
+    /** Pulsó la pestaña para plegarlo o desplegarlo. */
+    onToggle: () => void = () => {},
   ) {
+    this.dock = document.createElement('div');
+    this.dock.className = 'dock dock-left dock-minimap';
+    this.dock.dataset['dock'] = 'minimap';
+    const body = document.createElement('div');
+    body.className = 'dock-body';
+    this.tab = document.createElement('button');
+    this.tab.className = 'dock-tab';
+    this.tab.innerHTML = '<span class="dock-icon">◈</span><span class="dock-chev">‹</span>';
+    this.tab.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onToggle();
+    });
+    this.dock.append(body, this.tab);
+    host.appendChild(this.dock);
     this.el = document.createElement('canvas');
     this.el.className = 'minimap';
     this.el.width = SIZE;
     this.el.height = SIZE;
-    host.appendChild(this.el);
+    body.appendChild(this.el);
+    this.setCollapsed(false);
     const ctx = this.el.getContext('2d');
     this.small = document.createElement('canvas');
     this.small.width = map.width;
@@ -58,6 +79,14 @@ export class MinimapView {
     this.el.addEventListener('pointerup', stop);
     this.el.addEventListener('pointercancel', stop);
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  /** Pliega (solo se ve la pestaña en el borde) o despliega el minimapa. */
+  setCollapsed(collapsed: boolean): void {
+    this.dock.classList.toggle('collapsed', collapsed);
+    this.tab.title = `${collapsed ? 'Mostrar' : 'Esconder'} el minimapa (${DOCK_KEYS.minimap.toUpperCase()})`;
+    const chev = this.tab.querySelector('.dock-chev');
+    if (chev) chev.textContent = collapsed ? '›' : '‹';
   }
 
   /** Nueva imagen del mapa (un píxel por tile). */

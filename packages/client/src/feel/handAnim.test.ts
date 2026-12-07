@@ -56,25 +56,28 @@ describe('la mano de esqueleto', () => {
     expect(reach.fingers[3].spread - reach.fingers[0].spread).toBeGreaterThan(0.3);
   });
 
-  it('la mano quieta tamborilea: los dedos se doblan de uno en uno de vez en cuando', () => {
+  it('la mano quieta es un puntero: el índice estirado y los otros tamborilean de uno en uno', () => {
     let maxIndex = 0;
+    let maxMiddle = 0;
     let maxPinky = 0;
-    let whenIndex = 0;
+    let whenMiddle = 0;
     let whenPinky = 0;
     for (let t = 0; t < 4.5; t += 0.01) {
       const p = modePose('idle', t);
-      if (p.fingers[0].curl[0] > maxIndex) {
-        maxIndex = p.fingers[0].curl[0];
-        whenIndex = t;
+      maxIndex = Math.max(maxIndex, p.fingers[0].curl[0]);
+      if (p.fingers[1].curl[0] > maxMiddle) {
+        maxMiddle = p.fingers[1].curl[0];
+        whenMiddle = t;
       }
       if (p.fingers[3].curl[0] > maxPinky) {
         maxPinky = p.fingers[3].curl[0];
         whenPinky = t;
       }
     }
-    expect(maxIndex).toBeGreaterThan(0.75);
-    // El meñique va antes que el índice.
-    expect(whenPinky).toBeLessThan(whenIndex);
+    expect(maxIndex).toBeLessThan(0.15);
+    expect(maxMiddle).toBeGreaterThan(0.85);
+    // El meñique va antes que el corazón.
+    expect(whenPinky).toBeLessThan(whenMiddle);
   });
 
   it('las acciones empiezan y acaban sin peso (no saltan) y pesan del todo a mitad', () => {

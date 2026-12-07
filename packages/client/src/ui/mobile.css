@@ -20,23 +20,25 @@ html.mobile body {
 }
 
 /* ---------- Barra de arriba ---------- */
-html.mobile .top {
-  top: 4px;
+html.mobile .hud .top {
+  top: 0;
   gap: 4px;
+  padding: 3px 6px 4px;
+  border-radius: 0 0 10px 10px;
 }
-html.mobile .bar {
+html.mobile .hud .bar {
   width: 104px;
   height: 24px;
 }
-html.mobile .bar.heart {
+html.mobile .hud .bar.heart {
   width: 64px;
   min-width: 64px;
 }
-html.mobile .bar-text {
+html.mobile .hud .bar-text {
   line-height: 24px;
   font-size: 12px;
 }
-html.mobile .chip {
+html.mobile .hud .chip {
   height: 24px;
   line-height: 24px;
   padding: 0 6px;
@@ -44,7 +46,8 @@ html.mobile .chip {
 }
 /* El reloj de cobro y la línea de atajos no caben; rendirse queda en Ajustes (volver al menú). */
 html.mobile .help,
-html.mobile .surrender,
+html.mobile .dock-bottom,
+html.mobile .hud .surrender,
 html.mobile .hovercard {
   display: none !important;
 }
@@ -61,13 +64,23 @@ html.mobile .infoline {
 }
 
 /* ---------- Minimapa y ficha: más pequeños, pegados a la esquina ---------- */
-html.mobile .minimap {
-  top: 34px;
-  left: 4px;
+html.mobile .dock-left {
+  top: 32px;
+}
+html.mobile .dock-minimap .dock-body {
+  padding: 4px 4px 4px 3px;
+}
+html.mobile .dock-minimap .minimap {
   width: 88px;
   height: 88px;
 }
-html.mobile .unit-panel {
+/* Las pestañas, a la medida del dedo. */
+html.mobile .dock-tab {
+  width: 30px;
+  height: 56px;
+  top: 6px;
+}
+html.mobile .hud .unit-panel {
   left: 4px;
   top: 128px;
   width: 200px;
@@ -99,9 +112,10 @@ html.mobile .notice:not(:nth-last-child(-n + 2)) {
 }
 
 /* ---------- Lista de la derecha ---------- */
-html.mobile .creatures {
-  right: 4px;
+html.mobile .dock-right {
   top: 38px;
+}
+html.mobile .dock-right .creatures {
   width: 150px;
   max-height: calc(100vh - 140px);
   font-size: 12px;
@@ -126,17 +140,19 @@ html.mobile .locate {
 
 /* ---------- Barra de abajo: compacta, sin tapar el mapa ---------- */
 /* Corrida a la izquierda para no pisar los botones de cámara de la esquina derecha. */
-html.mobile .bottom {
+html.mobile .hud .bottom {
   bottom: 4px;
   left: calc(50% - 46px);
   gap: 4px;
   max-width: calc(100vw - 104px);
 }
 /* Las tarjetas de sala salen al pasar el ratón: con el dedo se quedarían tapando la barra. */
-html.mobile .btn.has-card .room-card {
+html.mobile .hud .btn.has-card .room-card {
   display: none;
 }
-html.mobile .panel {
+html.mobile .panel,
+html.mobile .hud .panel.categories,
+html.mobile .hud .panel.menu {
   gap: 3px;
   padding: 3px;
 }
@@ -157,7 +173,7 @@ html.mobile .btn kbd,
 html.mobile .menu-keys {
   display: none;
 }
-html.mobile .panel.categories .btn.category {
+html.mobile .hud .panel.categories .btn.category {
   min-width: 72px;
   min-height: 32px;
 }

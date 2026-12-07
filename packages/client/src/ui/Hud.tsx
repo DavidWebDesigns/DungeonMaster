@@ -5,6 +5,7 @@ import type { EndStatsRow } from './endStats';
 import type { HudModel } from './hudModel';
 import type { UnitPanelModel } from './unitPanel';
 import type { PossessionModel } from './possessionModel';
+import { DEFAULT_DOCKS, DOCK_KEYS, type DockId, type DockState } from './docks';
 
 export interface HudProps {
   model: HudModel;
@@ -61,6 +62,75 @@ export interface HudProps {
   onPossessAct?(slot: number): void;
   /** Botón de salir de la posesión. */
   onUnpossess?(): void;
+  /** Paneles plegados contra el borde (lista de la derecha, atajos). */
+  docks?: DockState;
+  /** Pulsó la pestaña de un panel plegable. */
+  onToggleDock?(id: DockId): void;
+}
+
+/**
+ * Panel pegado a un borde de la pantalla que se pliega hacia fuera con una animación de despliegue y deja a la vista
+ * solo su pestaña (con su icono y su tecla). El minimapa usa el mismo marcado desde el DOM (ui/dockView.ts).
+ */
+export function Dock(props: {
+  id: DockId;
+  side: 'left' | 'right' | 'bottom';
+  label: string;
+  icon: string;
+  collapsed: boolean;
+  onToggle?: (id: DockId) => void;
+  class?: string;
+  children: preact.ComponentChildren;
+}) {
+  const { side, collapsed } = props;
+  const chev =
+    side === 'left'
+      ? collapsed
+        ? '›'
+        : '‹'
+      : side === 'right'
+        ? collapsed
+          ? '‹'
+          : '›'
+        : collapsed
+          ? '˄'
+          : '˅';
+  return (
+    <div
+      class={`dock dock-${side}${collapsed ? ' collapsed' : ''}${props.class ? ` ${props.class}` : ''}`}
+      data-dock={props.id}
+    >
+      <div class="dock-body" aria-hidden={collapsed}>
+        {props.children}
+      </div>
+      <button
+        class="dock-tab"
+        title={`${collapsed ? 'Mostrar' : 'Esconder'} ${props.label} (${DOCK_KEYS[props.id].toUpperCase()})`}
+        onClick={() => props.onToggle?.(props.id)}
+      >
+        <span class="dock-icon">{props.icon}</span>
+        <span class="dock-chev">{chev}</span>
+      </button>
+    </div>
+  );
+}
+
+/** Tarjeta que sale encima de un botón al pasar el cursor: nombre, coste, lo que falta y lo que hace. */
+function HoverCard(props: { title: string; cost: string; lock?: string; items: string[] }) {
+  return (
+    <span class="room-card">
+      <span class="room-card-title">{props.title}</span>
+      <span class="room-card-cost">{props.cost}</span>
+      {props.lock && <span class="room-card-lock">🔒 Requiere: {props.lock}</span>}
+      <span class="room-card-list">
+        {props.items.map((b) => (
+          <span key={b} class="room-card-item">
+            {b}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
 }
 
 /** Barra de la posesión: golpe y habilidades con su tecla y su recarga, y cómo moverse y salir. */
@@ -222,6 +292,28 @@ const CATEGORIES: ReadonlyArray<readonly [Category, string, string]> = [
   ['orders', 'Órdenes', 'Excavar, reclamar, quitar marcas y vender'],
 ];
 
+/** Atajos de teclado del panel de abajo a la derecha (tecla, qué hace). */
+const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
+  ['Q', 'Construir'],
+  ['E', 'Hechizos'],
+  ['R', 'Órdenes'],
+  ['1–0', 'Elegir opción'],
+  ['Esc', 'Volver a excavar'],
+  ['WASD', 'Mover la cámara'],
+  ['Rueda', 'Zoom'],
+  ['Z X', 'Girar la cámara'],
+  ['Espacio', 'Ir al Corazón'],
+  ['Tab', 'Siguiente criatura'],
+  ['B', 'Bofetada'],
+  ['Clic dcho.', 'Seleccionar o soltar'],
+  ['Mayús+1…5', 'Guardar grupo'],
+  ['N', 'Minimapa'],
+  ['L', 'Lista'],
+  ['H', 'Atajos'],
+  ['P', 'Pausa'],
+  ['M', 'Sonido'],
+];
+
 /** Pestañas de la lista de la derecha. */
 export type ListTab = 'creatures' | 'imps';
 
@@ -346,6 +438,8 @@ export function Hud({
   possession = null,
   onPossessAct,
   onUnpossess,
+  docks = DEFAULT_DOCKS,
+  onToggleDock,
 }: HudProps) {
   return (
     <div class="hud">
@@ -386,7 +480,7 @@ export function Hud({
         </div>
         {model.piglets && (
           <div class="chip" title={model.piglets.hint}>
-            Comida {model.piglets.count}/{model.piglets.cap}
+            Cerditos {model.piglets.count}/{model.piglets.cap}
           </div>
         )}
         <div class="chip clock">
@@ -474,92 +568,107 @@ export function Hud({
       </div>
 
       {!possession && (model.creatures.length > 0 || model.impList.length > 0) && (
-        <div class="creatures panel">
-          <div class="list-tabs">
-            <button
-              class={`list-tab${listTab === 'creatures' ? ' active' : ''}`}
-              onClick={() => onListTab?.('creatures')}
-            >
-              Criaturas ({model.creatures.length})
-            </button>
-            <button
-              class={`list-tab${listTab === 'imps' ? ' active' : ''}`}
-              onClick={() => onListTab?.('imps')}
-            >
-              Imps ({model.impList.length})
-            </button>
+        <Dock
+          id="list"
+          side="right"
+          label="la lista de criaturas e Imps"
+          icon="☰"
+          collapsed={docks.list}
+          onToggle={onToggleDock}
+        >
+          <div class="creatures panel">
+            <div class="list-tabs">
+              <button
+                class={`list-tab${listTab === 'creatures' ? ' active' : ''}`}
+                onClick={() => onListTab?.('creatures')}
+              >
+                Criaturas ({model.creatures.length})
+              </button>
+              <button
+                class={`list-tab${listTab === 'imps' ? ' active' : ''}`}
+                onClick={() => onListTab?.('imps')}
+              >
+                Imps ({model.impList.length})
+              </button>
+            </div>
+            {listTab === 'imps' &&
+              model.impList.map((i) => (
+                <div class="creature-row imp-row" key={`imp${i.id}`}>
+                  <button
+                    class={`creature imp${i.held ? ' held' : ''}${i.loafing ? ' loafing' : ''}`}
+                    disabled={i.held}
+                    onClick={() => onPickImp?.(i.id)}
+                    title={
+                      i.held
+                        ? 'Ya lo llevas en la mano'
+                        : 'Clic: recogerlo (clic derecho en tu territorio: soltarlo; irá a la tarea marcada más cercana)'
+                    }
+                  >
+                    <span class="glyph">{i.loafing ? '💤' : '⛏'}</span>
+                    <span class="cname">
+                      Imp <small>nv {i.level}</small>{' '}
+                      <small>{i.carry > 0 ? `· ${fmt(i.carry)} de oro` : ''}</small>
+                    </span>
+                    <span class="cact">{i.activity}</span>
+                    <span class="hpbar">
+                      <span
+                        class="hpfill"
+                        style={{ width: `${Math.round(i.hpFraction * 100)}%` }}
+                      />
+                    </span>
+                  </button>
+                  <button
+                    class="locate"
+                    title="Ver su ficha y seguirlo con la cámara"
+                    onClick={() => onLocateImp?.(i.id)}
+                  >
+                    ⌖
+                  </button>
+                </div>
+              ))}
+            {listTab === 'creatures' &&
+              model.creatures.map((c) => (
+                <div class="creature-row" key={c.id}>
+                  <button
+                    class={`creature ${c.band}${c.held || c.inCombat || c.downedSeconds !== null ? ' held' : ''}`}
+                    disabled={c.held || c.inCombat || c.downedSeconds !== null}
+                    onClick={() => onPickCreature?.(c.id)}
+                    title={
+                      c.held
+                        ? 'Ya la llevas en la mano'
+                        : c.downedSeconds !== null
+                          ? `Derrotada: un Imp puede llevarla a la Guarida (${Math.ceil(c.downedSeconds)} s antes de morir)`
+                          : c.inCombat
+                            ? 'Está en combate: no se puede retirar del mapa'
+                            : `${c.bandName} · ánimo ${c.mood} · clic: recogerla (clic derecho en tu territorio: soltarla)`
+                    }
+                  >
+                    <span class="glyph">{c.glyph}</span>
+                    <span class="cname">
+                      {c.name} <small>nv {c.level}</small>
+                    </span>
+                    <span class="cact">
+                      {c.activity}
+                      {c.downedSeconds !== null && ` · ${Math.ceil(c.downedSeconds)} s`}
+                    </span>
+                    <span class="hpbar">
+                      <span
+                        class="hpfill"
+                        style={{ width: `${Math.round(c.hpFraction * 100)}%` }}
+                      />
+                    </span>
+                  </button>
+                  <button
+                    class="locate"
+                    title="Ver su ficha y seguirla con la cámara"
+                    onClick={() => onLocateCreature?.(c.id)}
+                  >
+                    ⌖
+                  </button>
+                </div>
+              ))}
           </div>
-          {listTab === 'imps' &&
-            model.impList.map((i) => (
-              <div class="creature-row imp-row" key={`imp${i.id}`}>
-                <button
-                  class={`creature imp${i.held ? ' held' : ''}${i.loafing ? ' loafing' : ''}`}
-                  disabled={i.held}
-                  onClick={() => onPickImp?.(i.id)}
-                  title={
-                    i.held
-                      ? 'Ya lo llevas en la mano'
-                      : 'Clic: recogerlo (clic derecho en tu territorio: soltarlo; irá a la tarea marcada más cercana)'
-                  }
-                >
-                  <span class="glyph">{i.loafing ? '💤' : '⛏'}</span>
-                  <span class="cname">
-                    Imp <small>nv {i.level}</small>{' '}
-                    <small>{i.carry > 0 ? `· ${fmt(i.carry)} de oro` : ''}</small>
-                  </span>
-                  <span class="cact">{i.activity}</span>
-                  <span class="hpbar">
-                    <span class="hpfill" style={{ width: `${Math.round(i.hpFraction * 100)}%` }} />
-                  </span>
-                </button>
-                <button
-                  class="locate"
-                  title="Ver su ficha y seguirlo con la cámara"
-                  onClick={() => onLocateImp?.(i.id)}
-                >
-                  ⌖
-                </button>
-              </div>
-            ))}
-          {listTab === 'creatures' &&
-            model.creatures.map((c) => (
-              <div class="creature-row" key={c.id}>
-                <button
-                  class={`creature ${c.band}${c.held || c.inCombat || c.downedSeconds !== null ? ' held' : ''}`}
-                  disabled={c.held || c.inCombat || c.downedSeconds !== null}
-                  onClick={() => onPickCreature?.(c.id)}
-                  title={
-                    c.held
-                      ? 'Ya la llevas en la mano'
-                      : c.downedSeconds !== null
-                        ? `Derrotada: un Imp puede llevarla a la Guarida (${Math.ceil(c.downedSeconds)} s antes de morir)`
-                        : c.inCombat
-                          ? 'Está en combate: no se puede retirar del mapa'
-                          : `${c.bandName} · ánimo ${c.mood} · clic: recogerla (clic derecho en tu territorio: soltarla)`
-                  }
-                >
-                  <span class="glyph">{c.glyph}</span>
-                  <span class="cname">
-                    {c.name} <small>nv {c.level}</small>
-                  </span>
-                  <span class="cact">
-                    {c.activity}
-                    {c.downedSeconds !== null && ` · ${Math.ceil(c.downedSeconds)} s`}
-                  </span>
-                  <span class="hpbar">
-                    <span class="hpfill" style={{ width: `${Math.round(c.hpFraction * 100)}%` }} />
-                  </span>
-                </button>
-                <button
-                  class="locate"
-                  title="Ver su ficha y seguirla con la cámara"
-                  onClick={() => onLocateCreature?.(c.id)}
-                >
-                  ⌖
-                </button>
-              </div>
-            ))}
-        </div>
+        </Dock>
       )}
 
       {!possession && (
@@ -622,23 +731,12 @@ export function Hud({
                     title={r.available ? undefined : `Requiere: ${r.requires}`}
                     onClick={() => onTool({ kind: 'build', room: r.id })}
                   >
-                    <span class="room-card">
-                      <span class="room-card-title">{r.name}</span>
-                      <span class="room-card-cost">
-                        {fmt(r.costPerTile)} de oro el primer tile, +{r.growthPercent} % cada tile
-                        más
-                      </span>
-                      {!r.available && (
-                        <span class="room-card-lock">🔒 Requiere: {r.requires}</span>
-                      )}
-                      <span class="room-card-list">
-                        {r.benefits.map((b) => (
-                          <span key={b} class="room-card-item">
-                            {b}
-                          </span>
-                        ))}
-                      </span>
-                    </span>
+                    <HoverCard
+                      title={r.name}
+                      cost={`${fmt(r.costPerTile)} de oro el primer tile, +${r.growthPercent} % cada tile más`}
+                      lock={r.available ? undefined : r.requires}
+                      items={r.benefits}
+                    />
                     <span class="name">{r.name}</span>
                     {r.available && liveCost?.room === r.id ? (
                       <span
@@ -656,14 +754,15 @@ export function Hud({
                 ...(menu === 'traps' ? model.traps : []).map((t) => (
                   <button
                     key={t.id}
-                    class={`btn${t.active ? ' active' : ''}${t.available ? '' : ' locked'}${t.affordable ? '' : ' poor'}`}
-                    title={
-                      t.available
-                        ? `${t.name}: la construyen los Imps y se dispara sola contra los enemigos. Invisible para el rival.`
-                        : `Requiere: ${t.requires}`
-                    }
+                    class={`btn has-card${t.active ? ' active' : ''}${t.available ? '' : ' locked'}${t.affordable ? '' : ' poor'}`}
                     onClick={() => onTool({ kind: 'trap', trap: t.id })}
                   >
+                    <HoverCard
+                      title={t.name}
+                      cost={`${fmt(t.cost)} de oro`}
+                      lock={t.available ? undefined : t.requires}
+                      items={t.benefits}
+                    />
                     <span class="name">{t.name}</span>
                     <span class="cost">{t.available ? t.cost : '🔒'}</span>
                     <kbd>{t.hotkey}</kbd>
@@ -684,14 +783,15 @@ export function Hud({
                 ...(menu === 'structures' ? model.doors : []).map((t) => (
                   <button
                     key={t.id}
-                    class={`btn${t.active ? ' active' : ''}${t.available ? '' : ' locked'}${t.affordable ? '' : ' poor'}`}
-                    title={
-                      t.available
-                        ? `${t.name}: la construyen los Imps en suelo tuyo. Tus criaturas e Imps la cruzan; los enemigos tienen que romperla.`
-                        : `Requiere: ${t.requires}`
-                    }
+                    class={`btn has-card${t.active ? ' active' : ''}${t.available ? '' : ' locked'}${t.affordable ? '' : ' poor'}`}
                     onClick={() => onTool({ kind: 'trap', trap: t.id })}
                   >
+                    <HoverCard
+                      title={t.name}
+                      cost={`${fmt(t.cost)} de oro`}
+                      lock={t.available ? undefined : t.requires}
+                      items={t.benefits}
+                    />
                     <span class="name">{t.name}</span>
                     <span class="cost">{t.available ? t.cost : '🔒'}</span>
                     <kbd>{t.hotkey}</kbd>
@@ -700,10 +800,15 @@ export function Hud({
                 ...(menu === 'spells' ? model.spells : []).map((sp) => (
                   <button
                     key={sp.id}
-                    class={`btn${sp.active ? ' active' : ''}${sp.affordable ? '' : ' poor'}${sp.requires ? ' locked' : ''}`}
-                    title={sp.requires ? `${sp.hint} Requiere: ${sp.requires}.` : sp.hint}
+                    class={`btn has-card${sp.active ? ' active' : ''}${sp.affordable ? '' : ' poor'}${sp.requires ? ' locked' : ''}`}
                     onClick={() => onTool({ kind: 'spell', spell: sp.id })}
                   >
+                    <HoverCard
+                      title={sp.name}
+                      cost={`${fmt(sp.cost)} de maná`}
+                      lock={sp.requires || undefined}
+                      items={[sp.hint]}
+                    />
                     <span class="name">{sp.name}</span>
                     <span class="cost">
                       {sp.requires
@@ -764,10 +869,23 @@ export function Hud({
       )}
 
       {!possession && (
-        <div class="help">
-          Q construir · E hechizos · R órdenes · 1–9 y 0: elegir · WASD o ratón en el borde: mover ·
-          Rueda: zoom · Z / X: girar · Espacio: Corazón · Esc o clic derecho: volver a excavar
-        </div>
+        <Dock
+          id="help"
+          side="bottom"
+          label="los atajos de teclado"
+          icon="⌨"
+          collapsed={docks.help}
+          onToggle={onToggleDock}
+        >
+          <div class="help">
+            {SHORTCUTS.map(([k, what]) => (
+              <span key={what} class="help-item">
+                <kbd>{k}</kbd>
+                <span>{what}</span>
+              </span>
+            ))}
+          </div>
+        </Dock>
       )}
     </div>
   );

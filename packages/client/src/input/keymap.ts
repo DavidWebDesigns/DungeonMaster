@@ -13,7 +13,8 @@ export type KeyAction =
   | { type: 'mute' }
   | { type: 'cycleCreature'; step: 1 | -1 }
   | { type: 'debug'; what: 'resources' | 'reveal' }
-  | { type: 'speed'; step: 1 | -1 };
+  | { type: 'speed'; step: 1 | -1 }
+  | { type: 'dock'; dock: 'minimap' | 'list' | 'help' };
 
 /**
  * Menús de la barra de abajo. Tres categorías con su tecla (Q construir, E hechizos, R órdenes); Construir se abre en
@@ -99,7 +100,8 @@ export function menuOfTool(tool: Tool, data: DataSet): Menu {
  * categoría abierta la cierra. Y cancela una Llamada a las armas en marcha. Además, siempre: F refuerza (nivel 1),
  * V mejora un muro a nivel 2, C reclama, U deshace marcas, Supr vende, Esc vuelve a excavar (o retrocede un menú),
  * B abofetea a la criatura bajo el cursor, Z y X giran la cámara, Espacio centra en el Corazón, Tab salta a la
- * siguiente criatura propia, M silencia, P pausa y [ ] cambian la velocidad (solo en partidas locales).
+ * siguiente criatura propia, M silencia, P pausa y [ ] cambian la velocidad (solo en partidas locales). N, L y H
+ * pliegan o despliegan el minimapa, la lista de la derecha y los atajos.
  * **W A S D no llevan ningún atajo**: mueven la cámara (con las flechas) y no pasan por aquí.
  */
 export function keyAction(
@@ -161,6 +163,13 @@ export function keyAction(
       return { type: 'mute' };
     case 'Tab':
       return { type: 'cycleCreature', step: 1 };
+    // Paneles plegables de los bordes: N minimapa, L lista de criaturas e Imps, H atajos.
+    case 'n':
+      return { type: 'dock', dock: 'minimap' };
+    case 'l':
+      return { type: 'dock', dock: 'list' };
+    case 'h':
+      return { type: 'dock', dock: 'help' };
     // Trampas de pruebas (solo partidas locales): F9 recursos, F10 ver todo el mapa.
     case 'F9':
       return { type: 'debug', what: 'resources' };
