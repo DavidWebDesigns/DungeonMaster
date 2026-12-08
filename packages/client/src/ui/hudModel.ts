@@ -6,6 +6,7 @@ import {
   apparentTerrain,
   createImpCost,
   creatureMaxHp,
+  graveSummonsOwed,
   impCount,
   impMaxHp,
   isInCombat,
@@ -396,6 +397,20 @@ export function buildHudModel(
     },
   ];
 
+  // Cementerio: cuántos Esqueletos lleva y cuándo toca el próximo Vampiro (o si espera cama).
+  const withGraveProgress = (card: RoomCardSections): RoomCardSections => {
+    const g = data.rooms.find((x) => x.id === 'graveyard');
+    if (!g?.summonEveryRisen || !g.summonCreature) return card;
+    const who = data.creatures.find((c) => c.id === g.summonCreature)?.name ?? g.summonCreature;
+    const raised = player.skeletonsRaised;
+    const owed = graveSummonsOwed(rulesOf(data), player);
+    const next = (Math.floor(raised / g.summonEveryRisen) + 1) * g.summonEveryRisen;
+    const progress =
+      owed > 0
+        ? `Tu ${who} espera una cama libre en la Guarida para salir.`
+        : `Llevas ${raised} Esqueleto${raised === 1 ? '' : 's'} levantado${raised === 1 ? '' : 's'}: el próximo ${who}, con el ${next}.º.`;
+    return { ...card, note: card.note ? `${progress} ${card.note}` : progress };
+  };
   const buildable = data.rooms.filter((r) => r.buildable);
   const rooms: RoomButton[] = buildable.map((r, i) => {
     const minTiles = r.minSize.w * r.minSize.h;
@@ -413,7 +428,10 @@ export function buildHudModel(
       requires: joinNames(missing.map((id) => data.rooms.find((x) => x.id === id)?.name ?? id)),
       available: missing.length === 0,
       active: tool.kind === 'build' && tool.room === r.id,
-      card: roomCardSections(data, r.id),
+      card:
+        r.id === 'graveyard'
+          ? withGraveProgress(roomCardSections(data, r.id))
+          : roomCardSections(data, r.id),
     };
   });
 

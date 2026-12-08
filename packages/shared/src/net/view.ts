@@ -160,6 +160,7 @@ export function scalarsFor(
     out['ps'] = me.possessId;
     out['hand'] = me.hand.map((h) => [h.kind === 'imp' ? 1 : 0, h.id]);
     out['slapAt'] = me.slapReadyTick;
+    out['skel'] = [me.skeletonsRaised, me.graveSummons];
     out['rally'] = [me.rallyTile, me.rallyUntil];
   }
   void data;

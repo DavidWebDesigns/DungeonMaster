@@ -22,6 +22,7 @@ export {
   type Population,
 } from './portal';
 export { removeCreature } from './needs';
+export { graveSummonsOwed } from './bodies';
 export * from './fog';
 export * from './combat';
 export * from './victory';

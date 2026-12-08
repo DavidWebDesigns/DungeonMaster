@@ -33,6 +33,11 @@ export interface PlayerState {
   seen: number[];
   /** Esqueletos que se le han levantado en sus Cementerios (cada cierto número, un Vampiro). */
   skeletonsRaised: number;
+  /**
+   * Criaturas que ya invocó el Cementerio (Vampiros). Se le deben `floor(skeletonsRaised / summonEveryRisen)`: si al
+   * tocarle no hay cama libre, la invocación espera y sale en cuanto la haya (antes se perdía).
+   */
+  graveSummons: number;
   /** Criatura que posee ahora (0 = ninguna) y lo que manda: [avanzar, de lado, girar], cada uno −1, 0 o 1. */
   possessId: number;
   possessInput: number[];
@@ -547,6 +552,8 @@ export type SimEvent =
     }
   /** Tras cierto número de Esqueletos, el Cementerio invoca una criatura (el Vampiro). */
   | { type: 'creatureSummoned'; playerId: PlayerId; creatureId: number; x: number; y: number }
+  /** Al Cementerio le toca invocar (`creature`), pero falta una cama libre en la Guarida: espera. */
+  | { type: 'summonWaiting'; playerId: PlayerId; creature: string }
   | { type: 'impLevelUp'; playerId: PlayerId; impId: number; level: number; x: number; y: number }
   | { type: 'possessed'; playerId: PlayerId; creatureId: number }
   | { type: 'unpossessed'; playerId: PlayerId; creatureId: number }

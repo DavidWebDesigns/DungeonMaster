@@ -246,6 +246,20 @@ export function adviceFor(
           cooldownTicks: 0,
         });
         break;
+      case 'creatureSummoned':
+        out.push({
+          text: `¡El Cementerio ha invocado ${unOf(e.creatureId)}!`,
+          key: `summoned${e.creatureId}`,
+          cooldownTicks: 0,
+        });
+        break;
+      case 'summonWaiting':
+        out.push({
+          text: `${cap(un(e.creature))} espera en el Cementerio: amplía la Guarida (o libera una cama) para que salga.`,
+          key: 'summonWaiting',
+          cooldownTicks: rate * 60,
+        });
+        break;
       case 'skeletonRose':
         out.push({
           text: 'Un Esqueleto se ha levantado del Cementerio.',

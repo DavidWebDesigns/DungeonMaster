@@ -119,6 +119,13 @@ describe('el consejero', () => {
     expect(
       advise([{ type: 'skeletonRose', playerId: 1, creatureId: 9, x: 5, y: 5 }])[0]!.text,
     ).toContain('Esqueleto');
+    // El Vampiro del Cementerio: si espera cama, se dice qué hacer.
+    expect(advise([{ type: 'summonWaiting', playerId: 1, creature: 'vampire' }])[0]!.text).toBe(
+      'Un Vampiro espera en el Cementerio: amplía la Guarida (o libera una cama) para que salga.',
+    );
+    expect(
+      advise([{ type: 'creatureSummoned', playerId: 1, creatureId: 2, x: 5, y: 5 }])[0]!.text,
+    ).toBe('¡El Cementerio ha invocado un Troll!');
     // Los eventos de otros jugadores que no me afectan no salen.
     expect(advise([{ type: 'creatureRescued', playerId: 2, creatureId: 1, x: 5, y: 5 }])).toEqual(
       [],

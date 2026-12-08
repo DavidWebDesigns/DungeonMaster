@@ -16,6 +16,21 @@ const dig = { kind: 'dig' } as const;
 const textOf = (html: string) => html.replace(/<[^>]+>/g, '');
 
 describe('buildHudModel', () => {
+  it('la tarjeta del Cementerio dice cuántos Esqueletos llevas y cuándo toca el Vampiro (o que espera cama)', () => {
+    const sb = fresh();
+    const me = sb.state.players.find((p) => p.id === LOCAL_PLAYER)!;
+    const note = () =>
+      buildHudModel(sb.state, data, LOCAL_PLAYER, dig, []).rooms.find((r) => r.id === 'graveyard')!
+        .card.note;
+    me.skeletonsRaised = 7;
+    expect(note()).toContain('Llevas 7 Esqueletos levantados: el próximo Vampiro, con el 10.º.');
+    me.skeletonsRaised = 10;
+    me.graveSummons = 0;
+    expect(note()).toContain('Tu Vampiro espera una cama libre');
+    me.graveSummons = 1;
+    expect(note()).toContain('el próximo Vampiro, con el 20.º');
+  });
+
   it('muestra el oro, la capacidad, el maná y los Imps del inicio', () => {
     const sb = fresh();
     const m = buildHudModel(sb.state, data, LOCAL_PLAYER, dig, []);

@@ -46,6 +46,47 @@ describe('Cementerio: cada 10 Esqueletos, un Vampiro', () => {
     );
   });
 
+  it('si el décimo Esqueleto ocupa la última cama, el Vampiro espera (con aviso) y sale al quedar una libre', () => {
+    const { state, data } = matchAtCorner0();
+    buildRooms(state, data, ['lair', 'library', 'graveyard']);
+    const rules = rulesOf(data);
+    const me = state.players[0]!;
+    const beds = state.rooms
+      .filter((r) => r.owner === 1 && r.type === 'lair')
+      .reduce((n, r) => n + r.tiles.length, 0);
+    const lair = state.rooms.find((r) => r.owner === 1 && r.type === 'lair')!.tiles[0]!;
+    // Queda una sola cama: la ocupa el décimo Esqueleto y el Vampiro no tiene sitio.
+    for (let k = 0; k < beds - 1; k++)
+      state.creatures.push(newCreature(state, rules, 1, 'goblin', lair));
+    me.skeletonsRaised = 9;
+    buriedCorpse(state);
+    const events = step(state, data);
+    expect(me.skeletonsRaised).toBe(10);
+    expect(state.creatures.some((c) => c.type === 'vampire')).toBe(false);
+    expect(events).toContainEqual({ type: 'summonWaiting', playerId: 1, creature: 'vampire' });
+    expect(me.graveSummons).toBe(0);
+    // Se va un Goblin: en el siguiente segundo sale el Vampiro debido, una sola vez.
+    state.creatures = state.creatures.filter(
+      (c) => c.id !== state.creatures.find((k) => k.type === 'goblin')!.id,
+    );
+    const later: SimEvent[] = [];
+    for (let i = 0; i < 30; i++) later.push(...step(state, data));
+    expect(state.creatures.filter((c) => c.type === 'vampire')).toHaveLength(1);
+    expect(me.graveSummons).toBe(1);
+    expect(later.filter((e) => e.type === 'creatureSummoned')).toHaveLength(1);
+  });
+
+  it('una partida guardada sin el contador da por invocados los Vampiros que ya tocaron', () => {
+    const { state, data } = matchAtCorner0();
+    buildRooms(state, data, ['lair', 'library', 'graveyard']);
+    const me = state.players[0]! as { graveSummons?: number; skeletonsRaised: number };
+    me.skeletonsRaised = 23;
+    delete me.graveSummons;
+    for (let i = 0; i < 20; i++) step(state, data);
+    expect(me.graveSummons).toBe(2);
+    expect(state.creatures.some((c) => c.type === 'vampire')).toBe(false);
+  });
+
   it('con la población al máximo de la Guarida, el Esqueleto espera a que haya sitio', () => {
     const { state, data } = matchAtCorner0();
     buildRooms(state, data, ['lair', 'library', 'graveyard']);

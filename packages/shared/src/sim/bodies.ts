@@ -432,22 +432,61 @@ function raiseSkeleton(
   });
   player.skeletonsRaised++;
   const g = rules.roomDefs['graveyard'];
-  if (
-    g?.summonEveryRisen &&
-    g.summonCreature &&
-    player.skeletonsRaised % g.summonEveryRisen === 0 &&
-    hasRoom(state, owner, 'graveyard') &&
-    hasPopulationRoom(state, rules, owner)
-  ) {
-    const summoned = newCreature(state, rules, owner, g.summonCreature, tile);
-    state.creatures.push(summoned);
-    events.push({
-      type: 'creatureSummoned',
-      playerId: owner,
-      creatureId: summoned.id,
-      x: summoned.x,
-      y: summoned.y,
-    });
+  if (!g?.summonEveryRisen || !g.summonCreature) return;
+  if (player.skeletonsRaised % g.summonEveryRisen !== 0) return;
+  // Le toca: sale aquí mismo si hay cama; si no, espera (`tickGraveSummons`) y se avisa.
+  if (!summonOwed(state, rules, owner, tile, events))
+    events.push({ type: 'summonWaiting', playerId: owner, creature: g.summonCreature });
+}
+
+/** Invocaciones del Cementerio que se le deben al jugador y aún no han salido. */
+export function graveSummonsOwed(rules: Rules, player: MatchState['players'][number]): number {
+  const every = rules.roomDefs['graveyard']?.summonEveryRisen;
+  if (!every) return 0;
+  return Math.max(0, Math.floor(player.skeletonsRaised / every) - (player.graveSummons ?? 0));
+}
+
+/**
+ * Saca una invocación pendiente del Cementerio si hay sitio (Cementerio y cama libre), en `tile` o, sin él, en el
+ * primer tile de su Cementerio. Devuelve si salió.
+ */
+function summonOwed(
+  state: MatchState,
+  rules: Rules,
+  owner: PlayerId,
+  tile: number | null,
+  events: SimEvent[],
+): boolean {
+  const player = state.players.find((p) => p.id === owner);
+  const g = rules.roomDefs['graveyard'];
+  if (!player || player.eliminated || !g?.summonCreature) return false;
+  if (graveSummonsOwed(rules, player) <= 0) return false;
+  const grave = state.rooms.find((r) => r.owner === owner && r.type === 'graveyard');
+  if (!grave || !hasPopulationRoom(state, rules, owner)) return false;
+  const at = tile ?? (grave.tiles[0] as number);
+  const summoned = newCreature(state, rules, owner, g.summonCreature, at);
+  state.creatures.push(summoned);
+  player.graveSummons = (player.graveSummons ?? 0) + 1;
+  events.push({
+    type: 'creatureSummoned',
+    playerId: owner,
+    creatureId: summoned.id,
+    x: summoned.x,
+    y: summoned.y,
+  });
+  return true;
+}
+
+/** Cada segundo: las invocaciones del Cementerio que esperaban cama salen en cuanto la hay. */
+export function tickGraveSummons(state: MatchState, rules: Rules, events: SimEvent[]): void {
+  if (state.tick % rules.data.global.tickRate !== 0) return;
+  for (const p of state.players) {
+    // Partidas guardadas antes de este contador: lo ya invocado se da por hecho.
+    if (p.graveSummons === undefined) {
+      const every = rules.roomDefs['graveyard']?.summonEveryRisen ?? 0;
+      p.graveSummons = every ? Math.floor(p.skeletonsRaised / every) : 0;
+    }
+    summonOwed(state, rules, p.id, null, events);
   }
 }
 

@@ -6,7 +6,7 @@ import { runQueuedCommands } from './applyCommand';
 import { updateCreatures } from './behavior';
 import { tickPayday, tickHatcheries, tickPiglets } from './creatureEconomy';
 import { tickEconomy } from './economy';
-import { tickCorpses, tickPrisoners } from './bodies';
+import { tickCorpses, tickGraveSummons, tickPrisoners } from './bodies';
 import { tickLairHealing, tickNeeds, tickPassiveRegen } from './needs';
 import { updateCombat, processDeaths } from './combat';
 import { updateSeen } from './fog';
@@ -61,6 +61,7 @@ export function step(state: MatchState, data: DataSet): SimEvent[] {
   tickPrisoners(state, rules, events);
   processDeaths(state, rules, events);
   tickCorpses(state, rules, events);
+  tickGraveSummons(state, rules, events);
   tickVictory(state, rules, events);
   updateSeen(state, rules);
   state.tick++;

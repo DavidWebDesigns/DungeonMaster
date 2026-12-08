@@ -155,6 +155,7 @@ export function createMatch(config: MatchConfig, data: DataSet, seed: number): M
       hand: [],
       slapReadyTick: 0,
       skeletonsRaised: 0,
+      graveSummons: 0,
       possessId: 0,
       possessInput: [0, 0, 0],
       rallyTile: -1,

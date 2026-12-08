@@ -105,6 +105,7 @@ export class Mirror {
         hand: [],
         slapReadyTick: 0,
         skeletonsRaised: 0,
+        graveSummons: 0,
         possessId: 0,
         possessInput: [0, 0, 0],
         rallyTile: -1,
@@ -183,6 +184,11 @@ export class Mirror {
         id: id as number,
       }));
     if ('slapAt' in sc) me.slapReadyTick = num(sc['slapAt']);
+    if ('skel' in sc) {
+      const k = sc['skel'] as number[];
+      me.skeletonsRaised = k[0] ?? 0;
+      me.graveSummons = k[1] ?? 0;
+    }
     if ('rally' in sc) {
       const r = sc['rally'] as number[];
       me.rallyTile = r[0] as number;
