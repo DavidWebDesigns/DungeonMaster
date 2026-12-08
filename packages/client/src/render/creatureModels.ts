@@ -2,8 +2,8 @@
  * Modelos .glb de criaturas hechos en Blender (`assets/models/creatures`, declarados en `assets/assetManifest.json`).
  * Se cargan una vez, en segundo plano; mientras no estén (o si no cargan), la criatura usa su modelo de piezas.
  *
- * Del .glb se saca una sola malla con piel (huesos del juego: root, head, armL, armR, legL, legR), su textura y los
- * puntos de giro (vacíos `pivot_<hueso>`). Las caras con un material `*_Owner` llevan el color del jugador. El modelo
+ * Del .glb se saca una sola malla con piel (huesos del juego: root, head, armL, armR, legL, legR y, si los trae, los de
+ * más: wingL, wingR, halo, prop), su textura y los puntos de giro (vacíos `pivot_<hueso>`). Las caras con un material `*_Owner` llevan el color del jugador. El modelo
  * se escala a la altura del personaje y se centra como su cápsula (pies en -altura/2, cara hacia +z); se refleja si
  * hace falta para que `armR` quede en +x, como en los modelos de piezas (la mano del pico), y los triángulos quedan en
  * el sentido de las mallas del juego.
@@ -29,7 +29,9 @@ import torturerUrl from '../../../../assets/models/creatures/creature_torturer.g
 import skeletonUrl from '../../../../assets/models/creatures/creature_skeleton.glb?url';
 import witchUrl from '../../../../assets/models/creatures/creature_witch.glb?url';
 import impUrl from '../../../../assets/models/creatures/creature_imp.glb?url';
-import { BONES, type BoneName, type Rig } from './models';
+import fallenAngelUrl from '../../../../assets/models/creatures/creature_fallen_angel.glb?url';
+import { BONES, type BoneName, type ExtraRig, type Rig } from './models';
+import { EXTRA_BONES, type ExtraBone } from '../feel/extraPose';
 import { skinTint, type RGB } from './palette';
 import { ensureGltfLoaders } from './roomModels';
 
@@ -48,6 +50,7 @@ export const CREATURE_MODEL_URLS: Readonly<Record<string, string>> = {
   creature_torturer: torturerUrl,
   creature_skeleton: skeletonUrl,
   creature_witch: witchUrl,
+  creature_fallen_angel: fallenAngelUrl,
 };
 
 /**
@@ -65,6 +68,7 @@ export const CREATURE_GLB_OF_TYPE: Readonly<Record<string, string>> = {
   torturer: 'creature_torturer',
   skeleton: 'creature_skeleton',
   witch: 'creature_witch',
+  fallenAngel: 'creature_fallen_angel',
 };
 
 /**
@@ -83,6 +87,18 @@ export const CREATURE_MODEL_HEIGHT: Readonly<Record<string, number>> = {
   creature_torturer: 1.12,
   creature_skeleton: 1.12,
   creature_witch: 1.15,
+  creature_fallen_angel: 1.12,
+};
+
+/**
+ * De qué hueso del juego cuelga cada hueso de más de un .glb (alas en la espalda, aureola sobre la cabeza, arma en la
+ * mano), como en los modelos de piezas (`EXTRA_RIGS` en models.ts).
+ */
+export const GLB_EXTRA_PARENT: Readonly<Record<ExtraBone, BoneName>> = {
+  wingL: 'root',
+  wingR: 'root',
+  halo: 'head',
+  prop: 'armR',
 };
 
 /** Lo que se lee de un .glb, tal cual (espacio del archivo). */
@@ -162,10 +178,22 @@ export function toGameSpace(
       indices[t + 2] = b;
     }
   }
+  // Huesos de más (alas, aureola, arma) que el archivo trae con su punto de giro: se mueven como en los modelos de
+  // piezas (feel/extraPose.ts), con el mismo orden de índices que `buildModelMesh` (tras los seis de siempre).
+  const extraPivots: ExtraRig['pivots'] = {};
+  const extraParent: ExtraRig['parent'] = {};
+  for (const b of EXTRA_BONES) {
+    const p = raw.pivots[b];
+    if (!p || !raw.boneNames.includes(b)) continue;
+    extraPivots[b] = at(p[0], p[1], p[2]);
+    extraParent[b] = GLB_EXTRA_PARENT[b];
+  }
   // Huesos del archivo → huesos del juego (uno desconocido cuenta como el cuerpo).
   const toGame = raw.boneNames.map((name) => {
     const k = BONES.indexOf(name as BoneName);
-    return k < 0 ? 0 : k;
+    if (k >= 0) return k;
+    const e = EXTRA_BONES.indexOf(name as ExtraBone);
+    return e >= 0 && extraPivots[name as ExtraBone] ? BONES.length + e : 0;
   });
   const boneIndices = new Float32Array(n * 4);
   const boneWeights = new Float32Array(n * 4);
@@ -186,7 +214,14 @@ export function toGameSpace(
     boneIndices,
     boneWeights,
     owner: raw.owner,
-    rig: { pivots, neckY: pivots.head[1], neckBlend: 0.02 * s },
+    rig: {
+      pivots,
+      neckY: pivots.head[1],
+      neckBlend: 0.02 * s,
+      ...(Object.keys(extraPivots).length > 0
+        ? { extra: { pivots: extraPivots, parent: extraParent } }
+        : {}),
+    },
   };
 }
 

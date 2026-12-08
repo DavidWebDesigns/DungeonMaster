@@ -10,6 +10,7 @@ import {
 } from './creatureModels';
 import { PLAYER_COLORS, skinTint } from './palette';
 import { BONES } from './models';
+import { EXTRA_BONES } from '../feel/extraPose';
 
 /** Un triángulo de pie (pies en y=0, 0,5 de alto) con el brazo derecho del archivo en -x. */
 function raw(armRX: number): RawCreatureModel {
@@ -67,6 +68,28 @@ describe('toGameSpace', () => {
       // El triángulo de prueba está en z=0: su cara apunta en ±z; se le da una normal +z para comparar.
       expect(face[2]).toBeLessThan(0);
     }
+  });
+
+  it('los huesos de más con punto de giro (alas, aureola) van tras los seis, en el orden de EXTRA_BONES', () => {
+    const r = raw(-0.1);
+    const angel: RawCreatureModel = {
+      ...r,
+      boneNames: ['root', 'wingL', 'halo'],
+      pivots: { ...r.pivots, wingL: [0.05, 0.4, 0.1], halo: [0, 0.5, 0] },
+    };
+    const g = toGameSpace(angel, 1, 0.5);
+    expect(g.boneIndices[4]).toBe(BONES.length + EXTRA_BONES.indexOf('wingL'));
+    expect(g.boneIndices[8]).toBe(BONES.length + EXTRA_BONES.indexOf('halo'));
+    // Reflejado como el resto (el ala izquierda del archivo en +x pasa a -x) y colgando de su hueso.
+    expect(g.rig.extra?.pivots.wingL?.[0]).toBeCloseTo(-0.1);
+    expect(g.rig.extra?.parent).toEqual({ wingL: 'root', halo: 'head' });
+    expect(g.rig.extra?.pivots.wingR).toBeUndefined();
+  });
+
+  it('sin punto de giro, un hueso de más cuenta como el cuerpo y el modelo no tiene huesos de más', () => {
+    const g = toGameSpace({ ...raw(0.1), boneNames: ['root', 'wingL', 'cola'] }, 1, 0.5);
+    expect(g.boneIndices[4]).toBe(0);
+    expect(g.rig.extra).toBeUndefined();
   });
 
   it('un hueso sin punto de giro en el archivo gira en el centro', () => {

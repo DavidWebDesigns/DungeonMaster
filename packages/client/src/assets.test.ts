@@ -14,6 +14,15 @@ import {
   CREATURE_MODEL_HEIGHT,
   CREATURE_MODEL_URLS,
 } from './render/creatureModels';
+import { rigOf } from './render/models';
+import { lookOf } from './render/creatureStyle';
+
+/** El JSON de un .glb (primer trozo del archivo): nombres de nodos y de los huesos de su piel. */
+function glbJson(file: string): { nodes?: { name?: string }[]; skins?: { joints: number[] }[] } {
+  const buf = readFileSync(file);
+  const length = buf.readUInt32LE(12);
+  return JSON.parse(buf.subarray(20, 20 + length).toString('utf8')) as ReturnType<typeof glbJson>;
+}
 
 const root = resolve(__dirname, '../../../assets');
 const manifest = AssetManifest.parse(
@@ -64,6 +73,20 @@ describe('assetManifest.json', () => {
       expect(data.creatures.find((c) => c.id === type)?.modelId, type).toBe(id);
       expect(CREATURE_MODEL_URLS[id], id).toBeDefined();
       expect(CREATURE_MODEL_HEIGHT[id], id).toBeGreaterThan(1);
+    }
+  });
+
+  it('una criatura con huesos de más (alas, aureola, arma) los trae también en su .glb, con su punto de giro', () => {
+    for (const [type, id] of Object.entries(CREATURE_GLB_OF_TYPE)) {
+      const extra = rigOf(lookOf(type), type).extra;
+      if (!extra) continue;
+      const json = glbJson(resolve(root, manifest.models[id]!.file));
+      const names = (json.nodes ?? []).map((n) => n.name ?? '');
+      const joints = (json.skins?.[0]?.joints ?? []).map((j) => names[j]);
+      for (const bone of Object.keys(extra.pivots)) {
+        expect(joints, `${id}: hueso ${bone}`).toContain(bone);
+        expect(names, `${id}: pivot_${bone}`).toContain(`pivot_${bone}`);
+      }
     }
   });
 
