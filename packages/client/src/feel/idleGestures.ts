@@ -164,6 +164,7 @@ export const CREATURE_GESTURES: Readonly<Record<string, readonly Gesture[]>> = {
   bandit: ['lookAround', 'lookWeapon', 'scratchHead'],
   banditArcher: ['lookAround', 'stretch', 'lookWeapon'],
   assassin: ['lookWeapon', 'lookAround', 'flourish'],
+  ghost: ['lookAround', 'cackle', 'stretch'],
 };
 export const DEFAULT_GESTURES: readonly Gesture[] = ['lookAround', 'stretch'];
 

@@ -271,5 +271,47 @@
       "type": "dive",
       "damageMultiplier": 1.4
     }
+  },
+  {
+    "id": "ghostIncorporeal",
+    "creature": "ghost",
+    "name": "Incorpóreo",
+    "kind": "passive",
+    "unlockLevel": 1,
+    "effect": {
+      "type": "immunity",
+      "to": ["fear", "poison"]
+    }
+  },
+  {
+    "id": "ghostWail",
+    "creature": "ghost",
+    "name": "Lamento",
+    "kind": "active",
+    "unlockLevel": 3,
+    "cooldownSeconds": 12,
+    "rangeTiles": 3,
+    "radiusTiles": 1.5,
+    "durationSeconds": 5,
+    "effect": {
+      "type": "status",
+      "status": "weaken",
+      "value": -0.25
+    }
+  },
+  {
+    "id": "ghostShackles",
+    "creature": "ghost",
+    "name": "Grilletes",
+    "kind": "active",
+    "unlockLevel": 5,
+    "cooldownSeconds": 14,
+    "rangeTiles": 2,
+    "durationSeconds": 2,
+    "effect": {
+      "type": "status",
+      "status": "root",
+      "value": 0
+    }
   }
 ]

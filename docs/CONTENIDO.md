@@ -82,7 +82,7 @@ va en `ui/hudModel.ts` (`SPELL_HINTS`) y la prueba de contenido avisa si falta.
 
 | Tipo      | Hay                                                                                                                                                                                              |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Criaturas | Imp, Goblin, Troll, Warlock, Demonio de bilis, Salamandra, Esqueleto, Bruja, Vampiro, Caballero negro, Ángel caído y, **provisionales**, Verdugo y Torturadora (ver `ASSETS.md`)                 |
+| Criaturas | Imp, Goblin, Troll, Warlock, Demonio de bilis, Salamandra, Esqueleto, Bruja, Vampiro, Caballero negro, Ángel caído, Fantasma y, **provisionales**, Verdugo y Torturadora (ver `ASSETS.md`)       |
 | Salas     | Corazón, Portal, Guarida, Criadero, Tesorería, Sala de entrenamiento, Biblioteca, Cámara de tortura, Taller, Cementerio, Templo, Casino, Foso de combate y Prisión (con progresión y requisitos) |
 | Trampas   | Trampa de pinchos y Trampa explosiva (provisionales)                                                                                                                                             |
 | Hechizos  | Crear Imp, Llamada a las armas, Acelerar, Curar y Rayo                                                                                                                                           |

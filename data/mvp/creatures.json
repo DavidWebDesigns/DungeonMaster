@@ -618,5 +618,45 @@
     "abilities": ["assassinFinisher", "assassinPounce"],
     "enemies": [],
     "flags": []
+  },
+  {
+    "id": "ghost",
+    "name": "Fantasma",
+    "gender": "m",
+    "modelId": "creature_ghost",
+    "tier": "common",
+    "threat": 4,
+    "jobClass": "fighter",
+    "fightStyle": "flanker",
+    "base": {
+      "hp": 1300,
+      "damage": 70,
+      "attackInterval": 1.1,
+      "range": 1,
+      "speed": 2.2,
+      "wage": 180,
+      "lairTiles": 1
+    },
+    "needs": {
+      "eats": false,
+      "sleeps": true,
+      "paid": true,
+      "hasMood": true
+    },
+    "attraction": {
+      "requires": [
+        {
+          "room": "prison"
+        }
+      ],
+      "attractWeight": 2,
+      "slots": {
+        "fromRoom": "prison",
+        "tilesPerSlot": 3
+      }
+    },
+    "abilities": ["ghostIncorporeal", "ghostWail", "ghostShackles"],
+    "enemies": [],
+    "flags": ["undead", "flying"]
   }
 ]

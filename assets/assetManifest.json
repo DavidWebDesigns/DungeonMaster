@@ -26,6 +26,7 @@
     "creature_torturer": { "file": "models/creatures/creature_torturer.glb" },
     "creature_skeleton": { "file": "models/creatures/creature_skeleton.glb" },
     "creature_witch": { "file": "models/creatures/creature_witch.glb" },
-    "creature_fallen_angel": { "file": "models/creatures/creature_fallen_angel.glb" }
+    "creature_fallen_angel": { "file": "models/creatures/creature_fallen_angel.glb" },
+    "creature_ghost": { "file": "models/creatures/creature_ghost.glb" }
   }
 }

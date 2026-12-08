@@ -20,6 +20,7 @@ const STYLE_OF_TYPE: Readonly<Record<string, AttackStyle>> = {
   executioner: 'smash',
   assassin: 'stab',
   vampire: 'claw',
+  ghost: 'claw',
   imp: 'claw',
   torturer: 'whip',
   warlock: 'cast',

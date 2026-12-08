@@ -1693,6 +1693,72 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ...sword(l, r * 1.6, { blade: [0.85, 0.85, 0.95], guard: GOLD, hilt: DARK, glow: 0.35 }),
     ];
   },
+  ghost: (l) => {
+    const r = l.radius;
+    const h = l.height;
+    const robe: RGB = [0.62, 0.72, 0.84];
+    const shade: RGB = [0.04, 0.05, 0.08];
+    const rust: RGB = [0.5, 0.28, 0.16];
+    const cloth: RGB = [0.58, 0.6, 0.62];
+    const cyan: RGB = [0.35, 0.95, 1];
+    const top = h / 2;
+    return [
+      // Capucha en punta con la cara en sombra y una calavera dentro.
+      pointedHat(l, robe, 2.25, 1.5),
+      ball([0, top - r * 0.9, r * 0.35], [r * 1.5, r * 1.45, r * 1.1], shade),
+      ball([0, top - r * 0.95, r * 0.62], [r * 1.0, r * 1.15, r * 0.7], BONE),
+      ...eyes(l, cyan, 1, 0.26, 0.3),
+      mouth(l, 0.4, shade, 0.05),
+      // Capa por los hombros y túnica rota que se deshace en una cola de humo.
+      segment('cone', [0, top - r * 1.6, 0], [0, top - r * 2.6, 0], r * 2.6, robe),
+      skirt(l, robe, 0.05, -0.32, 1.8),
+      ...[-1, 0, 1].map((s): ModelPart =>
+        segment(
+          'cone',
+          [s * r * 0.45, -h * 0.3, s * r * 0.1],
+          [s * r * 0.8, -h * 0.5, -r * 0.35],
+          r * 0.55,
+          robe,
+        ),
+      ),
+      // Brazos largos y huesudos con garras, grilletes oxidados y cadenas colgando.
+      ...arms(l, robe, {
+        thick: 0.26,
+        drop: r * 0.5,
+        hand: PALE,
+        handSize: 0.34,
+        cuff: rust,
+        claws: PALE,
+      }),
+      ...[-1, 1].flatMap((s): ModelPart[] => {
+        const hand = armJoints(l, s, r * 0.5).hand;
+        return on(
+          s < 0 ? 'armL' : 'armR',
+          [0, 1, 2].map((k) => ({
+            shape: 'torus' as const,
+            size: [r * 0.22, r * 0.06, 0] as const,
+            at: [
+              hand[0] + s * r * 0.12,
+              hand[1] + r * 0.25 - k * r * 0.22,
+              hand[2] - r * 0.25,
+            ] as const,
+            rot: [0, 0, k % 2 ? Math.PI / 2 : 0] as const,
+            color: rust,
+          })),
+        );
+      }),
+      // Venda gris enrollada en el brazo y cinta del color del dueño al cuello.
+      ...[-1, 1].map((s): ModelPart => ({
+        shape: 'torus',
+        size: [r * 0.5, r * 0.07, 0],
+        at: [s * r * 1.05, h * 0.07, 0],
+        rot: [0.3, 0, s * 0.5],
+        color: cloth,
+        bone: s < 0 ? 'armL' : 'armR',
+      })),
+      { shape: 'torus', size: [r * 1.5, r * 0.12, 0], at: [0, top - r * 1.75, 0], color: 'owner' },
+    ];
+  },
 };
 
 /** Para un tipo sin modelo propio: ojos, manos y pies sobre la cápsula. */
