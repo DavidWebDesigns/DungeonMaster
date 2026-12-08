@@ -89,7 +89,6 @@ import {
   hpFraction,
   poisonGlow,
   lookOf,
-  moodCloudOf,
   showsMoodOverHead,
   creatureBarOf,
   ownerMarkOf,
@@ -136,6 +135,7 @@ import {
   type ModelRig,
 } from './modelMesh';
 import { extraPose } from '../feel/extraPose';
+import { MOOD_BUBBLE_SIZE, moodBubble } from '../feel/moodBubble';
 import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
 import type { CreatureLook } from './creatureStyle';
 
@@ -273,6 +273,10 @@ interface CreatureMesh {
   /** Clave de sus pisadas, caídas y agarre (`c:<id>`), hecha una vez y no en cada fotograma. */
   key: string;
   mood: Mesh;
+  /** Altura de reposo del globo de ánimo, el ánimo que enseña y desde cuándo (para el rebote al cambiar). */
+  moodY: number;
+  moodBand: string;
+  moodSince: number;
   /** Barra de vida (con marco en las rivales y en la seleccionada). */
   bar: HpBar;
   moodMat: StandardMaterial;
@@ -1366,10 +1370,15 @@ export class EntitiesView {
     ring.isPickable = false;
     const moodMat = new StandardMaterial(`mood${id}`, this.scene);
     moodMat.disableLighting = true;
-    const mood = CreateSphere(`moodIcon${id}`, { diameter: 0.22 * S, segments: 4 }, this.scene);
+    const mood = CreateSphere(
+      `moodIcon${id}`,
+      { diameter: MOOD_BUBBLE_SIZE * S, segments: 4 },
+      this.scene,
+    );
     mood.material = moodMat;
     mood.parent = body;
-    mood.position.y = look.height / 2 + 0.3 * S;
+    const moodY = look.height / 2 + 0.24 * S;
+    mood.position.y = moodY;
     mood.isPickable = false;
     // Barra de vida: las rivales la llevan dentro de un marco del color de su dueño; la seleccionada, en uno blanco.
     const bar = makeHpBar(
@@ -1399,6 +1408,9 @@ export class EntitiesView {
       body,
       key: `c:${id}`,
       mood,
+      moodY,
+      moodBand: '',
+      moodSince: -1,
       bar,
       moodMat,
       mark,
@@ -1725,10 +1737,20 @@ export class EntitiesView {
         m.bar.set(frac, bar.fill);
         m.bar.setFrame(selected ? SELECTED_FRAME : bar.frame, selected);
       }
-      m.mood.setEnabled(showsMoodOverHead(c.band, c.owner, localPlayer) && !downed && !possessed);
-      const cloud = moodCloudOf(c.band, timeSeconds);
-      m.moodMat.emissiveColor.set(...cloud.color);
-      m.mood.scaling.set(cloud.scale.x, cloud.scale.y, cloud.scale.x);
+      const moodOn = showsMoodOverHead(c.band, c.owner, localPlayer) && !downed && !possessed;
+      m.mood.setEnabled(moodOn);
+      if (moodOn) {
+        // Al cambiar de ánimo (o al volver a verse), el globo aparece con un rebote.
+        if (m.moodBand !== c.band) {
+          m.moodBand = c.band;
+          m.moodSince = timeSeconds;
+        }
+        const b = moodBubble(c.band, timeSeconds, c.id * 0.73, timeSeconds - m.moodSince);
+        m.moodMat.emissiveColor.set(b.color[0], b.color[1], b.color[2]);
+        m.mood.scaling.set(b.sx, b.sy, b.sz);
+        m.mood.position.set(b.x * S, m.moodY + b.y * S, 0);
+        m.mood.rotation.y = b.spin;
+      } else m.moodBand = '';
     }
     this.swayDummies(timeSeconds);
     for (const [id, m] of this.creatures) {
