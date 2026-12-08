@@ -12,6 +12,7 @@
 import type { RGB } from './palette';
 import { lookOf, type CreatureLook } from './creatureStyle';
 import { IMP_HEIGHT, IMP_RADIUS } from './scale';
+import type { ExtraBone } from '../feel/extraPose';
 
 export type PartShape = 'sphere' | 'box' | 'cylinder' | 'cone' | 'torus';
 
@@ -27,8 +28,8 @@ export interface ModelPart {
   color: PartColor;
   /** Brillo propio (0 a 1): ojos, llamas, cristales. */
   glow?: number;
-  /** Hueso que la mueve (ver `boneOf`; si falta, se deduce de dónde está). */
-  bone?: BoneName;
+  /** Hueso que la mueve (ver `boneOf`; si falta, se deduce de dónde está). Puede ser uno de más (alas, aureola...). */
+  bone?: BoneName | ExtraBone;
 }
 
 type V3 = readonly [number, number, number];
@@ -50,10 +51,45 @@ export interface Rig {
   neckY: number;
   /** Medio ancho del tramo del cuello donde la piel pasa del cuerpo a la cabeza. */
   neckBlend: number;
+  /** Huesos de más (alas, aureola, arma girada desde la mano), solo en algunas criaturas de piezas. */
+  extra?: ExtraRig;
+}
+
+export interface ExtraRig {
+  /** Punto de giro de cada hueso de más, en el espacio del modelo. */
+  pivots: Partial<Record<ExtraBone, V3>>;
+  /** De qué hueso cuelga (se mueve con él): el cuerpo, la cabeza, un brazo... */
+  parent: Partial<Record<ExtraBone, BoneName>>;
+}
+
+/** Huesos de más de cada criatura que los tiene (ver feel/extraPose.ts). */
+const EXTRA_RIGS: Readonly<Record<string, (l: CreatureLook) => ExtraRig>> = {
+  fallenAngel: (l) => ({
+    pivots: {
+      wingL: angelWingRoot(l, -1),
+      wingR: angelWingRoot(l, 1),
+      halo: [0, l.height / 2 + l.radius * 0.3, 0],
+    },
+    parent: { wingL: 'root', wingR: 'root', halo: 'head' },
+  }),
+  executioner: (l) => ({
+    pivots: { prop: executionerGrip(l) },
+    parent: { prop: 'armR' },
+  }),
+};
+
+/** Raíz del ala del Ángel caído, en la espalda (lado `s`). */
+function angelWingRoot(l: CreatureLook, s: number): V3 {
+  return [s * l.radius * 0.5, l.height * 0.18, -l.radius * 0.8];
+}
+
+/** Dónde agarra el Verdugo el mango del hacha: sobre su eje, a la altura de la mano. */
+function executionerGrip(l: CreatureLook): V3 {
+  return [l.radius * 1.2, armJoints(l, 1).hand[1], l.radius * 0.32];
 }
 
 /** Esqueleto de un modelo con la cápsula `l` (los hombros, donde salen los brazos de `arms`). */
-export function rigOf(l: CreatureLook): Rig {
+export function rigOf(l: CreatureLook, type?: string): Rig {
   const r = l.radius;
   const h = l.height;
   const neckY = h / 2 - r * 1.55;
@@ -69,6 +105,7 @@ export function rigOf(l: CreatureLook): Rig {
     },
     neckY,
     neckBlend: r * 0.3,
+    ...(type && EXTRA_RIGS[type] ? { extra: EXTRA_RIGS[type](l) } : {}),
   };
 }
 
@@ -79,7 +116,7 @@ export function headWeight(y: number, rig: Rig): number {
 }
 
 /** Marca unas piezas con su hueso (armas y escudos en la mano, por ejemplo). */
-const on = (bone: BoneName, parts: readonly ModelPart[]): ModelPart[] =>
+const on = (bone: BoneName | ExtraBone, parts: readonly ModelPart[]): ModelPart[] =>
   parts.map((p) => ({ ...p, bone }));
 
 /**
@@ -87,7 +124,7 @@ const on = (bone: BoneName, parts: readonly ModelPart[]): ModelPart[] =>
  * cuerpo; lo que está junto a una mano va con ese brazo; lo de arriba del cuello (pelo, orejas, cuernos, sombreros),
  * con la cabeza; lo que pisa el suelo a un lado (rodilleras, pies), con ese pie; lo demás, con el cuerpo.
  */
-export function boneOf(p: ModelPart, rig: Rig, l: CreatureLook): BoneName {
+export function boneOf(p: ModelPart, rig: Rig, l: CreatureLook): BoneName | ExtraBone {
   if (p.bone) return p.bone;
   const r = l.radius;
   const [x, y, z] = p.at;
@@ -889,7 +926,7 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ...arms(l, skin, { thick: 0.4, handSize: 0.48, cuff: LEATHER }),
       ...boots(l, LEATHER, DARK, 0.6),
       // Hacha enorme de doble hoja.
-      ...on('armR', [
+      ...on('prop', [
         {
           shape: 'cylinder',
           size: [r * 0.14, h * 1.1, r * 0.14],
@@ -1609,9 +1646,9 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
       ),
       // Alas oscuras: hueso del ala y tres capas de plumas.
       ...[-1, 1].flatMap((s): ModelPart[] => {
-        const root: V3 = [s * r * 0.5, h * 0.18, -r * 0.8];
+        const root: V3 = angelWingRoot(l, s);
         const elbow: V3 = [s * r * 1.5, h * 0.45, -r * 1.2];
-        return [
+        return on(s < 0 ? 'wingL' : 'wingR', [
           segment('cylinder', root, elbow, r * 0.18, wing),
           ...[0, 1, 2].map((i): ModelPart => ({
             shape: 'sphere',
@@ -1620,25 +1657,27 @@ const CREATURE_BUILDERS: Readonly<Record<string, Builder>> = {
             rot: [0, -s * 0.35, s * (0.45 - i * 0.12)],
             color: i === 1 ? feather : wing,
           })),
-        ];
+        ]);
       }),
-      // Aureola rota con esquirlas flotando.
-      {
-        shape: 'torus',
-        size: [r * 1.3, r * 0.1, 0],
-        at: [0, h / 2 + r * 0.3, 0],
-        rot: [0.25, 0, 0],
-        color: GOLD,
-        glow: 0.8,
-      },
-      ...[-1, 1].map((s): ModelPart => ({
-        shape: 'box',
-        size: [r * 0.12, r * 0.12, r * 0.12],
-        at: [s * r * 0.85, h / 2 + r * 0.55, r * 0.1],
-        rot: [0.6, 0.6, 0],
-        color: GOLD,
-        glow: 0.8,
-      })),
+      // Aureola rota con esquirlas flotando (giran con ella).
+      ...on('halo', [
+        {
+          shape: 'torus',
+          size: [r * 1.3, r * 0.1, 0],
+          at: [0, h / 2 + r * 0.3, 0],
+          rot: [0.25, 0, 0],
+          color: GOLD,
+          glow: 0.8,
+        },
+        ...[-1, 1].map((s): ModelPart => ({
+          shape: 'box',
+          size: [r * 0.12, r * 0.12, r * 0.12],
+          at: [s * r * 0.85, h / 2 + r * 0.55, r * 0.1],
+          rot: [0.6, 0.6, 0],
+          color: GOLD,
+          glow: 0.8,
+        })),
+      ]),
       // Túnica con ribete y cinturón dorado.
       skirt(l, robe, -0.12, -0.5, 2.4),
       { shape: 'torus', size: [r * 2.2, r * 0.08, 0], at: [0, -h * 0.47, 0], color: GOLD },

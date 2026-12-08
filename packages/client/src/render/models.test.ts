@@ -231,7 +231,8 @@ describe('esqueleto: cabeza, brazos y pies que se animan por separado', () => {
         (b) => b.p.at[0] > l.radius * 1.1 && b.p.at[1] > r.pivots.legR[1] + l.radius,
       );
       expect(right.length, type).toBeGreaterThan(0);
-      for (const { bone } of right) expect(['armR', 'head'], type).toContain(bone);
+      // El hacha del Verdugo va en su hueso `prop`, que cuelga del brazo derecho (y además gira en la mano).
+      for (const { bone } of right) expect(['armR', 'head', 'prop'], type).toContain(bone);
     }
     // Escudos y arco a la izquierda.
     for (const type of ['skeleton', 'darkKnight', 'banditArcher']) {

@@ -28,6 +28,7 @@ import {
 } from './models';
 import type { CreatureLook } from './creatureStyle';
 import type { LimbPose } from '../feel/anim';
+import { EXTRA_BONES, type ExtraBone, type ExtraPose } from '../feel/extraPose';
 
 /** Pinta los pesos de piel de una malla: toda en el hueso `bone`, o (cápsula) mezclando cuerpo y cabeza por altura. */
 function skin(mesh: Mesh, bone: number | Rig): void {
@@ -56,6 +57,35 @@ export interface ModelRig {
   skeleton: Skeleton;
   bones: Record<BoneName, Bone>;
   rig: Rig;
+  /** Huesos de más (alas, aureola, arma), con su punto de giro respecto a su padre; null si no tiene. */
+  extra: Partial<Record<ExtraBone, { bone: Bone; at: readonly [number, number, number] }>> | null;
+}
+
+/**
+ * Índice en el esqueleto del hueso de una pieza: los seis de siempre van primero y los de más, después y en el orden
+ * de `EXTRA_BONES`. Un hueso de más que el esqueleto no tiene se queda en el cuerpo.
+ */
+function boneIndex(name: BoneName | ExtraBone, rig: Rig): number {
+  const k = (BONES as readonly string[]).indexOf(name);
+  if (k >= 0) return k;
+  return rig.extra?.pivots[name as ExtraBone]
+    ? BONES.length + EXTRA_BONES.indexOf(name as ExtraBone)
+    : 0;
+}
+
+/** Pone el movimiento de los huesos de más (feel/extraPose.ts); `height` pasa la subida a unidades del modelo. */
+export function applyExtraPose(m: ModelRig, pose: ExtraPose, height: number): void {
+  if (!m.extra) return;
+  for (const name of EXTRA_BONES) {
+    const e = m.extra[name];
+    const p = pose.bones[name];
+    if (!e || !p) continue;
+    const [x, y, z] = p.rot;
+    Quaternion.RotationYawPitchRollToRef(y, x, z, tmpQ);
+    tmpV.set(e.at[0], e.at[1] + p.lift * height, e.at[2]);
+    Matrix.ComposeToRef(ONE, tmpQ, tmpV, e.bone.getLocalMatrix());
+    e.bone.markAsDirty();
+  }
 }
 
 const ONE = new Vector3(1, 1, 1);
@@ -184,7 +214,7 @@ export function buildModelMesh(
       mesh,
       p.color === 'body' ? coreColor : p.color === 'owner' ? playerColor(owner) : p.color,
     );
-    if (rigged) skin(mesh, BONES.indexOf(boneOf(p, rigged.rig, rigged.look)));
+    if (rigged) skin(mesh, boneIndex(boneOf(p, rigged.rig, rigged.look), rigged.rig));
     ((p.glow ?? 0) > 0 ? glowing : plain).push(mesh);
   });
   const body = BabylonMesh.MergeMeshes(plain, true, true) as Mesh;
@@ -234,9 +264,30 @@ export function buildModelMesh(
       const [x, y, z] = rigged.rig.pivots[b];
       bones[b] = new Bone(b, skeleton, root, Matrix.Translation(x, y, z));
     }
+    // Los de más, todos y en su orden (los índices de la piel cuentan con ello), colgando de su padre.
+    let extra: ModelRig['extra'] = null;
+    const ex = rigged.rig.extra;
+    if (ex) {
+      extra = {};
+      for (const name of EXTRA_BONES) {
+        const at = ex.pivots[name];
+        const parentName = ex.parent[name] ?? 'root';
+        const pp = parentName === 'root' ? ([0, 0, 0] as const) : rigged.rig.pivots[parentName];
+        const rel = at
+          ? ([at[0] - pp[0], at[1] - pp[1], at[2] - pp[2]] as const)
+          : ([0, 0, 0] as const);
+        const bone = new Bone(
+          name,
+          skeleton,
+          at ? bones[parentName] : root,
+          Matrix.Translation(rel[0], rel[1], rel[2]),
+        );
+        if (at) extra[name] = { bone, at: rel };
+      }
+    }
     body.skeleton = skeleton;
     for (const child of body.getChildMeshes(true)) (child as Mesh).skeleton = skeleton;
-    rig = { skeleton, bones, rig: rigged.rig };
+    rig = { skeleton, bones, rig: rigged.rig, extra };
   }
   return { body, mat, glowMat, rig };
 }

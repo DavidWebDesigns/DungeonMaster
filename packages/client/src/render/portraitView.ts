@@ -14,7 +14,14 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { lookOf } from './creatureStyle';
 import { playerColor } from './palette';
-import { applyLimbPose, buildModelMesh, disposeModel, type ModelRig } from './modelMesh';
+import {
+  applyExtraPose,
+  applyLimbPose,
+  buildModelMesh,
+  disposeModel,
+  type ModelRig,
+} from './modelMesh';
+import { extraPose } from '../feel/extraPose';
 import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
 import { creatureParts, impParts, rigOf } from './models';
 import { limbPose } from '../feel/anim';
@@ -91,7 +98,7 @@ export class PortraitView {
     const color = look ? look.color : playerColor(owner);
     const parts = kind === 'imp' ? impParts() : creatureParts(type);
     const { body, rig } = buildModelMesh(this.scene, 'portraitModel', core, color, parts, owner, {
-      rig: rigOf(shape),
+      rig: rigOf(shape, kind === 'imp' ? undefined : type),
       look: shape,
     });
     this.frameModel(body, rig);
@@ -110,7 +117,12 @@ export class PortraitView {
     if (m) {
       const t = performance.now() / 1000;
       const pose = idlePose(t, this.seed);
-      if (this.rig) applyLimbPose(this.rig, limbPose(t, this.seed, 'idle'));
+      if (this.rig) {
+        applyLimbPose(this.rig, limbPose(t, this.seed, 'idle'));
+        // Alas, aureola o arma con su vaivén propio (sin flotar: el retrato ya encuadra el cuerpo).
+        const extra = this.shown ? extraPose(this.shown[1], t, this.seed, 'idle', false) : null;
+        if (extra) applyExtraPose(this.rig, extra, lookOf(this.shown![1]).height);
+      }
       m.rotation.y = pose.yaw;
       m.rotation.z = pose.tilt;
       m.scaling.set(1, pose.breathe, 1);

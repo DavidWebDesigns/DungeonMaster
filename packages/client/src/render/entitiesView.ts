@@ -127,7 +127,15 @@ import {
   snoresBetween,
   type BedSpot,
 } from '../feel/sleepPose';
-import { applyLimbPose, buildModelMesh, disposeModel, paint, type ModelRig } from './modelMesh';
+import {
+  applyExtraPose,
+  applyLimbPose,
+  buildModelMesh,
+  disposeModel,
+  paint,
+  type ModelRig,
+} from './modelMesh';
+import { extraPose } from '../feel/extraPose';
 import { CREATURE_GLB_OF_TYPE, CREATURE_MODEL_HEIGHT, CreatureModels } from './creatureModels';
 import type { CreatureLook } from './creatureStyle';
 
@@ -545,13 +553,15 @@ export class EntitiesView {
     parts: readonly ModelPart[],
     owner: number,
     look?: CreatureLook,
+    /** Tipo de criatura (para sus huesos de más: alas, aureola, arma). */
+    type?: string,
   ): {
     body: Mesh;
     mat: StandardMaterial;
     glowMat: StandardMaterial | null;
     rig: ModelRig | null;
   } {
-    const rigged = look ? { rig: rigOf(look), look } : undefined;
+    const rigged = look ? { rig: rigOf(look, type), look } : undefined;
     return buildModelMesh(this.scene, name, core, coreColor, parts, owner, rigged);
   }
 
@@ -1341,6 +1351,7 @@ export class EntitiesView {
           creatureParts(type),
           owner,
           look,
+          type,
         );
     // Disco del color del jugador bajo los pies: distingue a los tuyos de los del rival.
     const ring = CreateDisc(
@@ -1663,6 +1674,14 @@ export class EntitiesView {
         m.body.position.z -= uz * react.push * m.height;
       }
       applyLimbPose(m.rig, pose.limbs, possessed);
+      // Alas, aureola o arma con movimiento propio; el Ángel caído, además, flota un poco.
+      if (m.rig.extra) {
+        const extra = extraPose(c.type, timeSeconds, c.id * 1.3, limbs, moving);
+        if (extra) {
+          applyExtraPose(m.rig, extra, m.height);
+          if (!c.held && !possessed) m.body.position.y += extra.hover * m.height;
+        }
+      }
       this.sleepEffects(c, m, bed, localPlayer, timeSeconds);
       this.placeFood(c.id, m, eating, meal, eatAge ?? 0, eatSeconds, timeSeconds);
       // Tumbada en la cama, el disco de los pies quedaría de canto: se quita.
