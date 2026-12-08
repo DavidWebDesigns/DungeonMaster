@@ -3,7 +3,7 @@
  * (la Cámara de tortura). Las construyen los Imps; una vez armadas, se disparan solas contra los enemigos que
  * pasan cerca. Son invisibles para el rival.
  */
-import { applyStatus } from './abilities';
+import { applyStatus, isImmune } from './abilities';
 import { poisonCreature } from './poison';
 import { areaDamage, hasLineOfSight } from './combat';
 import { clampGold, maxRoomLevel, missingRooms } from './rooms';
@@ -213,13 +213,21 @@ const alive = (state: MatchState, owner: number) =>
 /** Unidades enemigas de la trampa (criaturas primero), por distancia y luego por id. */
 function enemiesOf(
   state: MatchState,
+  rules: Rules,
   trap: Trap,
   x: number,
   y: number,
 ): Array<{ u: Creature | Imp; d: number }> {
   const out: Array<{ u: Creature | Imp; d: number }> = [];
+  // Quien es inmune a las trampas (el Fantasma) ni las dispara ni recibe nada de ellas.
   for (const c of state.creatures)
-    if (c.owner !== trap.owner && !c.held && c.hp > 0 && alive(state, c.owner))
+    if (
+      c.owner !== trap.owner &&
+      !c.held &&
+      c.hp > 0 &&
+      alive(state, c.owner) &&
+      !isImmune(rules, c, 'traps')
+    )
       out.push({ u: c, d: Math.hypot(c.x - x, c.y - y) });
   for (const i of state.imps)
     if (i.owner !== trap.owner && !i.held && i.hp > 0 && alive(state, i.owner))
@@ -239,7 +247,7 @@ function triggerer(
   x: number,
   y: number,
 ) {
-  for (const e of enemiesOf(state, trap, x, y)) {
+  for (const e of enemiesOf(state, rules, trap, x, y)) {
     if (e.d > def.triggerRadius) break;
     if (def.trigger === 'lineOfSight') {
       const aligned = Math.abs(e.u.x - x) < 0.6 || Math.abs(e.u.y - y) < 0.6;
@@ -263,7 +271,14 @@ function retaliationTarget(
   if (state.tick - trap.hitTick > def.retaliateSeconds * rules.data.global.tickRate)
     return undefined;
   const c = state.creatures.find((k) => k.id === trap.hitBy);
-  if (!c || c.owner === trap.owner || c.held || c.hp <= 0 || !alive(state, c.owner))
+  if (
+    !c ||
+    c.owner === trap.owner ||
+    c.held ||
+    c.hp <= 0 ||
+    !alive(state, c.owner) ||
+    isImmune(rules, c, 'traps')
+  )
     return undefined;
   return c;
 }
@@ -282,11 +297,11 @@ function fire(
   switch (fx.type) {
     case 'areaDamage':
     case 'crushingWalls':
-      areaDamage(state, rules, trap.owner, x, y, fx.radius, fx.damage, events);
+      areaDamage(state, rules, trap.owner, x, y, fx.radius, fx.damage, events, true);
       break;
     case 'freezeArea': {
-      areaDamage(state, rules, trap.owner, x, y, fx.radius, fx.damage, events);
-      for (const e of enemiesOf(state, trap, x, y))
+      areaDamage(state, rules, trap.owner, x, y, fx.radius, fx.damage, events, true);
+      for (const e of enemiesOf(state, rules, trap, x, y))
         if (e.d <= fx.radius && 'type' in e.u && e.u.hp > 0)
           applyStatus(state, rules, e.u, 'root', 0, fx.freezeSeconds);
       break;
@@ -306,7 +321,7 @@ function fire(
       }
       let first: Creature | Imp | undefined;
       let firstAlong = Infinity;
-      for (const e of enemiesOf(state, trap, x, y)) {
+      for (const e of enemiesOf(state, rules, trap, x, y)) {
         const along = horizontal ? (e.u.x - x) * dir : (e.u.y - y) * dir;
         const across = horizontal ? Math.abs(e.u.y - y) : Math.abs(e.u.x - x);
         if (across < 0.6 && along >= -0.5 && along <= reach + 0.5 && along < firstAlong) {
@@ -337,7 +352,7 @@ function fire(
       // Chorro de fuego hacia quien la disparó: todos los enemigos dentro del cono (y con línea de visión).
       const aim = Math.atan2(who.y - y, who.x - x);
       const half = (fx.halfAngleDegrees * Math.PI) / 180;
-      for (const e of enemiesOf(state, trap, x, y)) {
+      for (const e of enemiesOf(state, rules, trap, x, y)) {
         if (e.d > fx.range) break;
         let diff = Math.abs(Math.atan2(e.u.y - y, e.u.x - x) - aim);
         if (diff > Math.PI) diff = 2 * Math.PI - diff;
@@ -348,12 +363,12 @@ function fire(
     }
     case 'glue':
       // Pegamento donde está quien la disparó: ralentiza a las criaturas enemigas de alrededor.
-      for (const e of enemiesOf(state, trap, who.x, who.y))
+      for (const e of enemiesOf(state, rules, trap, who.x, who.y))
         if (e.d <= fx.radius && 'type' in e.u && e.u.hp > 0)
           applyStatus(state, rules, e.u, 'slow', -fx.slow, fx.seconds);
       break;
     case 'poisonCloud':
-      for (const e of enemiesOf(state, trap, x, y))
+      for (const e of enemiesOf(state, rules, trap, x, y))
         if (e.d <= fx.radius && 'type' in e.u && e.u.hp > 0)
           poisonCreature(state, rules, e.u, events);
       break;
@@ -363,7 +378,7 @@ function fire(
       let dmg: number = fx.damage;
       hurt(state, trap.owner, who, dmg, events);
       for (let j = 1; j < fx.jumps; j++) {
-        const next = enemiesOf(state, trap, last.x, last.y).find(
+        const next = enemiesOf(state, rules, trap, last.x, last.y).find(
           (e) => !hit.has(e.u) && e.d <= fx.jumpRange,
         );
         if (!next) break;

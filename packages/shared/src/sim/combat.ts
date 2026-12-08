@@ -2,7 +2,15 @@
  * Combate (sección 6.11): daño, alcance, línea de visión, elección de objetivo, ataques a salas y al Corazón,
  * y muertes. Todo el azar sale del generador de la partida.
  */
-import { adjustDamage, applyLifesteal, isStunned, passive, statusSpeedFactor } from './abilities';
+import {
+  adjustDamage,
+  applyLifesteal,
+  canHurt,
+  isImmune,
+  isStunned,
+  passive,
+  statusSpeedFactor,
+} from './abilities';
 import { creatureMaxHp, moodBandOf, scaledStat } from './creatureStats';
 import { computeVisible } from './fog';
 import { resetImp } from './imps';
@@ -174,13 +182,25 @@ export function findUnit(
     : state.imps.find((k) => k.id === id);
 }
 
+/** ¿Pueden los golpes de `c` dañar a este enemigo? (ver `canHurt`) */
+export function hurtable(
+  state: MatchState,
+  rules: Rules,
+  c: Creature,
+  e: { kind: UnitKind; id: number },
+): boolean {
+  const u = findUnit(state, e.kind, e.id);
+  return !!u && canHurt(rules, c, u);
+}
+
 /**
  * Elige a quién atacar: primero a quien la ataca (si está a la vista), y si no, según su estilo de pelea:
  * el Goblin (flanker) prefiere Imps y lanzadores; el resto, al más cercano. [PROPUESTO]
  */
 export function chooseTarget(state: MatchState, rules: Rules, c: Creature): Enemy | null {
   const radius = rules.data.global.combat.aggroRadius;
-  const enemies = enemiesNear(state, c, radius);
+  // A quien no puede dañar (un Fantasma, si no hace daño mágico) ni lo elige ni lo persigue.
+  const enemies = enemiesNear(state, c, radius).filter((e) => hurtable(state, rules, c, e));
   if (enemies.length === 0) return null;
   const byDist = (a: Enemy, b: Enemy) =>
     a.dist - b.dist || (a.kind === b.kind ? a.id - b.id : a.kind === 'creature' ? -1 : 1);
@@ -272,7 +292,12 @@ export function assaultValid(state: MatchState, rules: Rules, c: Creature): bool
   if (c.assaultKind === 'structure') return attackableTile(state, rules, c.owner, c.assaultId);
   const u = findUnit(state, c.assaultKind, c.assaultId);
   return (
-    !!u && !('held' in u && u.held) && u.hp > 0 && u.owner !== c.owner && ownerAlive(state, u.owner)
+    !!u &&
+    !('held' in u && u.held) &&
+    u.hp > 0 &&
+    u.owner !== c.owner &&
+    ownerAlive(state, u.owner) &&
+    canHurt(rules, c, u)
   );
 }
 
@@ -493,10 +518,13 @@ export function areaDamage(
   radius: number,
   damage: number,
   events: SimEvent[],
+  /** Daño de una trampa: no toca a quien es inmune a las trampas (el Fantasma). */
+  fromTrap = false,
 ): void {
   for (const o of state.creatures) {
     // Las derrotadas (hp 0, aturdidas) ya no reciben más daño.
     if (o.owner === caster || o.held || o.hp <= 0 || !ownerAlive(state, o.owner)) continue;
+    if (fromTrap && isImmune(rules, o, 'traps')) continue;
     if (Math.hypot(o.x - x, o.y - y) > radius) continue;
     o.hp -= damage;
     o.attackedByKind = 'none';

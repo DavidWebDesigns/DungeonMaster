@@ -33,6 +33,24 @@ export function statusOf(state: MatchState, c: Creature, kind: StatusKind): Stat
   return c.statuses.find((s) => s.kind === kind && s.until > state.tick);
 }
 
+/** ¿Hace daño mágico (marca `magicDamage` en creatures.json: Brujo, Bruja, Ángel caído)? */
+export function dealsMagic(rules: Rules, attacker: Pick<Creature, 'type'>): boolean {
+  return rules.creatureDefs[attacker.type]?.flags.includes('magicDamage') ?? false;
+}
+
+/**
+ * ¿Pueden los golpes de `attacker` dañar a `victim`? Siempre, salvo a quien solo recibe daño mágico (inmune a
+ * `physical`, el Fantasma) si el atacante no lo hace. Sirve también para no elegir (ni perseguir) a quien no puede dañar.
+ */
+export function canHurt(
+  rules: Rules,
+  attacker: Pick<Creature, 'type'>,
+  victim: Creature | Imp,
+): boolean {
+  if (!('type' in victim) || !isImmune(rules, victim, 'physical')) return true;
+  return dealsMagic(rules, attacker);
+}
+
 /** ¿Es inmune a esto (por No muerto, Hija de la lava...)? */
 export function isImmune(
   rules: Rules,
@@ -92,6 +110,7 @@ export function adjustDamage(
   victim: Creature | Imp,
   base: number,
 ): number {
+  if (!canHurt(rules, attacker, victim)) return 0;
   let dmg = base;
   const weaken = statusOf(state, attacker, 'weaken');
   if (weaken) dmg *= 1 + weaken.value;
@@ -142,6 +161,57 @@ export function canStandOn(
 
 /** Función "¿se puede pisar este tile?" para una criatura, lista para usar en el cálculo de rutas (se prepara una vez). */
 export function walkableFor(
+  state: MatchState,
+  rules: Rules,
+  c: Pick<Creature, 'type' | 'level' | 'owner'>,
+): (tile: number) => boolean {
+  const base = groundFor(state, rules, c);
+  const phase = passive(rules, c, 'phaseWalls');
+  if (!phase) return base;
+  const max = phase.effect.maxThickness;
+  const terrain = rules.data.terrain;
+  const wall = (tile: number) =>
+    !base(tile) &&
+    (doorBlocks(state, tile, c.owner) ||
+      terrain[state.terrain[tile] as number]?.blocksSight === true);
+  return (tile) => base(tile) || (wall(tile) && thinWall(state, tile, max, base, wall));
+}
+
+/**
+ * ¿Es `tile` parte de un muro de como mucho `max` tiles de grosor en horizontal o en vertical, con suelo que se pisa a
+ * los dos lados? (Atravesar muros del Fantasma.)
+ */
+function thinWall(
+  state: MatchState,
+  tile: number,
+  max: number,
+  ground: (tile: number) => boolean,
+  wall: (tile: number) => boolean,
+): boolean {
+  const x0 = tile % state.width;
+  const y0 = Math.floor(tile / state.width);
+  for (const [dx, dy] of [
+    [1, 0],
+    [0, 1],
+  ] as const) {
+    let count = 1;
+    const end = (s: number): boolean => {
+      for (let k = 1; ; k++) {
+        const x = x0 + dx * s * k;
+        const y = y0 + dy * s * k;
+        if (x < 0 || y < 0 || x >= state.width || y >= state.height) return false;
+        const t = y * state.width + x;
+        if (ground(t)) return true;
+        if (!wall(t) || ++count > max) return false;
+      }
+    };
+    if (end(-1) && end(1)) return true;
+  }
+  return false;
+}
+
+/** Lo que pisa la criatura sin atravesar muros: su suelo y lo que su habilidad de cruzar terreno permite. */
+function groundFor(
   state: MatchState,
   rules: Rules,
   c: Pick<Creature, 'type' | 'level' | 'owner'>,

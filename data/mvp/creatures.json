@@ -139,7 +139,7 @@
       }
     },
     "enemies": [],
-    "flags": ["ranged", "researcher"]
+    "flags": ["ranged", "researcher", "magicDamage"]
   },
   {
     "id": "bileDemon",
@@ -376,7 +376,7 @@
     },
     "abilities": ["witchSlowPotion", "witchCurse"],
     "enemies": [],
-    "flags": ["ranged", "researcher"]
+    "flags": ["ranged", "researcher", "magicDamage"]
   },
   {
     "id": "vampire",
@@ -495,7 +495,7 @@
     },
     "abilities": ["fallenAngelFlight", "fallenAngelDive"],
     "enemies": [],
-    "flags": ["flying", "curesPoison"]
+    "flags": ["flying", "curesPoison", "magicDamage"]
   },
   {
     "id": "bandit",
@@ -655,7 +655,7 @@
         "tilesPerSlot": 3
       }
     },
-    "abilities": ["ghostIncorporeal", "ghostWail", "ghostShackles"],
+    "abilities": ["ghostIncorporeal", "ghostPhase", "ghostWail", "ghostShackles"],
     "enemies": [],
     "flags": ["undead", "flying"]
   }

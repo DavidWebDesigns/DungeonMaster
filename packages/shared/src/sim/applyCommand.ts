@@ -1,5 +1,5 @@
 import type { DataSet } from '../data';
-import { passive } from './abilities';
+import { canHurt, passive } from './abilities';
 import { endPossession, possessAct } from './possession';
 import { createImpCost, getPlayer, impCount, spellCooldownReduction } from './economy';
 import { inBounds, neighbors4, tileIndex } from './grid';
@@ -537,7 +537,13 @@ function execute(
     case 'orderAttack': {
       const units = orderUnits(state, rules, player, cmd.ids);
       if (typeof units === 'string') break;
+      const target =
+        cmd.target.kind === 'structure'
+          ? undefined
+          : findUnit(state, cmd.target.kind, cmd.target.id);
       for (const c of units) {
+        // Quien no puede dañar al objetivo (un Fantasma, sin daño mágico) no acepta la orden.
+        if (target && !canHurt(rules, c, target)) continue;
         stopCreature(c);
         clearOrder(c);
         c.blocked = {};

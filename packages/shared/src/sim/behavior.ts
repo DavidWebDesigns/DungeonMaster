@@ -28,7 +28,7 @@ import {
 import { goldRoom, manaMax, roomLevelBonus } from './economy';
 import { tileIndex, tileOfPosition } from './grid';
 import { moveAlongPath } from './movement';
-import { isStunned, passive, walkableFor } from './abilities';
+import { canHurt, isStunned, passive, walkableFor } from './abilities';
 import { doorBlocks, enemyDoorAt } from './doors';
 import { findPath } from './pathfinding';
 import { nextFloat, nextInt } from './rng';
@@ -341,7 +341,12 @@ function decide(state: MatchState, rules: Rules, c: Creature): Desire {
       c.goal === 'combat' && c.targetKind !== 'none' && c.targetKind !== 'structure'
         ? findUnit(state, c.targetKind as UnitKind, c.targetId)
         : undefined;
-    if (keep && keep.hp > 0 && Math.hypot(keep.x - c.x, keep.y - c.y) <= combat.aggroRadius) {
+    if (
+      keep &&
+      keep.hp > 0 &&
+      canHurt(rules, c, keep) &&
+      Math.hypot(keep.x - c.x, keep.y - c.y) <= combat.aggroRadius
+    ) {
       return { goal: 'combat', room: 0, targetKind: c.targetKind, targetId: c.targetId };
     }
     const enemy = chooseTarget(state, rules, c);

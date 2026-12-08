@@ -466,6 +466,13 @@ describe('errores de referencias cruzadas', () => {
     const raw9 = realRawData();
     ab(raw9, 'fallenAngelFlight').effect.terrains = ['nada'];
     expectError(parseDataSet(raw9), 'abilities.json', 'el terreno "nada" no existe');
+    const rawPhase = realRawData();
+    ab(rawPhase, 'ghostPhase').effect.maxThickness = 0;
+    expectError(parseDataSet(rawPhase), 'abilities.json', 'effect.maxThickness');
+    const rawMagic = realRawData();
+    for (const c of rawMagic.creatures as any[])
+      c.flags = c.flags.filter((f: string) => f !== 'magicDamage');
+    expectError(parseDataSet(rawMagic), 'abilities.json', 'magicDamage');
     const raw10 = realRawData();
     ab(raw10, 'vampireUndying').effect.requiresRoom = 'nada';
     expectError(parseDataSet(raw10), 'abilities.json', 'la sala "nada" no existe');

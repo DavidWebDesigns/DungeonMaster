@@ -280,7 +280,18 @@
     "unlockLevel": 1,
     "effect": {
       "type": "immunity",
-      "to": ["fear", "poison"]
+      "to": ["fear", "poison", "physical", "traps"]
+    }
+  },
+  {
+    "id": "ghostPhase",
+    "creature": "ghost",
+    "name": "Atravesar muros",
+    "kind": "passive",
+    "unlockLevel": 1,
+    "effect": {
+      "type": "phaseWalls",
+      "maxThickness": 1
     }
   },
   {

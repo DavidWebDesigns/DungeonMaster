@@ -5,8 +5,12 @@ import { Fraction, Id, PositiveInt, PositiveNumber } from './common';
 export const StatusKind = z.enum(['root', 'slow', 'stun', 'weaken']);
 export type StatusKind = z.infer<typeof StatusKind>;
 
-/** Cosas a las que una criatura puede ser inmune (miedo y veneno todavía no tienen fuente; el fuego, sí en trampas). */
-export const ImmunityKind = z.enum(['fear', 'poison', 'fire']);
+/**
+ * Cosas a las que una criatura puede ser inmune (miedo y veneno todavía no tienen fuente; el fuego, sí en trampas).
+ * `physical`: los golpes de criaturas sin la marca `magicDamage` no le hacen daño; `traps`: ninguna trampa la ve ni la
+ * daña (el Fantasma).
+ */
+export const ImmunityKind = z.enum(['fear', 'poison', 'fire', 'physical', 'traps']);
 export type ImmunityKind = z.infer<typeof ImmunityKind>;
 
 /** Qué hace una habilidad. Las pasivas están siempre activas desde su nivel; las activas las lanza la criatura sola. */
@@ -44,6 +48,11 @@ export const AbilityEffect = z.discriminatedUnion('type', [
     requiresRoom: Id,
   }),
   /** Camina por esos terrenos (agua, lava) y es inmune a lo que diga `immuneTo` (Vuelo, Hija de la lava). */
+  /**
+   * Atraviesa muros (terreno que no se pisa y tapa la vista, o puertas y muros ajenos) de hasta `maxThickness` tiles de
+   * grosor, si al otro lado hay suelo que se pisa (el Fantasma).
+   */
+  z.strictObject({ type: z.literal('phaseWalls'), maxThickness: PositiveInt }),
   z.strictObject({
     type: z.literal('crossTerrain'),
     terrains: z.array(Id).min(1),

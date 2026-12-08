@@ -441,6 +441,17 @@ export function validateDataSet(d: DataSet): DataError[] {
     }
     if (a.effect.type === 'auraDamageMod' && a.radiusTiles === undefined)
       err(F.abilities, `[${i}].radiusTiles`, 'un aura necesita radiusTiles');
+    // Quien solo recibe daño mágico (el Fantasma) necesita que alguna criatura lo haga; si no, nadie lo podría matar.
+    if (
+      a.effect.type === 'immunity' &&
+      a.effect.to.includes('physical') &&
+      !d.creatures.some((c) => c.flags.includes('magicDamage'))
+    )
+      err(
+        F.abilities,
+        `[${i}].effect.to`,
+        'inmune a lo físico, pero ninguna criatura tiene la marca "magicDamage"',
+      );
     if (a.effect.type === 'crossTerrain')
       for (const t of a.effect.terrains)
         if (!terrainOk(t))
