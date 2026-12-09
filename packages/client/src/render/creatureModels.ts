@@ -31,6 +31,7 @@ import witchUrl from '../../../../assets/models/creatures/creature_witch.glb?url
 import impUrl from '../../../../assets/models/creatures/creature_imp.glb?url';
 import fallenAngelUrl from '../../../../assets/models/creatures/creature_fallen_angel.glb?url';
 import ghostUrl from '../../../../assets/models/creatures/creature_ghost.glb?url';
+import executionerUrl from '../../../../assets/models/creatures/creature_executioner.glb?url';
 import { BONES, type BoneName, type ExtraRig, type Rig } from './models';
 import { EXTRA_BONES, type ExtraBone } from '../feel/extraPose';
 import { skinTint, type RGB } from './palette';
@@ -53,6 +54,7 @@ export const CREATURE_MODEL_URLS: Readonly<Record<string, string>> = {
   creature_witch: witchUrl,
   creature_fallen_angel: fallenAngelUrl,
   creature_ghost: ghostUrl,
+  creature_executioner: executionerUrl,
 };
 
 /**
@@ -72,6 +74,7 @@ export const CREATURE_GLB_OF_TYPE: Readonly<Record<string, string>> = {
   witch: 'creature_witch',
   fallenAngel: 'creature_fallen_angel',
   ghost: 'creature_ghost',
+  executioner: 'creature_executioner',
 };
 
 /**
@@ -92,6 +95,7 @@ export const CREATURE_MODEL_HEIGHT: Readonly<Record<string, number>> = {
   creature_witch: 1.15,
   creature_fallen_angel: 1.12,
   creature_ghost: 1.12,
+  creature_executioner: 1.22,
 };
 
 /**
