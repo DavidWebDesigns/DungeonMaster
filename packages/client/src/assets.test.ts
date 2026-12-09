@@ -94,8 +94,8 @@ describe('assetManifest.json', () => {
     }
   });
 
-  it('la lava de la Salamandra brilla sola: su .glb trae textura emisiva', () => {
-    for (const id of ['creature_salamander']) {
+  it('la lava de la Salamandra y el visor del Caballero negro brillan solos: su .glb trae textura emisiva', () => {
+    for (const id of ['creature_salamander', 'creature_dark_knight']) {
       const json = glbJson(resolve(root, manifest.models[id]!.file));
       const main = (json.materials ?? []).find((m) => !(m.name ?? '').endsWith('_Owner'));
       expect(main?.emissiveTexture, id).toBeDefined();
