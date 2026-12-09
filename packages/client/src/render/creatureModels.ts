@@ -288,7 +288,7 @@ export function mergePrimitives(
 /** Lee la malla con piel (todas sus piezas), sus huesos, las caras del dueño y los puntos de giro de un .glb cargado. */
 function readContainer(
   c: AssetContainer,
-): { raw: RawCreatureModel; texture: BaseTexture | null } | null {
+): { raw: RawCreatureModel; texture: BaseTexture | null; glow: BaseTexture | null } | null {
   const skinned = c.meshes.filter(
     (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0 && !!m.skeleton,
   );
@@ -296,6 +296,8 @@ function readContainer(
   if (!first?.skeleton) return null;
   const parts: ModelPrimitive[] = [];
   let texture: BaseTexture | null = null;
+  // Textura emisiva (lava, llamas): lo que brilla solo, aunque la sala esté a oscuras.
+  let glow: BaseTexture | null = null;
   for (const mesh of skinned) {
     if (mesh.skeleton !== first.skeleton) continue;
     const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
@@ -314,6 +316,7 @@ function readContainer(
     const multi = mesh.subMeshes.length > 1 && new Set(kinds.values()).size > 1;
     texture ??= ((materialOf(0) as PBRMaterial | null)?.albedoTexture ??
       null) as BaseTexture | null;
+    glow ??= ((materialOf(0) as PBRMaterial | null)?.emissiveTexture ?? null) as BaseTexture | null;
     const common = {
       positions,
       normals: mesh.getVerticesData(VertexBuffer.NormalKind),
@@ -345,6 +348,7 @@ function readContainer(
   return {
     raw: { ...merged, boneNames: first.skeleton.bones.map((b) => b.name), pivots },
     texture: texture ?? c.textures[0] ?? null,
+    glow,
   };
 }
 
@@ -427,6 +431,7 @@ interface LoadedModel {
   /** Tono de cada vértice (ver smoothSurface). */
   shade: Float32Array;
   texture: BaseTexture | null;
+  glow: BaseTexture | null;
   container: AssetContainer;
 }
 
@@ -471,7 +476,13 @@ export class CreatureModels {
           }
           const smooth = smoothSurface(read.raw.positions, read.raw.normals, read.raw.uvs);
           const raw = { ...read.raw, normals: smooth.normals, uvs: smooth.uvs };
-          this.loaded.set(id, { raw, texture: read.texture, shade: smooth.shade, container: c });
+          this.loaded.set(id, {
+            raw,
+            texture: read.texture,
+            glow: read.glow,
+            shade: smooth.shade,
+            container: c,
+          });
           onLoaded();
         })
         .catch(() => {
@@ -490,7 +501,7 @@ export class CreatureModels {
     height: number,
     footY: number,
     ownerColor: RGB,
-  ): { mesh: Mesh; rig: Rig; texture: BaseTexture | null } | null {
+  ): { mesh: Mesh; rig: Rig; texture: BaseTexture | null; glow: BaseTexture | null } | null {
     const m = this.loaded.get(modelId);
     if (!m) return null;
     const g = toGameSpace(m.raw, height, footY);
@@ -504,7 +515,7 @@ export class CreatureModels {
     vd.matricesWeights = g.boneWeights;
     vd.colors = ownerVertexColors(g.owner, ownerColor, m.shade);
     vd.applyToMesh(mesh);
-    return { mesh, rig: g.rig, texture: m.texture };
+    return { mesh, rig: g.rig, texture: m.texture, glow: m.glow };
   }
 
   dispose(): void {

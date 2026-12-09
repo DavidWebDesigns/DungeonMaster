@@ -174,6 +174,9 @@ export function partMesh(scene: Scene, name: string, p: ModelPart): Mesh {
   return mesh;
 }
 
+/** Fuerza de la textura emisiva de los modelos .glb (ver `buildModelMesh`). */
+export const GLOW_LEVEL = 4;
+
 /**
  * Junta el cuerpo (`core`, si lo hay, ya en el origen) y las piezas de un modelo en **una sola malla** con colores por
  * vértice: una llamada de dibujo por personaje en vez de una por pieza. Las piezas que brillan van en otra malla, hija
@@ -190,7 +193,7 @@ export function buildModelMesh(
     rig: Rig;
     look: CreatureLook;
     /** El cuerpo ya trae colores, piel y coordenadas de textura (modelo .glb, ver creatureModels.ts). */
-    prebuilt?: { texture: BaseTexture | null };
+    prebuilt?: { texture: BaseTexture | null; glow?: BaseTexture | null };
   },
 ): {
   body: Mesh;
@@ -239,6 +242,13 @@ export function buildModelMesh(
   mat.emissiveFresnelParameters.power = 2.2;
   mat.emissiveFresnelParameters.bias = 0.05;
   if (rigged?.prebuilt?.texture) mat.diffuseTexture = rigged.prebuilt.texture;
+  // Lo que brilla solo (lava, llamas): la textura emisiva del .glb, negra en lo demás. El emisivo se suma a la luz y
+  // multiplica el color de la textura, así que lo emisivo se ve con su color entero aunque esté a oscuras; el nivel
+  // alto compensa el fresnel del borde de luz, que lo baja de frente.
+  if (rigged?.prebuilt?.glow) {
+    mat.emissiveTexture = rigged.prebuilt.glow;
+    mat.emissiveTexture.level = GLOW_LEVEL;
+  }
   body.material = mat;
   body.isPickable = false;
   let glowMat: StandardMaterial | null = null;
@@ -292,10 +302,13 @@ export function buildModelMesh(
   return { body, mat, glowMat, rig };
 }
 
-/** Quita un modelo con sus materiales (son suyos), pero no la textura de un .glb, que comparten todas las copias. */
+/** Quita un modelo con sus materiales (son suyos), pero no las texturas de un .glb, que comparten todas las copias. */
 export function disposeModel(body: Mesh): void {
   for (const m of [body, ...body.getChildMeshes(false)]) {
-    if (m.material instanceof StandardMaterial) m.material.diffuseTexture = null;
+    if (m.material instanceof StandardMaterial) {
+      m.material.diffuseTexture = null;
+      m.material.emissiveTexture = null;
+    }
   }
   body.dispose(false, true);
 }

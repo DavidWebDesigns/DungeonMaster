@@ -976,7 +976,7 @@ export class EntitiesView {
           ? buildModelMesh(this.scene, `imp${imp.id}`, glb.mesh, [1, 1, 1], [], imp.owner, {
               rig: glb.rig,
               look: IMP_LOOK,
-              prebuilt: { texture: glb.texture },
+              prebuilt: { texture: glb.texture, glow: glb.glow },
             })
           : this.buildModel(
               `imp${imp.id}`,
@@ -1336,7 +1336,7 @@ export class EntitiesView {
       ? buildModelMesh(this.scene, `creature${id}`, glb.mesh, [1, 1, 1], [], owner, {
           rig: glb.rig,
           look,
-          prebuilt: { texture: glb.texture },
+          prebuilt: { texture: glb.texture, glow: glb.glow },
         })
       : this.buildModel(
           `creature${id}`,

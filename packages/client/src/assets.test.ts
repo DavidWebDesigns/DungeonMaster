@@ -18,7 +18,11 @@ import { rigOf } from './render/models';
 import { lookOf } from './render/creatureStyle';
 
 /** El JSON de un .glb (primer trozo del archivo): nombres de nodos y de los huesos de su piel. */
-function glbJson(file: string): { nodes?: { name?: string }[]; skins?: { joints: number[] }[] } {
+function glbJson(file: string): {
+  nodes?: { name?: string }[];
+  skins?: { joints: number[] }[];
+  materials?: { name?: string; emissiveTexture?: { index: number } }[];
+} {
   const buf = readFileSync(file);
   const length = buf.readUInt32LE(12);
   return JSON.parse(buf.subarray(20, 20 + length).toString('utf8')) as ReturnType<typeof glbJson>;
@@ -87,6 +91,14 @@ describe('assetManifest.json', () => {
         expect(joints, `${id}: hueso ${bone}`).toContain(bone);
         expect(names, `${id}: pivot_${bone}`).toContain(`pivot_${bone}`);
       }
+    }
+  });
+
+  it('la lava de la Salamandra brilla sola: su .glb trae textura emisiva', () => {
+    for (const id of ['creature_salamander']) {
+      const json = glbJson(resolve(root, manifest.models[id]!.file));
+      const main = (json.materials ?? []).find((m) => !(m.name ?? '').endsWith('_Owner'));
+      expect(main?.emissiveTexture, id).toBeDefined();
     }
   });
 
